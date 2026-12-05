@@ -1,119 +1,150 @@
 # PRD: Dayflow
 
-> Trạng thái: bản nháp v2 (sau buổi brainstorm 2026-12-05), chờ owner duyệt.
+> Trạng thái: bản nháp v2 (sau brainstorm 2026-12-05), chờ owner duyệt.
+> Người dùng duy nhất: owner. "Tôi" trong user story = owner.
 
-## Vấn đề
+## 1. Vấn đề
 
-Owner dùng CalDAV server riêng (Radicale) để đồng bộ lịch giữa Windows và
-iPhone. Trên Windows hiện dùng Thunderbird: nặng, thừa tính năng, và thiếu
-những thứ owner thấy hữu ích trên Apple Calendar (ví dụ **Travel time**).
+Owner đồng bộ lịch giữa Windows và iPhone qua CalDAV server riêng (Radicale).
+Trên Windows hiện chỉ có Thunderbird: nặng, thừa tính năng, và thiếu những thứ
+có trên Apple Calendar như **Travel time**. Mỗi tối owner ngồi xếp lịch cho
+những ngày tới. Đây là thói quen có chủ đích: owner từng dùng chuỗi sự kiện lặp
+nhưng bỏ, vì tự tay sắp xếp giúp owner *ý thức* về công việc hơn. Không giải
+quyết thì owner tiếp tục lên kế hoạch trên một công cụ nặng nề và phải mở
+iPhone để đặt travel time.
 
-Quan sát quan trọng: owner mở lịch 5-6 lần/ngày, và **mỗi tối ngồi sắp xếp lịch
-cho những ngày tới**. Owner từng tạo chuỗi sự kiện lặp nhưng bỏ vì thấy không
-hiệu quả: tự tay sắp xếp mỗi tối giúp owner *ý thức* về công việc hơn là tạo
-hàng loạt rồi để đó.
+**Định vị:** Dayflow là công cụ cho nghi thức lên kế hoạch buổi tối trên
+Windows, UI sạch và đẹp. Không phải app quản lý lịch đầy đủ.
 
-## Định vị
+**Nguyên tắc:** nhanh nhưng không thay owner suy nghĩ. Tính năng giúp ít thao
+tác hơn thì tốt; tính năng tự lặp, tự điền, tự xếp thì đi ngược mục tiêu.
 
-Dayflow không phải "app quản lý lịch đầy đủ" mà là **công cụ cho nghi thức lên
-kế hoạch có chủ đích** trên Windows, với UI sạch và đẹp.
+## 2. Mục tiêu
 
-> Khi cuối ngày lên kế hoạch, tôi muốn xếp các việc của ngày mai vào thời gian
-> thật, tính cả thời gian di chuyển, để hôm sau không trễ, không chồng lịch, và
-> tôi ý thức rõ mình sẽ làm gì.
+1. Owner lên kế hoạch cho ngày mai trên Dayflow trong **dưới 5 phút**, không
+   cần mở Thunderbird hay iPhone.
+2. Travel time đặt trên PC hiện đúng trên iPhone và ngược lại.
+3. **Không mất dữ liệu:** event sửa bằng Dayflow giữ nguyên mọi thông tin khi
+   mở trên iPhone (vị trí bản đồ, nhắc nhở, travel time).
+4. Sau 1 tháng dùng, owner ngừng mở Thunderbird cho việc lịch.
 
-**Nguyên tắc sản phẩm:** nhanh nhưng không tự động thay owner. Tính năng giúp
-thao tác ít bước hơn thì tốt; tính năng làm owner *bớt phải nghĩ* (tự lặp, tự
-điền, tự xếp) thì đi ngược mục tiêu.
+## 3. Ngoài phạm vi
 
-## Phạm vi
+| Không làm | Lý do |
+|---|---|
+| Tạo chuỗi sự kiện lặp mới, sửa "tất cả các lần" | Đi ngược nguyên tắc lên kế hoạch có chủ đích; owner đã bỏ thói quen này |
+| View tháng | Không phục vụ việc xếp lịch theo giờ; iPhone đã có |
+| Todo (VTODO), mời họp/attendees | Owner không dùng; thêm độ phức tạp |
+| Tự tính travel time theo bản đồ | Cần API bản đồ; owner chỉ cần nhập tay |
+| Nhiều tài khoản, CardDAV, macOS/Linux | Một người dùng, một server, một máy Windows |
 
-### Cốt lõi (MVP)
+## 4. User stories
 
-1. **Kết nối CalDAV**: nhập URL + username + password một lần (mật khẩu trong
-   Windows Credential Manager); danh sách lịch với màu, bật/tắt hiển thị.
-2. **View ngày và tuần**: lưới theo giờ, điều hướng trước/sau/hôm nay.
-3. **Tạo / sửa / xoá sự kiện**: tiêu đề, thời gian, cả ngày, lịch, địa điểm,
-   ghi chú, nhắc nhở.
-4. **Kéo thả** để dời sự kiện (đổi giờ, đổi ngày) và kéo mép để đổi thời lượng.
-5. **Copy nhanh**: `Ctrl+D` nhân bản sự kiện; `Alt` + kéo để copy sang ngày/giờ
-   khác (thay cho việc tạo chuỗi lặp).
-6. **Travel time**: chọn sẵn (không, 5p, 15p, 30p, 1h, 1h30, 2h) hoặc tự nhập.
-   Hiển thị thành dải trước sự kiện; cảnh báo khi travel time chồng lên sự kiện
-   trước đó. Đồng bộ hai chiều với iPhone (xem Yêu cầu kỹ thuật).
-7. **Chế độ lên kế hoạch** (Plan mode), xem mục riêng bên dưới.
+Theo thứ tự ưu tiên:
 
-### Bắt buộc dù không phải trọng tâm
+1. Tôi muốn mở một màn hình chỉ có hôm nay và ngày mai, để buổi tối nhìn lại
+   ngày đã qua rồi xếp việc cho mai mà không bị phân tâm.
+2. Tôi muốn kéo thả để dời hoặc đổi thời lượng event, để chỉnh kế hoạch nhanh
+   như xếp giấy note.
+3. Tôi muốn nhân bản một event sang ngày khác bằng một thao tác, để tạo lại
+   việc quen thuộc mà không cần chuỗi lặp.
+4. Tôi muốn đặt travel time bằng vài lựa chọn có sẵn, để biết lúc nào cần đi và
+   iPhone nhắc đúng giờ.
+5. Tôi muốn thấy cảnh báo khi travel time chồng lên event trước, để không lên
+   một kế hoạch không thực hiện được.
+6. Tôi muốn sửa một lần trong chuỗi lặp cũ mà các lần khác không đổi, để dọn
+   dần các chuỗi cũ mà không phá dữ liệu.
+7. Tôi muốn nhập thông tin server một lần, để mở app là thấy lịch ngay.
 
-- **Sự kiện lặp có sẵn** (owner đã tạo trước đây, vẫn còn trên server):
-  hiển thị đúng `RRULE`, `EXDATE`, các lần bị ghi đè (`RECURRENCE-ID`); sửa hoặc
-  xoá **một lần** trong chuỗi mà không làm hỏng chuỗi.
+Trường hợp biên: server không truy cập được (vẫn xem dữ liệu đã tải, báo rõ
+trạng thái); event bị sửa trên iPhone cùng lúc (xung đột ETag); lịch trống.
 
-### Ngoài phạm vi (hiện tại)
+## 5. Yêu cầu
 
-- Tạo chuỗi sự kiện lặp mới; sửa "tất cả các lần" của chuỗi.
-- View tháng (skeleton hiện có month view: giữ làm tham khảo hoặc bỏ).
-- Todo/VTODO, mời họp/attendees, nhiều tài khoản, CardDAV.
-- Tự tính travel time theo bản đồ.
-- macOS/Linux (code vẫn cross-platform, không test/đóng gói).
+### P0: bắt buộc cho bản đầu
 
-## Plan mode (chế độ lên kế hoạch)
+**R1. Kết nối CalDAV.** URL + username + password; mật khẩu trong Windows
+Credential Manager. Danh sách lịch với màu, bật/tắt hiển thị.
+- [ ] Nhập sai mật khẩu hiện lỗi rõ, không crash, không ghi mật khẩu ra log.
+- [ ] Mở lại app không phải nhập lại.
 
-Màn hình riêng cho nghi thức buổi tối. Đề xuất ban đầu, sẽ chốt trong DESIGN:
+**R2. View ngày và tuần.** Lưới theo giờ, điều hướng trước/sau/hôm nay; event
+cả ngày ở dải trên cùng; event chồng nhau xếp cạnh nhau.
 
-- **Nhìn lại hôm nay** (bên trái, thu gọn được): các sự kiện của hôm nay, chỉ
-  để xem, giúp nhớ việc dở dang trước khi lên kế hoạch.
-- **Ngày mai** (trung tâm, lớn): lưới giờ của ngày mai, kéo thả/tạo/copy như
-  view ngày. Có thể chuyển sang "3 ngày tới".
-- **Kéo từ hôm nay sang ngày mai** = copy sự kiện (việc chưa xong làm tiếp).
-- Hiển thị tổng thời gian đã xếp, thời gian di chuyển, và cảnh báo chồng lịch.
-- Vào nhanh bằng phím tắt; gợi ý mở Plan mode sau một giờ cố định buổi tối
-  (tuỳ chọn, mặc định tắt).
+**R3. Tạo / sửa / xoá event.** Tiêu đề, thời gian, cả ngày, lịch, địa điểm, ghi
+chú, nhắc nhở.
+- [ ] Event tạo trên Dayflow hiện trên iPhone sau khi iPhone đồng bộ.
 
-## Yêu cầu kỹ thuật quan trọng
+**R4. Kéo thả.** Kéo để dời giờ/ngày; kéo mép dưới để đổi thời lượng; bước 15
+phút.
 
-Đã kiểm tra trên file `.ics` export từ server của owner (lịch "Work"):
+**R5. Nhân bản.** `Ctrl+D` nhân bản event đang chọn; `Alt` + kéo để copy.
+- [ ] Bản copy có UID mới, giữ tiêu đề, thời lượng, lịch, địa điểm, travel time.
 
-- iPhone lưu travel time ngay trong `VEVENT`:
-  `X-APPLE-TRAVEL-DURATION;VALUE=DURATION:PT1H` và
-  `X-APPLE-TRAVEL-ADVISORY-BEHAVIOR:DISABLED` (nhập tay). Hai thuộc tính này
-  qua Radicale và Thunderbird vẫn còn nguyên. Dayflow đọc/ghi đúng hai thuộc
-  tính này. Travel time có thể gắn với **một lần** của chuỗi lặp.
-- Event chứa nhiều dữ liệu của app khác: `X-APPLE-STRUCTURED-LOCATION` (vị trí
-  bản đồ), `X-MOZ-*` (Thunderbird), `VALARM` giả của Apple (`ACTION:NONE`,
-  trigger năm 1976). **Khi sửa, Dayflow phải giữ nguyên mọi thuộc tính và
-  component nó không hiểu**, chỉ thay các trường nó sửa (patch, không sinh lại
-  event từ model). Tăng `SEQUENCE`, cập nhật `DTSTAMP`/`LAST-MODIFIED`.
-- Ghi bằng `PUT` với `If-Match` ETag; xung đột thì tải lại và báo owner.
-- Timezone: event dùng `TZID=Asia/Ho_Chi_Minh` với `VTIMEZONE` kèm theo.
+**R6. Travel time.** Không / 5 / 15 / 30 phút / 1 giờ / 1 giờ 30 / 2 giờ / tuỳ
+chỉnh. Hiện thành dải mờ trước event; cảnh báo khi chồng lên event trước.
+- [ ] Ghi `X-APPLE-TRAVEL-DURATION;VALUE=DURATION:PT30M` và
+  `X-APPLE-TRAVEL-ADVISORY-BEHAVIOR:DISABLED`.
+- [ ] Đọc đúng travel time của event tạo từ iPhone, kể cả khi gắn với một lần
+  trong chuỗi lặp.
 
-## User stories (MVP)
+**R7. Sự kiện lặp có sẵn.** Hiển thị đúng `RRULE`, `EXDATE`, các lần ghi đè
+(`RECURRENCE-ID`). Sửa hoặc xoá **một lần**.
+- [ ] Sửa một lần tạo/ cập nhật `VEVENT` có `RECURRENCE-ID`; xoá một lần thêm
+  `EXDATE`; các lần khác không đổi.
 
-- Tối nay, tôi mở Plan mode, thấy hôm nay đã có gì, rồi xếp 4-5 việc vào ngày
-  mai bằng kéo thả và `Ctrl+D`, mất dưới 5 phút.
-- Tôi đặt travel time 30 phút cho "Work" trên PC; sáng mai iPhone báo đúng giờ
-  cần đi.
-- Tôi dời một lần của chuỗi "Work" sang buổi chiều; các ngày khác không đổi,
-  và vị trí bản đồ trên iPhone vẫn còn.
-- Tôi kéo một việc chưa xong từ hôm nay sang ngày mai.
+**R8. Giữ nguyên dữ liệu lạ khi sửa.** Chỉ thay các trường Dayflow sửa; giữ
+nguyên mọi thuộc tính và component không hiểu (`X-APPLE-STRUCTURED-LOCATION`,
+`X-MOZ-*`, `VALARM ACTION:NONE` của Apple, `VTIMEZONE`). Tăng `SEQUENCE`, cập
+nhật `DTSTAMP` / `LAST-MODIFIED`. Ghi bằng `PUT` + `If-Match` ETag.
+- [ ] Test round-trip: đọc file `.ics` thật của owner, sửa tiêu đề, ghi lại;
+  mọi dòng khác giống hệt bản gốc.
+- [ ] Xung đột ETag: tải lại event và báo owner, không ghi đè.
 
-## Đo thành công
+**R9. Plan mode (tối thiểu).** Màn hình riêng: hôm nay (chỉ xem, thu gọn được)
+và ngày mai (lưới giờ đầy đủ, hỗ trợ R3 tới R6). Vào bằng phím tắt.
+- [ ] Kéo event từ hôm nay sang ngày mai = nhân bản (R5).
+- [ ] Hiện tổng thời gian đã xếp và tổng travel time của ngày mai.
 
-- Owner gỡ (hoặc ngừng mở) Thunderbird cho việc lịch.
-- Lên kế hoạch buổi tối không cần dùng iPhone hay app khác.
-- Không mất dữ liệu: event sửa bằng Dayflow vẫn hiển thị đầy đủ trên iPhone.
+### P1: làm ngay sau bản đầu
 
-## Milestones
+- Plan mode: chuyển "ngày mai" / "3 ngày tới"; gợi ý mở Plan mode vào một giờ
+  cố định buổi tối (mặc định tắt).
+- Thông báo nhắc nhở trên Windows (toast).
+- Dark mode.
+- Bộ cài đặt (installer) và tự chạy cùng Windows.
+
+### P2: chưa làm nhưng thiết kế không chặn
+
+- Làm việc offline có hàng đợi ghi (cache cục bộ đủ để thêm sau).
+- Tạo chuỗi lặp đơn giản nếu owner đổi ý.
+- Nhiều tài khoản / nhiều server.
+
+## 6. Đo thành công
+
+Owner tự theo dõi, không cần telemetry.
+
+- **Sớm (tuần đầu):** lên kế hoạch tối bằng Dayflow ít nhất 5/7 ngày; mỗi lần
+  dưới 5 phút.
+- **Lâu dài (sau 1 tháng):** không mở Thunderbird cho lịch; không gặp lần mất
+  dữ liệu nào trên iPhone do Dayflow.
+
+## 7. Câu hỏi mở
+
+| Câu hỏi | Ai trả lời | Chặn? |
+|---|---|---|
+| Radicale có HTTPS không, URL dạng nào? | Owner | Chặn milestone 2 |
+| UI tiếng Việt hay tiếng Anh? | Owner | Không chặn |
+| Plan mode mặc định "ngày mai" hay "3 ngày tới"? | Owner | Không chặn |
+| Crate `icalendar` có giữ nguyên thuộc tính lạ khi parse/ghi không, hay phải tự patch dòng? | Engineering | Chặn R8 |
+
+## 8. Lộ trình
 
 1. **Setup codebase** (xong, PR #1).
-2. **PoC đọc**: kết nối, liệt kê lịch, view tuần, hiển thị cả sự kiện lặp.
-3. **Sửa an toàn**: tạo/sửa/xoá, sửa một lần trong chuỗi, giữ nguyên thuộc
-   tính lạ (có test round-trip với file `.ics` thật).
-4. **Lên kế hoạch**: kéo thả, copy, travel time, Plan mode.
-5. Hoàn thiện: nhắc nhở, dark mode, installer.
+2. **Đọc:** R1, R2, hiển thị R7 và travel time (đọc).
+3. **Sửa an toàn:** R3, R7 (sửa một lần), R8 kèm test round-trip.
+4. **Lên kế hoạch:** R4, R5, R6 (ghi), R9.
+5. **P1.**
 
-## Câu hỏi mở
-
-- Server Radicale có HTTPS không, URL dạng nào?
-- Ngôn ngữ UI: tiếng Việt hay tiếng Anh?
-- Plan mode: "ngày mai" hay "3 ngày tới" làm mặc định?
+Milestone 3 đứng trước 4 vì mọi tính năng lên kế hoạch đều ghi dữ liệu; ghi
+sai thì mất dữ liệu trên iPhone.
