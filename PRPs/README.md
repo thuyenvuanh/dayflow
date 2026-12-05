@@ -1,7 +1,7 @@
 # PRPs (feature plans)
 
 Mỗi feature có một file `PRPs/<feature>.md`, viết từ `docs/PRD.md` +
-`docs/DESIGN.md`, và **được owner duyệt trước khi code**.
+`docs/DESIGN.md`, phạm vi lấy theo nhóm feature đề xuất trong `docs/FEATURES.md`, và **được owner duyệt trước khi code**.
 
 ## Quy trình
 
@@ -18,6 +18,7 @@ Mỗi feature có một file `PRPs/<feature>.md`, viết từ `docs/PRD.md` +
 
 Status: draft | approved | done
 PRD ref: <mục trong PRD>
+Features: <ID trong docs/FEATURES.md, vd. ICS-0, ICS-1>
 
 ## Mục tiêu
 ## Phạm vi / ngoài phạm vi
