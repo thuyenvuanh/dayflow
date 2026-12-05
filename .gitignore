@@ -5,8 +5,8 @@
 # Local secrets / config never belong in the repo
 .env
 .env.*
-config.toml
-!docs/**/config.toml
+# (a local config.toml at the repo root, not .cargo/config.toml)
+/config.toml
 
 # Editors / OS
 .vscode/
