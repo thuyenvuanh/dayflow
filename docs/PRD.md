@@ -42,19 +42,20 @@ tác hơn thì tốt; tính năng tự lặp, tự điền, tự xếp thì đi 
 
 Theo thứ tự ưu tiên:
 
-1. Tôi muốn mở một màn hình chỉ có hôm nay và ngày mai, để buổi tối nhìn lại
-   ngày đã qua rồi xếp việc cho mai mà không bị phân tâm.
-2. Tôi muốn kéo thả để dời hoặc đổi thời lượng event, để chỉnh kế hoạch nhanh
+1. Tôi muốn kéo thả để dời hoặc đổi thời lượng event, để chỉnh kế hoạch nhanh
    như xếp giấy note.
-3. Tôi muốn nhân bản một event sang ngày khác bằng một thao tác, để tạo lại
+2. Tôi muốn nhân bản một event sang ngày khác bằng một thao tác, để tạo lại
    việc quen thuộc mà không cần chuỗi lặp.
-4. Tôi muốn đặt travel time bằng vài lựa chọn có sẵn, để biết lúc nào cần đi và
+3. Tôi muốn đặt travel time bằng vài lựa chọn có sẵn, để biết lúc nào cần đi và
    iPhone nhắc đúng giờ.
-5. Tôi muốn thấy cảnh báo khi travel time chồng lên event trước, để không lên
+4. Tôi muốn thấy cảnh báo khi travel time chồng lên event trước, để không lên
    một kế hoạch không thực hiện được.
-6. Tôi muốn sửa một lần trong chuỗi lặp cũ mà các lần khác không đổi, để dọn
+5. Tôi muốn sửa một lần trong chuỗi lặp cũ mà các lần khác không đổi, để dọn
    dần các chuỗi cũ mà không phá dữ liệu.
-7. Tôi muốn nhập thông tin server một lần, để mở app là thấy lịch ngay.
+6. Tôi muốn nhập thông tin server một lần, để mở app là thấy lịch ngay.
+
+7. (P1) Tôi muốn một màn hình chỉ có hôm nay và ngày mai, để buổi tối nhìn lại
+   ngày đã qua rồi xếp việc cho mai mà không bị phân tâm.
 
 Trường hợp biên: server không truy cập được (vẫn xem dữ liệu đã tải, báo rõ
 trạng thái); event bị sửa trên iPhone cùng lúc (xung đột ETag); lịch trống.
@@ -90,7 +91,7 @@ chỉnh. Hiện thành dải mờ trước event; cảnh báo khi chồng lên e
 
 **R7. Sự kiện lặp có sẵn.** Hiển thị đúng `RRULE`, `EXDATE`, các lần ghi đè
 (`RECURRENCE-ID`). Sửa hoặc xoá **một lần**.
-- [ ] Sửa một lần tạo/ cập nhật `VEVENT` có `RECURRENCE-ID`; xoá một lần thêm
+- [ ] Sửa một lần tạo hoặc cập nhật `VEVENT` có `RECURRENCE-ID`; xoá một lần thêm
   `EXDATE`; các lần khác không đổi.
 
 **R8. Giữ nguyên dữ liệu lạ khi sửa.** Chỉ thay các trường Dayflow sửa; giữ
@@ -101,15 +102,13 @@ nhật `DTSTAMP` / `LAST-MODIFIED`. Ghi bằng `PUT` + `If-Match` ETag.
   mọi dòng khác giống hệt bản gốc.
 - [ ] Xung đột ETag: tải lại event và báo owner, không ghi đè.
 
-**R9. Plan mode (tối thiểu).** Màn hình riêng: hôm nay (chỉ xem, thu gọn được)
-và ngày mai (lưới giờ đầy đủ, hỗ trợ R3 tới R6). Vào bằng phím tắt.
-- [ ] Kéo event từ hôm nay sang ngày mai = nhân bản (R5).
-- [ ] Hiện tổng thời gian đã xếp và tổng travel time của ngày mai.
-
 ### P1: làm ngay sau bản đầu
 
-- Plan mode: chuyển "ngày mai" / "3 ngày tới"; gợi ý mở Plan mode vào một giờ
-  cố định buổi tối (mặc định tắt).
+- **Plan mode** (owner chốt 2026-12-05: làm cơ bản trước, Plan mode sau).
+  Màn hình riêng: hôm nay (chỉ xem, thu gọn được) và ngày mai (lưới giờ đầy đủ,
+  hỗ trợ R3 tới R6), vào bằng phím tắt. Kéo event từ hôm nay sang mai = nhân
+  bản. Hiện tổng thời gian đã xếp và tổng travel time. Sau đó: chuyển "ngày mai"
+  / "3 ngày tới"; gợi ý mở Plan mode vào giờ cố định buổi tối (mặc định tắt).
 - Thông báo nhắc nhở trên Windows (toast).
 - Dark mode.
 - Bộ cài đặt (installer) và tự chạy cùng Windows.
@@ -135,7 +134,6 @@ Owner tự theo dõi, không cần telemetry.
 |---|---|---|
 | Radicale có HTTPS không, URL dạng nào? | Owner | Chặn milestone 2 |
 | UI tiếng Việt hay tiếng Anh? | Owner | Không chặn |
-| Plan mode mặc định "ngày mai" hay "3 ngày tới"? | Owner | Không chặn |
 | Crate `icalendar` có giữ nguyên thuộc tính lạ khi parse/ghi không, hay phải tự patch dòng? | Engineering | Chặn R8 |
 
 ## 8. Lộ trình
@@ -143,8 +141,8 @@ Owner tự theo dõi, không cần telemetry.
 1. **Setup codebase** (xong, PR #1).
 2. **Đọc:** R1, R2, hiển thị R7 và travel time (đọc).
 3. **Sửa an toàn:** R3, R7 (sửa một lần), R8 kèm test round-trip.
-4. **Lên kế hoạch:** R4, R5, R6 (ghi), R9.
-5. **P1.**
+4. **Lên kế hoạch:** R4, R5, R6 (ghi).
+5. **P1:** Plan mode trước, rồi các mục còn lại.
 
 Milestone 3 đứng trước 4 vì mọi tính năng lên kế hoạch đều ghi dữ liệu; ghi
 sai thì mất dữ liệu trên iPhone.
