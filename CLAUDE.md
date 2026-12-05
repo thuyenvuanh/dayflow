@@ -14,6 +14,10 @@ Dayflow reads and updates that calendar from a PC with a polished UI.
   written from PRD + DESIGN and reviewed by the owner **before** implementation.
 - Deliver work as PRs for owner review. Talk to the owner in Vietnamese,
   concisely; code, comments and commit messages are in English.
+- Apply skills automatically at each step: `engineering:architecture` for
+  decisions/ADRs, `engineering:testing-strategy` when planning tests,
+  `engineering:debug` for build/runtime errors, `engineering:code-review`
+  before every commit/PR, `engineering:documentation` for README/docs.
 
 ## Stack
 
