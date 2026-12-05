@@ -1,0 +1,23 @@
+[package]
+name = "dayflow-app"
+description = "Dayflow desktop calendar app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "dayflow"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+dayflow-caldav.workspace = true
+dayflow-core.workspace = true
+iced.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

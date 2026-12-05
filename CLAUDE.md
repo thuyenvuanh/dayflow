@@ -1,0 +1,75 @@
+# Dayflow
+
+Native Windows desktop CalDAV calendar client written in Rust. The owner runs a
+personal CalDAV server (likely Radicale) shared with iPhone and other devices;
+Dayflow reads and updates that calendar from a PC with a polished UI.
+
+## Workflow
+
+- The repo is the single source of truth. Record decisions in files
+  (`docs/`, `PRPs/`), not only in chat. Commit before handing off.
+- Product scope lives in `docs/PRD.md`; architecture and UI decisions in
+  `docs/DESIGN.md`.
+- Every feature starts as a plan in `PRPs/<feature>.md` (see `PRPs/README.md`),
+  written from PRD + DESIGN and reviewed by the owner **before** implementation.
+- Deliver work as PRs for owner review. Talk to the owner in Vietnamese,
+  concisely; code, comments and commit messages are in English.
+- Apply skills automatically at each step: `engineering:architecture` for
+  decisions/ADRs, `engineering:testing-strategy` when planning tests,
+  `engineering:debug` for build/runtime errors, `engineering:code-review`
+  before every commit/PR, `engineering:documentation` for README/docs.
+
+## Stack
+
+- Rust stable, edition 2024, Cargo workspace.
+- GUI: [iced](https://iced.rs) 0.14 (Elm architecture, wgpu rendering). Why: `docs/DESIGN.md`.
+- HTTP: `reqwest` with rustls. Async runtime: tokio (via iced's `tokio` feature).
+- Config: TOML via `serde` in the per-user config dir (`directories`).
+
+## Layout
+
+```
+crates/
+  dayflow-core/    domain model (Calendar, Event) + AppConfig. No IO beyond config file.
+  dayflow-caldav/  CalDAV client (PROPFIND/REPORT/PUT). Depends on core only.
+  dayflow-app/     iced desktop app, binary `dayflow`. app.rs = state/update, ui/ = views.
+docs/              PRD.md, DESIGN.md, images/
+PRPs/              feature plans
+```
+
+Keep the dependency direction `app -> caldav -> core`. UI code never talks
+HTTP directly; network calls go through `dayflow-caldav` and run as `iced::Task`s.
+
+## Commands
+
+```sh
+cargo run                                   # run the app (debug)
+cargo test --workspace                      # all tests
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all
+cargo build --release -p dayflow-app        # target/release/dayflow.exe
+```
+
+CI (`.github/workflows/ci.yml`) runs fmt on Linux and clippy/test/release build
+on `windows-latest`, uploading `dayflow.exe` as an artifact.
+
+Running the app on Linux (dev only) needs `libxkbcommon-x11-0`; headless
+screenshots work with `Xvfb :99` + `DISPLAY=:99`.
+
+## Conventions
+
+- No secrets in the repo. Server URL/username go in the user config file;
+  the password goes to Windows Credential Manager (planned, `keyring` crate).
+  `Credentials` must never print the password (`Debug` is redacted).
+- Errors: `thiserror` in library crates, `anyhow` only in the binary.
+- No `unwrap()`/`expect()` on IO or network results; `expect` is fine for
+  invariants with a message.
+- New behaviour comes with unit tests; CalDAV code is tested against a local
+  Radicale (`pip install radicale`).
+- Colors and widget styles live in `crates/dayflow-app/src/ui/style.rs`.
+
+## Status
+
+- 2026-12-05: codebase skeleton. Window with sidebar + navigable month grid,
+  config load/save, CalDAV client shell (no requests yet).
+- Next: PoC (see `docs/PRD.md`), planned via a PRP.

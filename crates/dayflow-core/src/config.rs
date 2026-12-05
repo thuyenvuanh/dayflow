@@ -1,0 +1,96 @@
+//! App configuration stored in the user's config directory
+//! (`%APPDATA%\Dayflow\config\config.toml` on Windows).
+//!
+//! Passwords are never stored here: they belong in the OS credential store
+//! (Windows Credential Manager), wired up in a later milestone.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use url::Url;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("could not determine the user config directory")]
+    NoConfigDir,
+    #[error("failed to read or write {path}: {source}")]
+    Io {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    #[error("invalid config file: {0}")]
+    Parse(#[from] toml::de::Error),
+    #[error("failed to serialise config: {0}")]
+    Serialize(#[from] toml::ser::Error),
+}
+
+/// Connection settings for one CalDAV account.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerConfig {
+    /// Server or principal URL, e.g. `https://cal.example.com/user/`.
+    pub url: Url,
+    pub username: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppConfig {
+    pub server: Option<ServerConfig>,
+}
+
+impl AppConfig {
+    /// Default location of the config file for the current user.
+    pub fn default_path() -> Result<PathBuf, ConfigError> {
+        directories::ProjectDirs::from("", "", "Dayflow")
+            .map(|dirs| dirs.config_dir().join("config.toml"))
+            .ok_or(ConfigError::NoConfigDir)
+    }
+
+    /// Loads the config, returning the default when the file does not exist.
+    pub fn load(path: &Path) -> Result<Self, ConfigError> {
+        match std::fs::read_to_string(path) {
+            Ok(text) => Ok(toml::from_str(&text)?),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(source) => Err(ConfigError::Io {
+                path: path.to_owned(),
+                source,
+            }),
+        }
+    }
+
+    pub fn save(&self, path: &Path) -> Result<(), ConfigError> {
+        let io_err = |source| ConfigError::Io {
+            path: path.to_owned(),
+            source,
+        };
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(io_err)?;
+        }
+        std::fs::write(path, toml::to_string_pretty(self)?).map_err(io_err)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_file_gives_default() {
+        let path = std::env::temp_dir().join("dayflow-test-missing/config.toml");
+        assert_eq!(AppConfig::load(&path).unwrap(), AppConfig::default());
+    }
+
+    #[test]
+    fn round_trip() {
+        let dir = std::env::temp_dir().join(format!("dayflow-test-{}", std::process::id()));
+        let path = dir.join("config.toml");
+        let config = AppConfig {
+            server: Some(ServerConfig {
+                url: Url::parse("https://cal.example.com/alice/").unwrap(),
+                username: "alice".into(),
+            }),
+        };
+        config.save(&path).unwrap();
+        assert_eq!(AppConfig::load(&path).unwrap(), config);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

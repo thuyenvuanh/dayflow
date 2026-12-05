@@ -1,0 +1,15 @@
+/target
+**/*.rs.bk
+*.pdb
+
+# Local secrets / config never belong in the repo
+.env
+.env.*
+# (a local config.toml at the repo root, not .cargo/config.toml)
+/config.toml
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
