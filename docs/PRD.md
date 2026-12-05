@@ -99,8 +99,7 @@ nguyên mọi thuộc tính và component không hiểu (`X-APPLE-STRUCTURED-LOC
 `X-MOZ-*`, `VALARM ACTION:NONE` của Apple, `VTIMEZONE`). Tăng `SEQUENCE`, cập
 nhật `DTSTAMP` / `LAST-MODIFIED`. Ghi bằng `PUT` + `If-Match` ETag.
 - [ ] Test round-trip: đọc file `.ics` thật của owner, sửa tiêu đề, ghi lại;
-  mọi thuộc tính khác còn đủ và cùng giá trị. (Giống hệt từng byte là
-  nice-to-have, làm sau cùng; owner chốt 2026-12-05.)
+  mọi dòng khác giống hệt bản gốc.
 - [ ] Xung đột ETag: tải lại event và báo owner, không ghi đè.
 
 ### P1: làm ngay sau bản đầu
@@ -135,7 +134,7 @@ Owner tự theo dõi, không cần telemetry.
 |---|---|---|
 | Radicale có HTTPS không, URL dạng nào? | Owner | Chặn milestone 2 |
 | UI tiếng Việt hay tiếng Anh? | Owner | Không chặn |
-| Crate `icalendar` có giữ nguyên thuộc tính lạ khi parse/ghi không? (kiểm tra trong PRP `caldav-read`) | Engineering | Chặn R8 |
+| Crate `icalendar` có giữ nguyên thuộc tính lạ khi parse/ghi không, hay phải tự patch dòng? | Engineering | Chặn R8 |
 
 ## 8. Lộ trình
 
