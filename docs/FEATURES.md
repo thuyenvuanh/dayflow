@@ -12,7 +12,7 @@
 - **Cỡ** (ước lượng thô, đã gồm test): **S** ≤ 1 ngày, **M** 2–3 ngày,
   **L** ~1 tuần.
 - **MS** (milestone theo PRD §8): **M2** Đọc, **M3** Sửa an toàn, **M4** Lên kế
-  hoạch, **M5** P1.
+  hoạch, **M5** P1, **Cuối** nice-to-have.
 - **Phụ thuộc**: feature phải xong trước.
 
 ## Tổng quan theo aspect
@@ -21,7 +21,7 @@
 |---|---|---|
 | CFG | Cấu hình, mật khẩu | core, app |
 | DAV | CalDAV: kết nối, đọc, ghi, xung đột | caldav |
-| ICS | iCalendar: parse, ghi, giữ nguyên dữ liệu lạ | ical (mới, xem ICS-0) |
+| ICS | iCalendar: parse, ghi, giữ dữ liệu lạ | caldav |
 | REC | Sự kiện lặp | ical, core |
 | CORE | Model, store, layout | core |
 | UI | View và form | app |
@@ -48,18 +48,27 @@
 | DAV-4 | Ghi: `PUT` tạo mới (`If-None-Match: *`), `PUT` sửa (`If-Match`), `DELETE` (`If-Match`); `412` → lỗi `Conflict` riêng | R3, R8 | DAV-2 | M | M3 |
 | DAV-5 | Xử lý xung đột: tải lại resource, giữ bản sửa của owner trong form, báo "event vừa đổi trên thiết bị khác" | R8, biên | DAV-4 | S | M3 |
 
-## ICS: iCalendar và giữ nguyên dữ liệu
+## ICS: iCalendar
 
-Đây là phần rủi ro nhất (PRD mục tiêu 3). Làm trước mọi tính năng ghi.
+Owner chốt 2026-12-05: phần ICS "chặt" (parser tự viết, giống từng byte) là
+nice-to-have, làm sau cùng. Bản đầu dùng crate có sẵn nhưng vẫn giữ thuộc tính
+lạ về mặt nội dung, để kéo/sửa không làm mất travel time, vị trí, nhắc nhở của
+iPhone.
 
 | ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
 |---|---|---|---|---|---|
-| ICS-0 | Spike + ADR: crate `icalendar` có giữ nguyên thuộc tính lạ, thứ tự dòng, line folding không; nếu không thì tự viết parser "lossless". Chốt luôn ICS nằm trong crate mới `dayflow-ical` (core ← ical ← caldav) | R8 (câu hỏi mở) | – | S | M2 |
-| ICS-1 | Parser lossless: cây component/property/param giữ nguyên dòng gốc (kể cả folding, `X-*`, `VALARM`, `VTIMEZONE`) | R8 | ICS-0 | M | M2 |
+| ICS-1 | Parse bằng crate có sẵn (`icalendar` hoặc tương đương, kiểm tra nhanh trong PRP): giữ mọi property/component, kể cả `X-*`, `VALARM`, `VTIMEZONE`. Code ICS nằm trong `dayflow-caldav` | R2, R8 | – | S | M2 |
 | ICS-2 | Ánh xạ sang domain: summary, DTSTART/DTEND/DURATION, cả ngày, TZID (qua `VTIMEZONE` hoặc `chrono-tz`), location, description, VALARM, travel time | R2, R3, R6 | ICS-1, CORE-1 | M | M2 |
-| ICS-3 | Patch writer: chỉ thay dòng của trường đã sửa; tăng `SEQUENCE`, cập nhật `DTSTAMP`/`LAST-MODIFIED`; dòng khác giữ y nguyên byte | R8 | ICS-1 | M | M3 |
-| ICS-4 | Test round-trip với `.ics` thật của owner (ẩn danh hoá, để trong `tests/fixtures/`): đọc → sửa tiêu đề → ghi → diff chỉ khác đúng các dòng mong đợi | R8 | ICS-3 | S | M3 |
+| ICS-3 | Ghi khi sửa: chỉ đổi property đã sửa trên cây đã parse; tăng `SEQUENCE`, cập nhật `DTSTAMP`/`LAST-MODIFIED`; property lạ vẫn còn (thứ tự/định dạng dòng có thể khác) | R8 | ICS-1 | S | M3 |
+| ICS-4 | Test giữ dữ liệu: đọc `.ics` thật của owner (ẩn danh hoá, `tests/fixtures/`) → sửa tiêu đề → ghi → mọi property khác còn đủ và cùng giá trị | R8 | ICS-3 | S | M3 |
 | ICS-5 | Tạo VEVENT mới: UID mới, `PRODID` Dayflow, kèm `VTIMEZONE` khi dùng TZID | R3, R5 | ICS-1 | S | M3 |
+
+**Nice-to-have, làm sau cùng (sau P1):**
+
+| ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
+|---|---|---|---|---|---|
+| ICS-6 | Parser + writer lossless tự viết: giữ nguyên thứ tự dòng, line folding, từng byte của dòng không sửa; tách thành crate `dayflow-ical` nếu cần | R8 | ICS-4 | M | Cuối |
+| ICS-7 | Test round-trip giống từng byte: diff chỉ khác đúng các dòng mong đợi | R8 | ICS-6 | S | Cuối |
 
 ## REC: sự kiện lặp (chỉ hiển thị + sửa một lần)
 
@@ -133,27 +142,29 @@ iced chưa có date/time picker, lưới giờ cần widget tự vẽ (DESIGN D1
 ## Đường găng và đề xuất chia PRP
 
 ```
-ICS-0 → ICS-1 → ICS-2 → REC-1 ─┐
-CORE-1 ────────┘   CORE-3 ──── UI-2 → UI-3/UI-4/TRV-1        (M2)
-DAV-1 → DAV-2 → DAV-3 ─────────┘
-ICS-3 → ICS-4, REC-2/3, DAV-4/5, UI-6 → UI-7/UI-8            (M3)
-INT-1..5, TRV-2/3                                             (M4)
+ICS-1 → ICS-2 → REC-1 ─┐
+CORE-1 ───┘   CORE-3 ──── UI-2 → UI-3/UI-4/TRV-1               (M2)
+DAV-1 → DAV-2 → DAV-3 ──┘
+ICS-3/4/5, REC-2/3, DAV-4/5, UI-6 → UI-7/UI-8                   (M3)
+INT-1..5, TRV-2/3                                                (M4)
+PLAN-*, P1 khác                                                  (M5)
+ICS-6, ICS-7                                                     (cuối)
 ```
 
-Đường găng: **ICS-0 → ICS-1 → ICS-3 → REC-2 → INT-2**. Nhóm ICS quyết định cả
-M3 lẫn M4, nên ICS-0 nên làm đầu tiên, song song với DAV-1.
+Đường găng: **DAV-1 → DAV-2 → UI-2 → DAV-4 → INT-2**. Lưới giờ tự vẽ (UI-2)
+và kéo thả (INT-2) là hai việc lớn nhất.
 
 Đề xuất PRP (mỗi PRP = 1 PR, cỡ ~1 tuần):
 
 | PRP | Feature | MS |
 |---|---|---|
-| `ics-lossless` | ICS-0, ICS-1, ICS-2, CORE-1 | M2 |
-| `caldav-read` | DAV-1, DAV-2, DAV-3, CFG-1, CFG-2, OPS-1, OPS-2 | M2 |
+| `caldav-read` | DAV-1, DAV-2, DAV-3, ICS-1, ICS-2, CORE-1, CFG-1, CFG-2, OPS-1, OPS-2 | M2 |
 | `week-view` | CORE-3, UI-1..UI-5, CFG-3, REC-1, TRV-1 | M2 |
 | `safe-write` | ICS-3, ICS-4, ICS-5, DAV-4, DAV-5, CORE-2, REC-2, REC-3 | M3 |
 | `event-form` | UI-6, UI-7, UI-8, OPS-3 | M3 |
 | `planning-interactions` | INT-1..INT-5, TRV-2, TRV-3 | M4 |
 | `plan-mode` | PLAN-1..PLAN-4 | M5 |
+| `ics-lossless` (nice-to-have) | ICS-6, ICS-7 | Cuối |
 
 ## Câu hỏi cho owner
 
