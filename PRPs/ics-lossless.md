@@ -22,7 +22,7 @@ cộng một API sửa tối thiểu trên cây để test việc ghi lại dòn
 
 | Trong phạm vi | Ngoài phạm vi (PRP khác) |
 |---|---|
-| ICS-0: spike crate `icalendar`, ADR D4 trong `docs/DESIGN.md` | Patch writer đầy đủ: `SEQUENCE`, `DTSTAMP`, `LAST-MODIFIED` (ICS-3, `safe-write`) |
+| ICS-0: spike crate `icalendar`, ADR D5 trong `docs/DESIGN.md` | Patch writer đầy đủ: `SEQUENCE`, `DTSTAMP`, `LAST-MODIFIED` (ICS-3, `safe-write`) |
 | Tạo crate `dayflow-ical` | Tạo VEVENT mới, UID, `PRODID` (ICS-5) |
 | ICS-1: parser/serializer lossless + API sửa tối thiểu | Mở rộng `RRULE`/`RDATE`/`EXDATE` thành các lần hiển thị (REC-1, `week-view`) |
 | ICS-2: ánh xạ cây → domain | Gọi HTTP, nối vào `dayflow-caldav` (`caldav-read`) |
@@ -56,7 +56,7 @@ Lưu ý: file export gộp nhiều UID. Trên CalDAV, **mỗi resource chỉ có
 
 ## Thiết kế
 
-### 1. ICS-0: spike và ADR D4
+### 1. ICS-0: spike và ADR D5
 
 Mục đích: trả lời câu hỏi mở trong PRD §7 bằng một test, không bằng cảm tính.
 
@@ -79,10 +79,10 @@ Quy tắc quyết định:
   **tự viết parser lossless** trong `dayflow-ical` (mục 3). Grammar content line
   của RFC 5545 nhỏ, ~300–400 dòng Rust, không cần dependency parser.
 
-Ghi kết quả vào `docs/DESIGN.md` thành **D4. iCalendar: parser lossless tự
+Ghi kết quả vào `docs/DESIGN.md` thành **D5. iCalendar: parser lossless tự
 viết** (hoặc dùng crate), dạng ADR ngắn như D1: bối cảnh, phương án, bảng kết
 quả C1–C4, quyết định, đánh đổi. Sửa dòng cuối D3 ("Parse/ghi iCalendar bằng
-crate `icalendar` (dự kiến)") để trỏ sang D4. Dùng skill
+crate `icalendar` (dự kiến)") để trỏ sang D5. Dùng skill
 `engineering:architecture` khi viết ADR.
 
 Phần còn lại của PRP viết theo nhánh **tự viết** (khả năng cao). Nếu spike cho
@@ -352,7 +352,7 @@ Mỗi bước là một commit, chạy `cargo fmt`, `cargo clippy --workspace
 --all-targets -- -D warnings`, `cargo test --workspace` trước khi commit.
 
 1. **ICS-0 spike**: test tạm với `icalendar` trên fixture; ghi bảng C1–C4. Viết
-   ADR D4 vào `docs/DESIGN.md`, sửa D3. Commit chỉ docs (code spike không giữ).
+   ADR D5 vào `docs/DESIGN.md`, sửa D3. Commit chỉ docs (code spike không giữ).
 2. **Crate rỗng**: tạo `crates/dayflow-ical`, thêm workspace deps, `lint`
    theo workspace. Fixtures (mục Kiểm thử) vào `tests/fixtures/`.
 3. **ICS-1 parse + write** với `raw`, test round-trip byte cho mọi fixture,
@@ -423,7 +423,7 @@ Không có (chưa có UI). Kiểm tra trên Windows qua CI `windows-latest`.
 
 ## Tiêu chí hoàn thành
 
-- [ ] ADR D4 trong `docs/DESIGN.md` có bảng kết quả spike C1–C4.
+- [ ] ADR D5 trong `docs/DESIGN.md` có bảng kết quả spike C1–C4.
 - [ ] Mọi fixture round-trip byte-identical; proptest qua với ≥ 256 case.
 - [ ] Sửa `SUMMARY` chỉ làm khác đúng dòng đó.
 - [ ] Travel time đọc đúng trên override của chuỗi lặp (PRD R6, tiêu chí 2).
