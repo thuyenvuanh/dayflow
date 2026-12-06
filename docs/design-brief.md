@@ -1,18 +1,24 @@
 # Design brief: Dayflow UI theo GitHub Primer
 
-> Trạng thái: v1 (2026-12-06). Owner tự thiết kế trong Claude Design.
-> Nguồn: `docs/PRD.md` v2, `docs/FEATURES.md`, `docs/DESIGN.md` (D4).
-> Token lấy từ `@primer/primitives` 11.10.0 (theme `light` và `dark`).
+> Trạng thái: v2 (2026-12-06). Owner tự thiết kế trong Claude Design, dùng
+> design system **"GitHub Primer"** đã tạo trong tài khoản Claude Design của
+> owner. Nguồn: `docs/PRD.md` v2, `docs/FEATURES.md`, `docs/DESIGN.md` (D4).
 
 ## Cách dùng
 
-1. Dán toàn bộ mục **"Brief cho Claude Design"** (từ heading đó tới hết file)
-   vào Claude Design. Có thể dán từng màn hình ở mục 6 nếu muốn làm lần lượt.
-2. Làm theo thứ tự ưu tiên ở mục 8 (M2 trước, Plan mode sau cùng).
-3. Khi chốt: export ảnh từng màn hình (light + dark) vào `docs/images/design/`
-   với tên `<màn-hình>-<light|dark>.png`, ghi lại các lệch so với token Primer
-   vào `docs/DESIGN.md` mục UI. PRP `week-view` và `event-form` sẽ dẫn chiếu
-   ảnh này.
+1. Trong Claude Design, tạo project mới và **chọn design system "GitHub
+   Primer"** (của tài khoản owner) trước khi dán brief.
+2. Dán toàn bộ mục **"Brief cho Claude Design"** (từ heading đó tới hết file).
+   Có thể dán từng màn hình ở mục 6 nếu muốn làm lần lượt.
+3. Làm theo thứ tự ưu tiên ở mục 8 (M2 trước, Plan mode sau cùng).
+4. Khi chốt: export ảnh từng màn hình (light + dark) vào `docs/images/design/`
+   với tên `<màn-hình>-<light|dark>.png`. Ghi vào `docs/DESIGN.md` mục UI những
+   chỗ lệch khỏi design system (mục 3.2–3.4 bên dưới đã là các lệch có chủ
+   đích). PRP `week-view` và `event-form` sẽ dẫn chiếu ảnh này.
+
+Brief không chép lại token màu, chữ, spacing: design system "GitHub Primer"
+là nguồn duy nhất cho các giá trị đó. Brief chỉ ghi token nào dùng cho phần
+nào của app và các điều chỉnh riêng cho desktop.
 
 ---
 
@@ -33,7 +39,7 @@ Không có: month view, todo, mời họp, tạo chuỗi lặp mới, nhiều t�
 ### 2. Ràng buộc nền tảng (quan trọng)
 
 Đây **không phải web app**. App viết bằng Rust + [iced](https://iced.rs) 0.14,
-vẽ bằng GPU. Thiết kế cần làm được trong giới hạn sau:
+vẽ bằng GPU. Component của design system chỉ là tham chiếu hình ảnh, sẽ được dựng lại bằng widget iced. Thiết kế cần làm được trong giới hạn sau:
 
 - Dùng **title bar gốc của Windows**; không vẽ title bar riêng.
 - Cửa sổ: thiết kế ở **1440×900**, kiểm tra ở cỡ tối thiểu **960×640**. Màn
@@ -48,46 +54,43 @@ vẽ bằng GPU. Thiết kế cần làm được trong giới hạn sau:
 - Chuột là chính (không thiết kế cho cảm ứng), hover state cần có.
 - Icon: **Octicons** (bộ icon của Primer, MIT), 16px, vẽ được dạng SVG.
 
-### 3. Design system: GitHub Primer
 
-Theo [Primer](https://primer.style) (functional tokens của
-`@primer/primitives`), chuyển sang desktop. Dùng **tên token Primer** trong
-thiết kế; hex dưới đây để tham chiếu.
+### 3. Design system
 
-#### 3.1 Màu chức năng
+**Dùng design system "GitHub Primer" đang gắn với project này** cho toàn bộ
+màu, chữ, spacing, bo góc, shadow, focus và component. Không tự đặt màu hay
+cỡ chữ ngoài design system, trừ các điều chỉnh ghi rõ ở 3.2–3.4. Vẽ cả theme
+light và dark của design system. Icon: Octicons.
 
-| Token | Light | Dark | Dùng cho |
-|---|---|---|---|
-| `bgColor-default` | `#ffffff` | `#0d1117` | Vùng lưới lịch, form |
-| `bgColor-muted` | `#f6f8fa` | `#151b23` | Sidebar, header lưới, dải cả ngày |
-| `bgColor-inset` | `#f6f8fa` | `#010409` | Ô ngoài giờ làm việc (tuỳ chọn) |
-| `fgColor-default` | `#1f2328` | `#f0f6fc` | Chữ chính |
-| `fgColor-muted` | `#59636e` | `#9198a1` | Nhãn giờ, thông tin phụ |
-| `fgColor-disabled` | `#818b98` | `#656c76` | Lịch đang ẩn |
-| `borderColor-default` | `#d1d9e0` | `#3d444d` | Viền control, đường giờ chính |
-| `borderColor-muted` | `#d1d9e0b3` | `#3d444db3` | Đường 30 phút, phân cách nhẹ |
-| `fgColor-accent` | `#0969da` | `#4493f8` | Link, ngày hôm nay |
-| `bgColor-accent-emphasis` | `#0969da` | `#1f6feb` | Nút chính, badge ngày hôm nay, đường "bây giờ" |
-| `bgColor-accent-muted` | `#ddf4ff` | `#388bfd1a` | Mục đang chọn trong list |
-| `fgColor-success` | `#1a7f37` | `#3fb950` | "Đã đồng bộ" |
-| `bgColor-success-emphasis` | `#1f883d` | `#238636` | Nút "Lưu" (Primer primary) |
-| `fgColor-attention` / `bgColor-attention-muted` | `#9a6700` / `#fff8c5` | `#d29922` / `#bb800926` | Cảnh báo travel time chồng, mất kết nối |
-| `fgColor-danger` / `bgColor-danger-muted` | `#d1242f` / `#ffebe9` | `#f85149` / `#f851491a` | Lỗi đăng nhập, lỗi ghi |
-| `bgColor-danger-emphasis` | `#cf222e` | `#da3633` | Nút "Xoá" trong dialog xác nhận |
-| `overlay-bgColor` | `#ffffff` | `#010409` | Popover, dialog, menu |
-| `fgColor-onEmphasis` | `#ffffff` | `#ffffff` | Chữ trên nền emphasis |
+#### 3.1 Token nào cho phần nào
 
-Shadow (chỉ cho overlay): `shadow-floating-small` (light: viền 1px
-`#d1d9e040` + `0 6px 18px #25292e1f`). Dark: chỉ viền `borderColor-default`,
-không cần shadow.
+Tên token theo Primer functional tokens.
 
-Focus: viền 2px `bgColor-accent-emphasis`, cách control 2px (Primer focus
-ring).
+| Token | Dùng cho |
+|---|---|
+| `bgColor-default` | Vùng lưới lịch, form |
+| `bgColor-muted` | Sidebar, header lưới, dải cả ngày |
+| `bgColor-inset` | Ô ngoài giờ làm việc (tuỳ chọn) |
+| `fgColor-default` | Chữ chính, chữ trên event chip |
+| `fgColor-muted` | Nhãn giờ, thông tin phụ |
+| `fgColor-disabled` | Lịch đang ẩn |
+| `borderColor-default` | Viền control, đường giờ chính |
+| `borderColor-muted` | Đường 30 phút, phân cách nhẹ |
+| `fgColor-accent` | Link, ngày hôm nay |
+| `bgColor-accent-emphasis` | Badge ngày hôm nay, đường "bây giờ", focus ring |
+| `bgColor-accent-muted` | Mục đang chọn, vùng kéo chọn để tạo event |
+| `fgColor-success` | "Đã đồng bộ" |
+| Button primary | "Lưu", "Tạo", "Tiếp tục" |
+| `fgColor-attention` / `bgColor-attention-muted` | Cảnh báo travel time chồng, mất kết nối |
+| `fgColor-danger` / `bgColor-danger-muted` | Lỗi đăng nhập, lỗi ghi |
+| Button danger | "Xoá" trong dialog xác nhận |
+| `overlay-bgColor` + `shadow-floating-small` | Popover, dialog, menu |
 
-#### 3.2 Màu lịch
+#### 3.2 Màu lịch (riêng của Dayflow)
 
 Mỗi lịch có màu riêng do **server/iPhone quyết định** (hex bất kỳ, thuộc tính
-`calendar-color`). Thiết kế event chip để chạy với **màu bất kỳ**:
+`calendar-color`), không lấy từ design system. Thiết kế event chip để chạy với
+**màu bất kỳ**:
 
 - Thanh dọc 3–4px bên trái chip = màu lịch đặc.
 - Nền chip = màu lịch pha alpha (~16% light, ~24% dark) trên `bgColor-default`.
@@ -96,47 +99,31 @@ Mỗi lịch có màu riêng do **server/iPhone quyết định** (hex bất k�
 - Chip đang chọn: nền đặc màu lịch, chữ `fgColor-onEmphasis`, hoặc thêm viền
   2px; chọn cách nào đọc tốt với cả màu vàng nhạt.
 
-Để vẽ mẫu, dùng 4 lịch giả với màu từ Primer **display colors**:
-`display-blue` (Công việc), `display-green` (Cá nhân), `display-orange`
-(Gia đình), `display-purple` (Học). Kiểm tra thêm một màu khó: vàng
-`display-yellow` và một màu xám.
+Để vẽ mẫu, dùng 4 lịch giả lấy màu từ **display colors** của design system:
+blue (Công việc), green (Cá nhân), orange (Gia đình), purple (Học). Kiểm tra
+thêm một màu khó: yellow và gray.
 
-| Display | Light emphasis / muted | Dark emphasis / muted |
-|---|---|---|
-| blue | `#006edb` / `#d1f0ff` | `#005bd1` / `#001a47` |
-| green | `#2c8141` / `#caf7ca` | `#2f6f37` / `#122117` |
-| orange | `#b8500f` / `#ffe7d1` | `#984b10` / `#311708` |
-| purple | `#894ceb` / `#f1e5ff` | `#7730e8` / `#211047` |
-| yellow | `#946a00` / `#ffec9e` | `#895906` / `#2e1a00` |
+#### 3.3 Chữ (điều chỉnh cho desktop)
 
-#### 3.3 Chữ
+- Font: **Segoe UI Variable** (font hệ thống Windows, có trong font stack của
+  Primer). Nếu design system dùng Mona Sans thì thay bằng Segoe UI Variable;
+  app không nhúng font.
+- Không dùng title-large (quá to cho app desktop). Dùng:
+  - title-medium: tháng/năm ở header, tiêu đề dialog.
+  - title-small: tiêu đề panel chi tiết, tên ngày trong Plan mode.
+  - body-medium (mặc định): form, sidebar, menu.
+  - body-small / caption: event chip, nhãn giờ, metadata, nhãn travel time.
+- Event chip: tiêu đề body-small weight semibold, giờ body-small
+  `fgColor-muted`. Số giờ dùng tabular figures nếu được.
 
-- Font: **Segoe UI Variable** (font hệ thống Windows; nằm trong font stack của
-  Primer). Không dùng Mona Sans để tránh nhúng font.
-- Thang (Primer text styles, px):
+#### 3.4 Kích thước riêng của app
 
-| Style | Cỡ / line-height | Weight | Dùng cho |
-|---|---|---|---|
-| title-large | 32 / 1.5 | 600 | Không dùng (quá to cho desktop app) |
-| title-medium | 20 / 1.625 | 600 | Tháng/năm ở header, tiêu đề dialog |
-| title-small | 16 / 1.5 | 600 | Tiêu đề panel chi tiết, tên ngày trong Plan mode |
-| body-medium | 14 / 1.5 | 400 | Mặc định: form, sidebar, menu |
-| body-small | 12 / 1.625 | 400 | Event chip, nhãn giờ, metadata |
-| caption | 12 / 1.25 | 400 | Badge, travel time label |
-
-Event chip: tiêu đề 12px weight 600, giờ 12px 400 `fgColor-muted`.
-Số trong giờ dùng tabular figures nếu được.
-
-#### 3.4 Khoảng cách, kích thước, bo góc
-
-- Lưới 4px: 4, 8, 12, 16, 24, 32 (Primer `base-size-*`).
-- Control: small 28px, **medium 32px (mặc định)**, large 40px.
-- Bo góc: `borderRadius-small` 3px (chip nhỏ, checkbox), `borderRadius-medium`
-  6px (nút, input, event chip), `borderRadius-large` 12px (dialog, popover),
-  `full` (badge, avatar màu lịch).
-- Gap: condensed 8px, normal 16px, spacious 24px.
-- Lưới giờ: 1 giờ = **48px** (15 phút = 12px, bằng bước snap khi kéo).
-  Cột nhãn giờ rộng 56px.
+- Control mặc định cỡ **medium**.
+- Bo góc: small cho chip nhỏ/checkbox, medium cho nút/input/event chip, large
+  cho dialog/popover.
+- Sidebar 240px.
+- Lưới giờ: 1 giờ = **48px** (15 phút = 12px, bằng bước snap khi kéo). Cột
+  nhãn giờ rộng 56px.
 
 #### 3.5 Component Primer tương ứng
 
