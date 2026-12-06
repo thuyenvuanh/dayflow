@@ -16,7 +16,9 @@ chrono.workspace = true
 dayflow-caldav.workspace = true
 dayflow-core.workspace = true
 iced.workspace = true
+directories.workspace = true
 tracing.workspace = true
+tracing-appender.workspace = true
 tracing-subscriber.workspace = true
 
 [lints]
