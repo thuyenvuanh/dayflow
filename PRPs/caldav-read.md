@@ -7,14 +7,17 @@ Milestone: M2 (Đọc). Cỡ: ~1 tuần, 1 PR.
 
 ## Mục tiêu
 
-Sau PRP này, app (bản debug) mở lên, lấy mật khẩu từ Windows Credential
-Manager, tự tìm các lịch trên server của owner và tải event của khoảng đang xem
-thành `EventResource` (dùng `dayflow_ical::parse_resource` đã có). Dữ liệu được
-làm mới định kỳ, bỏ qua lịch không đổi, và vẫn giữ khi mất mạng.
+Sau PRP này có đủ tầng dữ liệu để `week-view` chỉ việc vẽ: tự tìm các lịch
+trên server của owner, tải event của một khoảng thời gian thành
+`EventResource` (dùng `dayflow_ical::parse_resource` đã có), logic làm mới bỏ
+qua lịch không đổi và giữ dữ liệu khi mất mạng, đọc mật khẩu từ Windows
+Credential Manager, log ra file an toàn.
 
-PRP này **không vẽ event**: lưới tuần, màn hình thiết lập và các trạng thái UI
-nằm ở `week-view`. Ở đây UI chỉ đổi tối thiểu: sidebar hiện danh sách lịch
-(chấm màu + tên) và một dòng trạng thái sync.
+**PRP này không có UI** (owner chốt 2026-12-06): không sửa sidebar, không nối
+vào `app.rs`. Lý do: UI tạm sẽ phải làm lại sau `ui-kit`. Kiểm tra bằng test
+và lệnh debug `probe` (mục 9) in danh sách lịch, số event và kết quả làm mới.
+Việc nối `SyncState` vào iced (Task, subscription, sidebar lịch, trạng thái
+sync) chuyển sang `week-view` (UI-1, UI-5).
 
 ## Phạm vi / ngoài phạm vi
 
@@ -22,11 +25,11 @@ nằm ở `week-view`. Ở đây UI chỉ đổi tối thiểu: sidebar hiện d
 |---|---|
 | DAV-1: discovery, danh sách lịch (tên, màu, ctag), map lỗi | Màn hình thiết lập lần đầu, nút "Kiểm tra kết nối" (CFG-1, `week-view`) |
 | DAV-2: `REPORT calendar-query` theo khoảng thời gian | Mở rộng `RRULE` thành các lần hiển thị (REC-1, `week-view`) |
-| DAV-3: làm mới (đổi khoảng, nút, định kỳ), bỏ qua lịch có ctag không đổi, giữ dữ liệu khi mất mạng | Vẽ event, trạng thái UI đầy đủ (UI-1..UI-5) |
-| CFG-2: đọc/ghi/xoá mật khẩu trong Credential Manager | Bật/tắt lịch, nhớ view (CFG-3) |
+| DAV-3: logic làm mới (đổi khoảng, làm mới tay, định kỳ), bỏ qua lịch có ctag không đổi, giữ dữ liệu khi mất mạng | Mọi UI: sidebar lịch, trạng thái sync, nút làm mới, nối vào `app.rs` (UI-1, UI-5, `week-view`) |
+| CFG-2: module đọc/ghi/xoá mật khẩu trong Credential Manager (chưa nối vào app) | Bật/tắt lịch, nhớ view (CFG-3) |
 | OPS-1: Radicale local + test tích hợp + job CI | Ghi: `PUT`/`DELETE`, xung đột (DAV-4/5, `safe-write`) |
 | OPS-2: log ra file, không lộ bí mật | Sync incremental bằng `sync-token` (RFC 6578), cache đĩa (P2) |
-| Tool dev `probe` để thử với server thật | |
+| Lệnh debug `probe` để thử với server thật | |
 
 ## Bối cảnh
 
@@ -73,6 +76,7 @@ src/
   xml.rs        // request bodies + parse multistatus
   discover.rs   // DAV-1
   query.rs      // DAV-2, TimeRange
+  sync.rs       // DAV-3, pure refresh logic (no iced)
 examples/
   probe.rs      // tool dev, xem mục 7
 tests/
@@ -233,10 +237,14 @@ Request: `REPORT Depth: 1` lên URL lịch:
 - Event lặp bắt đầu từ trước khoảng vẫn được trả về (RFC 4791 §9.9). Test với
   Radicale (mục Kiểm thử).
 
-### 6. DAV-3: làm mới (logic thuần trong app)
+### 6. DAV-3: làm mới (logic thuần trong `dayflow-caldav`)
 
-Logic quyết định tách thành module thuần, không phụ thuộc iced, để unit test:
-`crates/dayflow-app/src/sync.rs`.
+Logic quyết định là module thuần, không phụ thuộc iced, để unit test và để
+`probe` dùng lại: `crates/dayflow-caldav/src/sync.rs`. `SyncState` không tự
+gọi mạng: nó nhận kết quả (`on_discovered`, `on_calendars`, `on_events`,
+`on_error`) và trả về việc cần làm tiếp (`Vec<SyncAction>`: `ListCalendars`,
+`Fetch { calendar, range, generation }`). Ai gọi mạng (probe bây giờ, app ở
+`week-view`) thì tự thực thi action.
 
 ```rust
 pub struct SyncState {
@@ -253,7 +261,7 @@ struct CalendarCache {
 }
 
 pub enum SyncStatus {
-    NotConfigured,           // no server in config or no password
+    NotConfigured,           // no server or no password (set by the caller)
     Connecting,
     Loading,
     Synced { at: DateTime<Utc> },
@@ -267,41 +275,18 @@ Quy tắc (mỗi quy tắc một unit test):
 
 | Sự kiện | Hành vi |
 |---|---|
-| Mở app | Có config + mật khẩu → `discover()`; xong → tải khoảng đang xem cho mọi lịch |
+| Bắt đầu | Có config + mật khẩu → `discover()`; xong → tải khoảng đang xem cho mọi lịch |
 | Đổi khoảng xem | Lịch nào đã có `covered` chứa trọn khoảng mới (sau khi nới ±1 ngày) → không gọi mạng; còn lại → `fetch_events` |
-| Nút làm mới / định kỳ (5 phút) | `list_calendars(home)` một lần (lấy mọi ctag); lịch có ctag **khác** cache, hoặc ctag `None` → xoá `covered` + `resources` của lịch đó rồi tải lại khoảng đang xem; ctag giống → bỏ qua |
+| Làm mới tay / định kỳ (đề xuất 5 phút, hằng `REFRESH_INTERVAL`) | `list_calendars(home)` một lần (lấy mọi ctag); lịch có ctag **khác** cache, hoặc ctag `None` → xoá `covered` + `resources` của lịch đó rồi tải lại khoảng đang xem; ctag giống → bỏ qua |
 | Lịch mới / lịch biến mất | Thêm / xoá khỏi `calendars` và `cache` |
 | Kết quả về muộn | Mỗi lượt fetch mang `generation`; kết quả có `generation` cũ hơn lượt hiện tại → bỏ |
 | Lỗi `Offline` | Giữ nguyên `calendars` và `cache`; status `Offline` kèm thời điểm sync cuối; lượt định kỳ sau thử lại |
-| Lỗi `Auth` | Status `AuthFailed`, **dừng định kỳ** (tránh khoá tài khoản); chỉ chạy lại khi bấm làm mới hoặc đổi mật khẩu |
+| Lỗi `Auth` | Status `AuthFailed`, **dừng định kỳ** (tránh khoá tài khoản); chỉ chạy lại khi làm mới tay hoặc đổi mật khẩu |
 | Lỗi `Config`/`Server` | Status tương ứng, giữ dữ liệu cũ, định kỳ vẫn thử |
 | Một lịch lỗi, lịch khác OK | Lịch lỗi giữ dữ liệu cũ, status theo lỗi nặng nhất; log tên lịch (không log nội dung event) |
 
-Nối vào iced (`app.rs`), tối thiểu:
-
-- `Message` mới: `Discovered(Result<Discovery, Error>)`,
-  `CalendarsListed(u64, Result<Vec<Calendar>, Error>)`,
-  `EventsFetched { generation, calendar, range, result }`, `Refresh`,
-  `Tick`. `Error` của caldav cần `Clone` (bọc chuỗi, không giữ
-  `reqwest::Error`).
-- Network chạy trong `Task::perform`, các lịch tải song song bằng
-  `Task::batch`. `CalDavClient` clone rẻ, giữ trong state.
-- `subscription()`: `iced::time::every(5 phút)` → `Tick`, tắt khi
-  `AuthFailed` hoặc `NotConfigured`.
-- Khoảng đang xem tạm lấy theo lưới tháng của skeleton (42 ngày quanh tháng);
-  `week-view` sẽ thay bằng tuần/ngày.
-- Sidebar: thay "(chưa có lịch)" bằng danh sách lịch (chấm màu + tên), dòng
-  trạng thái theo `SyncStatus`, nút "Làm mới". Style tạm bằng widget iced sẵn;
-  KIT và UI-5 sẽ làm lại. Text tạm:
-
-| Status | Text |
-|---|---|
-| NotConfigured | Chưa cấu hình server |
-| Connecting / Loading | Đang đồng bộ… |
-| Synced | Đã đồng bộ lúc 14:05 |
-| Offline | Mất kết nối, đang hiện dữ liệu lúc 14:05 |
-| AuthFailed | Sai tên đăng nhập hoặc mật khẩu |
-| ConfigError | Không tìm thấy lịch ở URL này |
+`Error` của caldav cần `Clone` (bọc chuỗi, không giữ `reqwest::Error`) để
+sau này đi qua `Message` của iced.
 
 ### 7. CFG-2: mật khẩu trong Credential Manager
 
@@ -321,12 +306,16 @@ pub fn account_key(server: &ServerConfig) -> String; // "<username>@<host>"
 - Service name `Dayflow`, account `username@host` (để sau thêm nhiều tài
   khoản, P2). Trên Windows hiện trong Credential Manager → Windows
   Credentials dưới tên `Dayflow`.
-- Khởi tạo store một lần ở `main` (`keyring_core::set_default_store`) chỉ
-  trên Windows. Non-Windows (Linux dev, CI fmt): `MemoryStore`.
+- Hàm `default_store() -> Box<dyn SecretStore>`: `OsStore` trên Windows
+  (khởi tạo `keyring_core::set_default_store` một lần), `MemoryStore` trên
+  non-Windows. PRP này **chưa gọi** từ `app.rs`; `week-view` (CFG-1) nối vào.
+  Vì binary chưa dùng module này, đặt `#![allow(dead_code)]` đầu file kèm
+  comment `// Wired into the app by CFG-1 (week-view).` để clippy `-D warnings`
+  vẫn xanh; `week-view` xoá dòng allow đó.
 - **Fallback dev**: chỉ khi `cfg(debug_assertions)`, nếu store không có mật
   khẩu thì đọc biến môi trường `DAYFLOW_PASSWORD` và **chỉ dùng trong bộ nhớ,
-  không bao giờ ghi vào store**. Nhờ vậy owner chạy thử với server thật trước
-  khi có màn hình thiết lập (CFG-1). Bản release không đọc env.
+  không bao giờ ghi vào store** (hàm `load_password`, có unit test). Bản
+  release không đọc env.
 - **Không có đường nào ghi mật khẩu thật** trong PRP này (owner chốt
   2026-12-06). `set`/`delete` chưa có UI gọi; lưu mật khẩu thật là việc của
   màn hình thiết lập (CFG-1, `week-view`).
@@ -334,8 +323,8 @@ pub fn account_key(server: &ServerConfig) -> String; // "<username>@<host>"
   service riêng `Dayflow-test-<pid>` (không đụng mục `Dayflow` thật), chạy
   set → get → delete → get (`None`), luôn dọn mục dù test lỗi (guard `Drop`).
   Chạy trên CI `windows-latest`.
-- `SecretError` không chứa mật khẩu. `SecretError` → status `NotConfigured` +
-  log `warn`.
+- `SecretError` không chứa mật khẩu. Khi nối vào app: `SecretError` → status
+  `NotConfigured` + log `warn`.
 
 ### 8. OPS-2: log ra file
 
@@ -352,16 +341,23 @@ pub fn account_key(server: &ServerConfig) -> String; // "<username>@<host>"
   - URL log qua helper `redact_url` (bỏ `user:pass@`, giữ host + path).
 - Nếu không tạo được thư mục log → chỉ log stderr, app vẫn chạy.
 
-### 9. Tool dev `probe` (`dayflow-caldav/examples/probe.rs`)
+### 9. Lệnh debug `probe` (`dayflow-caldav/examples/probe.rs`)
+
+Thay cho UI trong PRP này. Không vào binary `dayflow`.
 
 ```
-DAYFLOW_PASSWORD=... cargo run -p dayflow-caldav --example probe -- <url> <username>
+DAYFLOW_PASSWORD=... cargo run -p dayflow-caldav --example probe -- <url> <username> [--watch <giây>]
 ```
 
-In: principal, home, từng lịch (tên, màu, ctag), số event trong tuần này, số
-resource bị bỏ qua kèm lý do. Không in nội dung event. Mật khẩu chỉ đọc từ env,
-không nhận qua tham số (tránh lưu vào lịch sử shell). Dùng để owner kiểm tra
-với server thật trên Windows mà không đưa URL vào repo.
+- Mặc định: chạy `SyncState` một lượt cho tuần hiện tại và in principal, home,
+  từng lịch (tên, màu, ctag), số event, số resource bị bỏ qua kèm lý do, và
+  `SyncStatus` cuối.
+- `--watch <giây>`: lặp làm mới theo chu kỳ, mỗi lượt in lịch nào được tải lại,
+  lịch nào bỏ qua vì ctag không đổi, và status (vd. `Offline` khi rút mạng).
+  Dùng để kiểm tra DAV-3 bằng tay.
+- Không in nội dung event. Mật khẩu chỉ đọc từ env, không nhận qua tham số
+  (tránh lưu vào lịch sử shell), không ghi vào Credential Manager. URL thật chỉ
+  gõ trên máy owner, không vào repo.
 
 
 ## Các bước triển khai
@@ -380,9 +376,9 @@ Mỗi bước một commit; chạy `cargo fmt`, `cargo clippy --workspace --all-
 4. **DAV-1** `discover.rs` + `list_calendars`; test `wiremock` theo bảng.
 5. **DAV-2** `query.rs`; test `wiremock` + fixture.
 6. **OPS-1**: script Radicale, `tests/radicale.rs`, job CI.
-7. **DAV-3** `sync.rs` thuần + unit test theo bảng mục 6.
-8. **Nối app**: Message, Task, subscription, sidebar tạm. Thử tay bằng
-   `probe` và `dayflow` với server thật.
+7. **DAV-3** `sync.rs` thuần trong caldav + unit test theo bảng mục 6.
+8. **`probe`**: example dùng `discover` + `SyncState`, chế độ `--watch`. Thử
+   tay với server thật.
 9. **Docs**: `docs/DESIGN.md` (D2: tên crate keyring mới, vị trí log; D3: chỉ
    HTTPS, redirect thủ công, không dùng `expand`; kết quả Radicale có giữ byte
    không), `CLAUDE.md` (Status, lệnh chạy test Radicale), `Status: done` cho
@@ -437,23 +433,26 @@ Dùng skill `engineering:testing-strategy` khi viết test. Ba tầng:
 1. `set DAYFLOW_PASSWORD=...` rồi `cargo run -p dayflow-caldav --example probe
    -- <url thật> <user>`: thấy đủ lịch (trừ lịch công việc), màu khớp iPhone,
    số event tuần này hợp lý.
-2. Vẫn với `DAYFLOW_PASSWORD`, `cargo run`: sidebar hiện lịch + "Đã đồng bộ lúc …"; sửa một event trên
-   iPhone, bấm "Làm mới": log ghi chỉ lịch đó được tải lại.
-3. Tắt Wi-Fi, bấm "Làm mới": "Mất kết nối…", danh sách lịch vẫn còn.
-4. Đặt `DAYFLOW_PASSWORD` sai, mở lại: "Sai tên đăng nhập hoặc
-   mật khẩu", không crash, log không chứa mật khẩu.
-5. Mở file log trong `%LOCALAPPDATA%\Dayflow\data\logs`: không có tiêu đề event,
+2. Chạy `probe ... --watch 30`; sửa một event trên iPhone: lượt sau chỉ lịch
+   đó được tải lại, các lịch khác in "ctag không đổi".
+3. Đang `--watch`, tắt Wi-Fi: status `Offline`, số lịch và số event vẫn giữ;
+   bật lại: lượt sau về `Synced`.
+4. Đặt `DAYFLOW_PASSWORD` sai: status `AuthFailed`, `--watch` dừng tự làm mới,
+   không panic, output và log không chứa mật khẩu.
+5. `cargo run` (app chưa có UI mới), mở file log trong `%LOCALAPPDATA%\Dayflow\data\logs`: không có tiêu đề event,
    không có mật khẩu.
 6. Credential Manager không có mục `Dayflow` nào do bản debug tạo ra.
+7. App `dayflow` trông y như trước PRP này (không đổi UI).
 
 ## Tiêu chí hoàn thành
 
 - [ ] `probe` liệt kê đúng lịch trên server thật của owner (owner xác nhận).
 - [ ] Event lặp có master trước khoảng xem vẫn được tải (test Radicale).
-- [ ] Refresh bỏ qua lịch có ctag không đổi (unit + log thủ công).
+- [ ] Refresh bỏ qua lịch có ctag không đổi (unit + `probe --watch`).
 - [ ] Mất mạng giữ dữ liệu, sai mật khẩu báo rõ và dừng tự làm mới.
 - [ ] Đọc mật khẩu từ Credential Manager chạy được (test Windows với mật khẩu
       giả); mật khẩu không xuất hiện trong log, lỗi, `Debug` (PRD R1).
+- [ ] Không có thay đổi UI hay `app.rs` ngoài logging.
 - [ ] Job CI `radicale` xanh; clippy + test Windows xanh.
 - [ ] Không có URL server thật hay dữ liệu thật trong repo.
 - [ ] `docs/DESIGN.md` D2/D3 và `CLAUDE.md` cập nhật.
@@ -467,4 +466,4 @@ Dùng skill `engineering:testing-strategy` khi viết test. Ba tầng:
 | `keyring` 4.x mới tách crate, API có thể đổi | Bọc sau trait `SecretStore`; chỉ một file phụ thuộc crate |
 | Lịch lớn (nhiều năm event lặp) làm `REPORT` chậm | Chỉ hỏi khoảng đang xem; đo bằng `probe`. Nếu chậm: `sync-token` ở P2 |
 | ctag không có trên server khác | Coi như luôn đổi: vẫn đúng, chỉ tốn request |
-| Chu kỳ 5 phút có hợp không? | Đề xuất 5 phút + nút làm mới; owner chốt khi review. Chưa đưa vào config |
+| Chu kỳ 5 phút có hợp không? | Đề xuất 5 phút (hằng `REFRESH_INTERVAL`) + làm mới tay; owner chốt khi review. Chưa đưa vào config |
