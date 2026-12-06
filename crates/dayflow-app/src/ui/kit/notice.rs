@@ -7,7 +7,7 @@
 
 use std::time::Duration;
 
-use iced::widget::{column, container, stack};
+use iced::widget::{column, container, mouse_area, stack};
 use iced::{Element, Length, Padding};
 
 use super::banner::{Severity, banner};
@@ -50,6 +50,7 @@ impl<M> Notices<M> {
     ) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
+        self.hovered = false; // the previous card (and its pointer state) is gone
         self.current = Some(Notice {
             id,
             severity,
@@ -69,6 +70,7 @@ impl<M> Notices<M> {
 
     pub fn dismiss(&mut self) {
         self.current = None;
+        self.hovered = false;
     }
 
     /// Timer for `id` fired. Returns `true` if a notice is still waiting on the
@@ -93,6 +95,7 @@ pub fn view<'a, M: Clone + 'a>(
     base: impl Into<Element<'a, M>>,
     notices: &'a Notices<M>,
     on_dismiss: M,
+    on_hover: impl Fn(bool) -> M + 'a,
 ) -> Element<'a, M> {
     let Some(n) = notices.current() else {
         return base.into();
@@ -103,7 +106,10 @@ pub fn view<'a, M: Clone + 'a>(
     if let Some((label, m)) = &n.action {
         b = b.action(label.clone(), m.clone());
     }
-    let card: Element<'a, M> = b.into();
+    let card: Element<'a, M> = mouse_area(Element::from(b))
+        .on_enter(on_hover(true))
+        .on_exit(on_hover(false))
+        .into();
     stack![
         base.into(),
         container(column![card])
@@ -150,6 +156,22 @@ mod tests {
         n.set_hovered(false);
         assert!(!n.expire(a));
         assert!(n.current().is_none());
+    }
+
+    #[test]
+    fn push_and_dismiss_clear_a_stuck_hover() {
+        let mut n = N::default();
+        n.push(Severity::Info, "a", None);
+        n.set_hovered(true);
+        let b = n.push(Severity::Info, "b", None);
+        assert!(!n.expire(b), "new notice must not inherit hover");
+        assert!(n.current().is_none());
+        n.push(Severity::Info, "c", None);
+        n.set_hovered(true);
+        n.dismiss();
+        let d = n.push(Severity::Info, "d", None);
+        n.set_hovered(false);
+        assert!(!n.expire(d));
     }
 
     #[test]

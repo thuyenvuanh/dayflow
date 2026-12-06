@@ -111,16 +111,6 @@ impl<'a, M: 'a> From<Spinner<'a>> for iced::Element<'a, M> {
     }
 }
 
-/// Tracks whether any spinner is visible so the app can stop requesting frames.
-#[derive(Debug, Default, Clone, Copy)]
-pub struct SpinnerDemand(pub u32);
-
-impl SpinnerDemand {
-    pub fn needed(&self) -> bool {
-        self.0 > 0
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -132,11 +122,5 @@ mod tests {
         assert!((quarter - TAU / 4.0).abs() < 1e-3);
         let wrap = angle_at(Duration::from_millis(900 + 450));
         assert!((wrap - TAU / 2.0).abs() < 1e-3);
-    }
-
-    #[test]
-    fn demand_flag() {
-        assert!(!SpinnerDemand::default().needed());
-        assert!(SpinnerDemand(1).needed());
     }
 }

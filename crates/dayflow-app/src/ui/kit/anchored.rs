@@ -207,7 +207,10 @@ impl<M: Clone, T, R: iced::advanced::Renderer> overlay::Overlay<M, T, R>
         } else {
             (0.0, bounds.width)
         };
-        let limits = layout::Limits::new(Size::new(min_w, 0.0), Size::new(max_w, bounds.height));
+        let limits = layout::Limits::new(
+            Size::new(min_w, 0.0),
+            Size::new(max_w, (bounds.height - 16.0).max(0.0)),
+        );
         let mut node = self
             .popup
             .as_widget_mut()
@@ -218,6 +221,8 @@ impl<M: Clone, T, R: iced::advanced::Renderer> overlay::Overlay<M, T, R>
         if y + size.height > bounds.height && self.base.y - self.gap - size.height >= 0.0 {
             y = self.base.y - self.gap - size.height;
         }
+        // Still too tall for either side: keep it inside the window.
+        y = y.min(bounds.height - size.height).max(0.0);
         let x = self.base.x.min(bounds.width - size.width).max(0.0);
         node = node.move_to((x, y));
         node

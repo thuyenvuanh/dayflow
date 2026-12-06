@@ -337,8 +337,9 @@ renderer phần mềm, font mặc định của iced vì không phải Windows).
   Select đúng như design (ring trong).
 - **ButtonGroup**: một viền ngoài 1px + vạch ngăn 1px giữa các nút (nút không
   có viền riêng), thay cho `margin-left:-1`.
-- **Spinner** dùng `SpinnerClock` (góc quay tính từ `Instant`, app đăng ký
-  `window::frames()` chỉ khi có spinner, cờ `SpinnerDemand`) thay vì `Animation`.
+- **Spinner** dùng `SpinnerClock` (góc quay tính từ `Instant`) thay vì `Animation`.
+  Mỗi màn hình tự suy ra `needs_frames()` từ state và chỉ đăng ký
+  `window::frames()` khi `true` (gallery: nút "Bật/tắt spinner" để đo CPU).
 - **Icon trong Button** không đổi màu theo hover của iced (SVG không biết
   status). Danger đổi trắng khi hover bằng `hover()` vẽ bản thứ hai; các
   variant khác dùng màu cố định theo variant, disabled xử lý lúc dựng.
@@ -351,6 +352,8 @@ renderer phần mềm, font mặc định của iced vì không phải Windows).
   để chụp overlay mà không cần bấm. Tab/Enter/Esc trong gallery thử bằng
   `xdotool` không ổn định trên Xvfb (không có window manager), nên phần phím
   chỉ được kiểm bằng unit test `FocusChain` + kiểm tay trên Windows.
+- **Notice**: `view()` nhận `on_hover` và bọc card bằng `mouse_area`; `push`/`dismiss` reset cờ hover.
+- **Select**: menu có `scrollable`, giới hạn chiều cao theo cửa sổ, lật lên khi hết chỗ dưới.
 - Tooltip chưa chụp được (cần rê chuột); kiểm tay.
 
 ## Rủi ro / câu hỏi mở

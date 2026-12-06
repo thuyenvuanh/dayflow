@@ -1,6 +1,6 @@
 //! Select / ActionMenu: a field-looking button whose menu opens below it.
 
-use iced::widget::{button, column, container, row};
+use iced::widget::{button, container, row, scrollable};
 use iced::{Background, Border, Color, Element, Length, Padding, Theme};
 
 use super::action_list::{self, Leading};
@@ -12,26 +12,25 @@ use super::metrics::{CONTROL_MEDIUM, RADIUS_MEDIUM};
 use super::theme::tokens;
 use super::typography::body;
 
-pub struct Option_<M> {
+pub struct SelectOption<M> {
     pub label: String,
     pub dot: Option<Color>,
     pub on_select: M,
 }
 
-pub struct Select<'a, M> {
+pub struct Select<M> {
     pub current: String,
     pub dot: Option<Color>,
-    pub options: Vec<Option_<M>>,
+    pub options: Vec<SelectOption<M>>,
     pub selected: Option<usize>,
     pub open: bool,
     pub on_toggle: M,
     pub on_dismiss: M,
     pub focused: bool,
-    pub _p: std::marker::PhantomData<&'a ()>,
 }
 
-impl<'a, M: Clone + 'a> From<Select<'a, M>> for Element<'a, M> {
-    fn from(s: Select<'a, M>) -> Self {
+impl<'a, M: Clone + 'a> From<Select<M>> for Element<'a, M> {
+    fn from(s: Select<M>) -> Self {
         let open = s.open;
         let mut label = row![].spacing(8).align_y(iced::Center);
         if let Some(c) = s.dot {
@@ -93,7 +92,7 @@ impl<'a, M: Clone + 'a> From<Select<'a, M>> for Element<'a, M> {
                 .into()
             })
             .collect();
-        let menu = container(column![action_list::action_list(items)])
+        let menu = container(scrollable(action_list::action_list(items)))
             .padding(6)
             .width(Length::Fill)
             .style(overlay_style);

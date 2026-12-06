@@ -65,7 +65,6 @@ pub fn dialog<'a, M: Clone + 'a>(
         .width(Length::Fill);
     let card = container(column![head, rule::<M>(), body, rule::<M>(), foot])
         .width(DIALOG_WIDTH)
-        .max_height(2000)
         .clip(true)
         .style(overlay_style);
     let backdrop = mouse_area(

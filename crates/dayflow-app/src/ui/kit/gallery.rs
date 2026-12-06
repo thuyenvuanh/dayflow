@@ -20,7 +20,7 @@ use super::input::{SecureToggle, form_control, text_field, textarea};
 use super::label::{Tone, label};
 use super::notice::{self, Notices};
 use super::segmented::{Segment, segmented};
-use super::select::{Option_, Select};
+use super::select::{Select, SelectOption};
 use super::spinner::{SpinnerClock, spinner};
 use super::theme::{Mode, theme, tokens};
 use super::tokens::CALENDAR_PALETTE;
@@ -29,6 +29,8 @@ use super::typography as ty;
 #[derive(Debug, Clone)]
 pub enum Msg {
     ToggleMode,
+    ToggleSpin,
+    NoticeHover(bool),
     Frame(Instant),
     Noop,
     Text(String),
@@ -52,6 +54,7 @@ pub struct Gallery {
     mode: Mode,
     clock: SpinnerClock,
     angle: f32,
+    spin: bool,
     text: String,
     hidden: bool,
     editor: text_editor::Content,
@@ -93,6 +96,7 @@ impl Gallery {
                 mode,
                 clock: SpinnerClock::new(),
                 angle: 0.0,
+                spin: true,
                 text: "Họp nhóm".into(),
                 hidden: true,
                 editor: text_editor::Content::with_text("Ghi chú nhiều dòng"),
@@ -117,8 +121,14 @@ impl Gallery {
     }
 
     pub fn subscription(&self) -> Subscription<Msg> {
+        // Frames only while a spinner is shown: redraw (and CPU) stop otherwise.
+        let frames = if self.needs_frames() {
+            iced::window::frames().map(Msg::Frame)
+        } else {
+            Subscription::none()
+        };
         Subscription::batch([
-            iced::window::frames().map(Msg::Frame),
+            frames,
             iced::keyboard::listen().filter_map(|e| match e {
                 iced::keyboard::Event::KeyPressed { key, modifiers, .. } => match key.as_ref() {
                     iced::keyboard::Key::Named(iced::keyboard::key::Named::Tab) => {
@@ -137,9 +147,16 @@ impl Gallery {
         ])
     }
 
+    /// Spinners are on screen only while `spin` is set.
+    fn needs_frames(&self) -> bool {
+        self.spin
+    }
+
     pub fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
             Msg::ToggleMode => self.mode = self.mode.toggled(),
+            Msg::ToggleSpin => self.spin = !self.spin,
+            Msg::NoticeHover(h) => self.notices.set_hovered(h),
             Msg::Frame(now) => self.angle = self.clock.angle(now),
             Msg::Noop => {}
             Msg::Text(s) => self.text = s,
@@ -202,6 +219,7 @@ impl Gallery {
                     row![
                         ty::title_medium("UI kit · Primer trên iced"),
                         space::horizontal(),
+                        button_with("Bật/tắt spinner").on_press(Msg::ToggleSpin),
                         button_with("Đổi light / dark").on_press(Msg::ToggleMode),
                     ]
                     .align_y(iced::Center),
@@ -229,7 +247,7 @@ impl Gallery {
                 ..container::Style::default()
             })
             .into();
-        let page = notice::view(page, &self.notices, Msg::DismissNotice);
+        let page = notice::view(page, &self.notices, Msg::DismissNotice, Msg::NoticeHover);
         if self.dialog {
             let body = column![form_control(
                 "Tiêu đề",
@@ -293,21 +311,18 @@ impl Gallery {
                 icon: Some(Icon::ChevronLeft),
                 on_press: Msg::Noop,
                 focused: false,
-                _p: Default::default(),
             },
             GroupItem {
                 label: "Hôm nay".into(),
                 icon: None,
                 on_press: Msg::Noop,
                 focused: true,
-                _p: Default::default(),
             },
             GroupItem {
                 label: "Sau".into(),
                 icon: Some(Icon::ChevronRight),
                 on_press: Msg::Noop,
                 focused: false,
-                _p: Default::default(),
             },
         ]);
         let seg = segmented(
@@ -448,7 +463,7 @@ impl Gallery {
             options: ["Công việc", "Cá nhân", "Gia đình"]
                 .iter()
                 .enumerate()
-                .map(|(i, l)| Option_ {
+                .map(|(i, l)| SelectOption {
                     label: (*l).into(),
                     dot: Some(CALENDAR_PALETTE[i]),
                     on_select: Msg::SelectPick(i),
@@ -459,7 +474,6 @@ impl Gallery {
             on_toggle: Msg::SelectToggle,
             on_dismiss: Msg::SelectDismiss,
             focused: self.focus.ring("select"),
-            _p: Default::default(),
         };
         let boxes = column![
             ty::caption("Checkbox"),

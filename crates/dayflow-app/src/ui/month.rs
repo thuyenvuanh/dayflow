@@ -6,6 +6,7 @@ use iced::{Element, Fill};
 
 use super::kit::button::{GroupItem, button_group};
 use super::kit::icon::Icon;
+use super::kit::metrics;
 use super::kit::{surface, typography as ty};
 use crate::app::{FocusStop, Message};
 
@@ -18,7 +19,6 @@ pub fn header<'a>(month: NaiveDate, focus: Option<FocusStop>) -> Element<'a, Mes
         icon,
         on_press,
         focused: focus == Some(stop),
-        _p: Default::default(),
     };
     row![
         ty::title_medium(format!("Tháng {} {}", month.month(), month.year())),
@@ -39,7 +39,7 @@ pub fn header<'a>(month: NaiveDate, focus: Option<FocusStop>) -> Element<'a, Mes
             ),
         ]),
     ]
-    .spacing(8)
+    .spacing(metrics::SPACE_2)
     .align_y(iced::Center)
     .into()
 }
@@ -51,7 +51,7 @@ pub fn month_grid<'a>(month: NaiveDate, today: NaiveDate) -> Element<'a, Message
             .center_x(Fill)
             .into()
     }))
-    .spacing(6);
+    .spacing(metrics::GRID_GAP);
 
     let grid_start = month - Days::new(month.weekday().num_days_from_monday() as u64);
     let weeks = (0..6).map(|week| {
@@ -59,15 +59,18 @@ pub fn month_grid<'a>(month: NaiveDate, today: NaiveDate) -> Element<'a, Message
             let date = grid_start + Days::new(week * 7 + weekday);
             day_cell(date, date.month() == month.month(), date == today)
         }))
-        .spacing(6)
+        .spacing(metrics::GRID_GAP)
         .height(Fill)
         .into()
     });
 
-    column![weekday_row, Column::with_children(weeks).spacing(6)]
-        .spacing(8)
-        .height(Fill)
-        .into()
+    column![
+        weekday_row,
+        Column::with_children(weeks).spacing(metrics::GRID_GAP)
+    ]
+    .spacing(metrics::SPACE_2)
+    .height(Fill)
+    .into()
 }
 
 fn day_cell<'a>(date: NaiveDate, in_month: bool, is_today: bool) -> Element<'a, Message> {
@@ -78,7 +81,7 @@ fn day_cell<'a>(date: NaiveDate, in_month: bool, is_today: bool) -> Element<'a, 
         label.style(surface::muted)
     };
     container(label)
-        .padding(8)
+        .padding(metrics::SPACE_2)
         .width(Fill)
         .height(Fill)
         .style(surface::cell(is_today, !in_month))

@@ -283,7 +283,7 @@ impl<'a, M: Clone + 'a> Button<'a, M> {
             .style(move |theme, status| style_for(theme, status, variant, force, radius, bordered))
             .on_press_maybe(if busy { None } else { on_press });
         let b = container(b).center_y(Length::Shrink);
-        ring(b, focused, RADIUS_MEDIUM)
+        ring(b, focused, radius)
     }
 }
 
@@ -348,16 +348,15 @@ pub fn icon_button_with<'a, M: Clone + 'a>(
 }
 
 /// One item of a [`button_group`].
-pub struct GroupItem<'a, M> {
+pub struct GroupItem<M> {
     pub label: String,
     pub icon: Option<Icon>,
     pub on_press: M,
     pub focused: bool,
-    pub _p: std::marker::PhantomData<&'a ()>,
 }
 
 /// Joined buttons sharing one 1px outline (Trước / Hôm nay / Sau).
-pub fn button_group<'a, M: Clone + 'a>(items: Vec<GroupItem<'a, M>>) -> Element<'a, M> {
+pub fn button_group<'a, M: Clone + 'a>(items: Vec<GroupItem<M>>) -> Element<'a, M> {
     let mut r = row![];
     let n = items.len();
     for (i, item) in items.into_iter().enumerate() {
@@ -369,7 +368,15 @@ pub fn button_group<'a, M: Clone + 'a>(items: Vec<GroupItem<'a, M>>) -> Element<
         } else {
             b
         };
-        r = r.push(b.build(0.0.into(), false));
+        // Inner radius = outer radius minus the 1px group border.
+        let inner = RADIUS_MEDIUM - 1.0;
+        let radius = border::Radius {
+            top_left: if i == 0 { inner } else { 0.0 },
+            bottom_left: if i == 0 { inner } else { 0.0 },
+            top_right: if i + 1 == n { inner } else { 0.0 },
+            bottom_right: if i + 1 == n { inner } else { 0.0 },
+        };
+        r = r.push(b.build(radius, false));
         if i + 1 < n {
             r = r.push(
                 container("")

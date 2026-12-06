@@ -47,17 +47,16 @@ impl Severity {
     }
 }
 
-pub struct Banner<'a, M> {
+pub struct Banner<M> {
     severity: Severity,
     title: String,
     description: Option<String>,
     action: Option<(String, M)>,
     dismiss: Option<M>,
     floating: bool,
-    _p: std::marker::PhantomData<&'a ()>,
 }
 
-pub fn banner<'a, M>(severity: Severity, title: impl Into<String>) -> Banner<'a, M> {
+pub fn banner<M>(severity: Severity, title: impl Into<String>) -> Banner<M> {
     Banner {
         severity,
         title: title.into(),
@@ -65,11 +64,10 @@ pub fn banner<'a, M>(severity: Severity, title: impl Into<String>) -> Banner<'a,
         action: None,
         dismiss: None,
         floating: false,
-        _p: std::marker::PhantomData,
     }
 }
 
-impl<'a, M> Banner<'a, M> {
+impl<M> Banner<M> {
     pub fn description(mut self, d: impl Into<String>) -> Self {
         self.description = Some(d.into());
         self
@@ -89,8 +87,8 @@ impl<'a, M> Banner<'a, M> {
     }
 }
 
-impl<'a, M: Clone + 'a> From<Banner<'a, M>> for Element<'a, M> {
-    fn from(b: Banner<'a, M>) -> Self {
+impl<'a, M: Clone + 'a> From<Banner<M>> for Element<'a, M> {
+    fn from(b: Banner<M>) -> Self {
         let sev = b.severity;
         let glyph = icon(sev.icon(), 16.0, Color::BLACK).style(move |theme: &Theme, _| {
             iced::widget::svg::Style {

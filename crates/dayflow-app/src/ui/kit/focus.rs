@@ -5,7 +5,7 @@
 //! [`FocusChain::set`] on click, which moves focus but keeps `visible` false.
 
 use iced::widget::{container, space, stack};
-use iced::{Border, Element, Length, Theme};
+use iced::{Border, Element, Length, Theme, border};
 
 use super::theme::tokens;
 
@@ -116,8 +116,9 @@ impl FocusChain {
 pub fn ring<'a, M: 'a>(
     content: impl Into<Element<'a, M>>,
     focused: bool,
-    radius: f32,
+    radius: impl Into<border::Radius>,
 ) -> Element<'a, M> {
+    let radius = radius.into();
     let overlay =
         container(space().width(Length::Fill).height(Length::Fill)).style(move |theme: &Theme| {
             container::Style {
@@ -128,7 +129,7 @@ pub fn ring<'a, M: 'a>(
                         iced::Color::TRANSPARENT
                     },
                     width: 2.0,
-                    radius: radius.into(),
+                    radius,
                 },
                 ..container::Style::default()
             }

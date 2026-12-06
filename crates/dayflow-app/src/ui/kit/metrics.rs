@@ -14,6 +14,9 @@ pub const SPACE_1: f32 = 4.0;
 pub const SPACE_2: f32 = 8.0;
 pub const SPACE_3: f32 = 12.0;
 pub const SPACE_4: f32 = 16.0;
+pub const SPACE_6: f32 = 24.0;
+/// Gap between month-grid cells.
+pub const GRID_GAP: f32 = 6.0;
 
 pub const DIALOG_WIDTH: f32 = 480.0;
 pub const NOTICE_WIDTH: f32 = 400.0;

@@ -29,10 +29,6 @@ impl FocusStop {
         }
     }
 
-    fn from_id(id: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|s| s.id() == id)
-    }
-
     fn message(self) -> Message {
         match self {
             FocusStop::Prev => Message::PrevMonth,
@@ -125,7 +121,10 @@ impl Dayflow {
                 }
             }
             Message::Activate => {
-                if let Some(stop) = self.focus.current().and_then(FocusStop::from_id) {
+                // Only when the ring is visible: after a click, Enter/Space must not
+                // re-trigger the clicked control.
+                let focused = FocusStop::ALL.into_iter().find(|s| self.focus.ring(s.id()));
+                if let Some(stop) = focused {
                     // Same message as a click (which hides the ring); restore the ring
                     // because this came from the keyboard.
                     let task = self.update(stop.message());
@@ -145,8 +144,8 @@ impl Dayflow {
             ui::header(self.visible_month, ring),
             ui::month_grid(self.visible_month, self.today),
         ]
-        .spacing(16)
-        .padding(24);
+        .spacing(kit::metrics::SPACE_4)
+        .padding(kit::metrics::SPACE_6);
 
         container(row![sidebar, main].height(Fill))
             .style(kit::surface::page)

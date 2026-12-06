@@ -12,13 +12,20 @@ pub const VARIABLE: &str = "Segoe UI Variable Text";
 pub const SEGOE: &str = "Segoe UI";
 const VARIABLE_FILE: &str = r"C:\Windows\Fonts\SegUIVar.ttf";
 
+/// `%WINDIR%\Fonts\SegUIVar.ttf`, falling back to the default install path.
+fn variable_font_path() -> std::path::PathBuf {
+    std::env::var_os("WINDIR")
+        .map(|w| Path::new(&w).join("Fonts").join("SegUIVar.ttf"))
+        .unwrap_or_else(|| Path::new(VARIABLE_FILE).to_path_buf())
+}
+
 /// Pick the UI family. `exists` is injected so the choice is testable.
 /// Returns `None` where Segoe is not expected (non-Windows dev builds).
 pub fn choose_family(is_windows: bool, exists: impl Fn(&Path) -> bool) -> Option<&'static str> {
     if !is_windows {
         return None;
     }
-    Some(if exists(Path::new(VARIABLE_FILE)) {
+    Some(if exists(&variable_font_path()) {
         VARIABLE
     } else {
         SEGOE
