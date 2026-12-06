@@ -200,3 +200,4 @@ Các câu hỏi mở, owner trả lời 2026-12-06:
 | Q3 | Múi giờ mặc định cho event mới? | Múi giờ của máy tính (Windows) | ICS-5 |
 | Q4 | Radicale có HTTPS không, URL dạng nào? | Có HTTPS, Radicale chạy ở gốc một domain riêng. URL thật chỉ nằm trong `config.toml` của owner, không đưa vào repo | DAV-1 |
 | Q5 | `caldav-read` có UI tạm (sidebar lịch, trạng thái sync) không? | Không. Chỉ tầng dữ liệu + lệnh debug `probe`; mọi UI và việc nối vào app ở `week-view`. Bản debug chỉ đọc `DAYFLOW_PASSWORD`, không lưu mật khẩu thật trước CFG-1 | DAV-3, CFG-2, UI-1, UI-5 |
+| Q6 | Giao thức và chu kỳ làm mới? | Chỉ HTTPS (trừ localhost khi test); tự làm mới mỗi 5 phút + làm mới tay | DAV-1, DAV-3 |

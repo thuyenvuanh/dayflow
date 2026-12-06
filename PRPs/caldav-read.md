@@ -1,6 +1,6 @@
 # PRP: CalDAV read (kết nối, đọc, làm mới)
 
-Status: draft
+Status: approved (owner, 2026-12-06)
 PRD ref: R1 (kết nối, mật khẩu), R2 (đọc dữ liệu cho view), trường hợp biên mục 4 (mất mạng, sai mật khẩu)
 Features: DAV-1, DAV-2, DAV-3, CFG-2, OPS-1, OPS-2 (xem `docs/FEATURES.md`)
 Milestone: M2 (Đọc). Cỡ: ~1 tuần, 1 PR.
@@ -86,7 +86,7 @@ tests/
 
 ### 2. HTTP: quy tắc chung (`http.rs`)
 
-- **Chỉ HTTPS.** `CalDavClient::new` trả `Error::InsecureUrl` nếu scheme là
+- **Chỉ HTTPS** (owner chốt 2026-12-06). `CalDavClient::new` trả `Error::InsecureUrl` nếu scheme là
   `http`, trừ host `localhost`, `127.0.0.1`, `::1` (để test với Radicale local).
   Basic auth qua HTTP lộ mật khẩu.
 - Basic auth gửi ngay ở request đầu (Radicale không cần challenge).
@@ -277,7 +277,7 @@ Quy tắc (mỗi quy tắc một unit test):
 |---|---|
 | Bắt đầu | Có config + mật khẩu → `discover()`; xong → tải khoảng đang xem cho mọi lịch |
 | Đổi khoảng xem | Lịch nào đã có `covered` chứa trọn khoảng mới (sau khi nới ±1 ngày) → không gọi mạng; còn lại → `fetch_events` |
-| Làm mới tay / định kỳ (đề xuất 5 phút, hằng `REFRESH_INTERVAL`) | `list_calendars(home)` một lần (lấy mọi ctag); lịch có ctag **khác** cache, hoặc ctag `None` → xoá `covered` + `resources` của lịch đó rồi tải lại khoảng đang xem; ctag giống → bỏ qua |
+| Làm mới tay / định kỳ (5 phút, hằng `REFRESH_INTERVAL`, owner chốt; chưa đưa vào config) | `list_calendars(home)` một lần (lấy mọi ctag); lịch có ctag **khác** cache, hoặc ctag `None` → xoá `covered` + `resources` của lịch đó rồi tải lại khoảng đang xem; ctag giống → bỏ qua |
 | Lịch mới / lịch biến mất | Thêm / xoá khỏi `calendars` và `cache` |
 | Kết quả về muộn | Mỗi lượt fetch mang `generation`; kết quả có `generation` cũ hơn lượt hiện tại → bỏ |
 | Lỗi `Offline` | Giữ nguyên `calendars` và `cache`; status `Offline` kèm thời điểm sync cuối; lượt định kỳ sau thử lại |
@@ -466,4 +466,3 @@ Dùng skill `engineering:testing-strategy` khi viết test. Ba tầng:
 | `keyring` 4.x mới tách crate, API có thể đổi | Bọc sau trait `SecretStore`; chỉ một file phụ thuộc crate |
 | Lịch lớn (nhiều năm event lặp) làm `REPORT` chậm | Chỉ hỏi khoảng đang xem; đo bằng `probe`. Nếu chậm: `sync-token` ở P2 |
 | ctag không có trên server khác | Coi như luôn đổi: vẫn đúng, chỉ tốn request |
-| Chu kỳ 5 phút có hợp không? | Đề xuất 5 phút (hằng `REFRESH_INTERVAL`) + làm mới tay; owner chốt khi review. Chưa đưa vào config |
