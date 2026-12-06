@@ -50,7 +50,9 @@ iCalendar bằng crate `icalendar` (dự kiến).
 ### D4. Design system: GitHub Primer (2026-12-06)
 
 Owner chọn [GitHub Primer](https://primer.style) làm design system và tự vẽ
-mockup trong Claude Design theo `docs/design-brief.md`.
+mockup trong Claude Design theo `docs/design-brief.md`, dùng design system
+"GitHub Primer" đã tạo trong tài khoản Claude Design của owner (nguồn token
+cho mockup; brief chỉ ghi cách dùng và các điều chỉnh riêng).
 
 - **Token**: dùng functional tokens của `@primer/primitives` (bản tham chiếu
   11.10.0), theme `light` và `dark`. Tên hằng trong `ui/style.rs` bám tên token
