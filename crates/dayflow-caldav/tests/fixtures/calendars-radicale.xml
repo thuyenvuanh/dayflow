@@ -1,0 +1,40 @@
+<?xml version='1.0' encoding='utf-8'?>
+<multistatus xmlns="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:CS="http://calendarserver.org/ns/" xmlns:ICAL="http://apple.com/ns/ical/">
+  <response>
+    <href>/alice/</href>
+    <propstat>
+      <prop>
+        <resourcetype><principal /><collection /></resourcetype>
+      </prop>
+      <status>HTTP/1.1 200 OK</status>
+    </propstat>
+    <propstat>
+      <prop><displayname /><ICAL:calendar-color /><CS:getctag /><C:supported-calendar-component-set /></prop>
+      <status>HTTP/1.1 404 Not Found</status>
+    </propstat>
+  </response>
+  <response>
+    <href>/alice/work/</href>
+    <propstat>
+      <prop>
+        <resourcetype><collection /><C:calendar /></resourcetype>
+        <displayname>Work</displayname>
+        <ICAL:calendar-color>#0969DAFF</ICAL:calendar-color>
+        <CS:getctag>"ctag-work-1"</CS:getctag>
+        <C:supported-calendar-component-set><C:comp name="VEVENT" /><C:comp name="VTODO" /></C:supported-calendar-component-set>
+      </prop>
+      <status>HTTP/1.1 200 OK</status>
+    </propstat>
+  </response>
+  <response>
+    <href>/alice/todos/</href>
+    <propstat>
+      <prop>
+        <resourcetype><collection /><C:calendar /></resourcetype>
+        <displayname>Todos</displayname>
+        <C:supported-calendar-component-set><C:comp name="VTODO" /></C:supported-calendar-component-set>
+      </prop>
+      <status>HTTP/1.1 200 OK</status>
+    </propstat>
+  </response>
+</multistatus>
