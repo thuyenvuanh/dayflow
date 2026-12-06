@@ -3,6 +3,7 @@
 
 mod app;
 mod logging;
+mod secrets;
 mod ui;
 
 fn main() -> anyhow::Result<()> {
