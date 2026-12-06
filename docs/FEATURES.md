@@ -1,7 +1,8 @@
 # FEATURES: Dayflow
 
-> Trạng thái: bản nháp v1 (2026-12-05), chờ owner duyệt.
-> Nguồn: `docs/PRD.md` v2, `docs/DESIGN.md`. Mỗi feature (hoặc nhóm nhỏ) sẽ
+> Trạng thái: v2 (2026-12-06): thêm nhóm KIT và PRP `ui-kit` sau khi có design v1.
+> Nguồn: `docs/PRD.md` v2, `docs/DESIGN.md` (D4 Primer), `docs/design-brief.md`,
+> design v1 trong `docs/design/v1/`. Mỗi feature (hoặc nhóm nhỏ) sẽ
 > thành một `PRPs/<feature>.md` trước khi code.
 
 ## Cách đọc
@@ -24,6 +25,7 @@
 | ICS | iCalendar: parse, ghi, giữ nguyên dữ liệu lạ | ical (mới, xem ICS-0) |
 | REC | Sự kiện lặp | ical, core |
 | CORE | Model, store, layout | core |
+| KIT | UI kit: theme, font, icon, component Primer dựng bằng iced | app |
 | UI | View và form | app |
 | INT | Tương tác: chọn, kéo thả, nhân bản | app |
 | TRV | Travel time | ical, core, app |
@@ -34,7 +36,7 @@
 
 | ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
 |---|---|---|---|---|---|
-| CFG-1 | Màn hình thiết lập lần đầu: URL, username, password; nút "Kiểm tra kết nối"; lưu URL/username vào `config.toml` | R1 | DAV-1 | S | M2 |
+| CFG-1 | Màn hình thiết lập lần đầu: URL, username, password; nút "Kiểm tra kết nối"; lưu URL/username vào `config.toml` | R1 | DAV-1, KIT-4, KIT-7 | S | M2 |
 | CFG-2 | Mật khẩu trong Windows Credential Manager (crate `keyring`); đọc khi mở app; xoá khi đổi tài khoản. Không bao giờ log | R1 | – | S | M2 |
 | CFG-3 | Lưu trạng thái UI: lịch bật/tắt, view cuối (ngày/tuần) | R1 | CFG-1 | S | M2 |
 
@@ -77,20 +79,45 @@
 | CORE-2 | Store trong bộ nhớ: index theo ngày, cập nhật lạc quan + hoàn tác khi ghi lỗi. Thiết kế để sau thêm cache đĩa (P2) | R3, biên | CORE-1 | M | M3 |
 | CORE-3 | Layout engine (thuần, test được): xếp cột cho event chồng nhau, tách dải cả ngày, event qua nửa đêm, tính cả dải travel time | R2, R6 | CORE-1 | M | M2 |
 
-## UI: view và form
+## KIT: UI kit (Primer trên iced)
 
-iced chưa có date/time picker, lưới giờ cần widget tự vẽ (DESIGN D1).
+Design v1 dùng Primer (DESIGN D4), nhưng iced không có sẵn các component này.
+Dựng một lần thành module `ui/kit/` dùng chung, trước mọi màn hình. Tham chiếu
+hình và token: `docs/design/v1/` (`ds/primer/tokens.json`, `dayflow.css`,
+`Spec.dc.html`).
 
 | ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
 |---|---|---|---|---|---|
-| UI-1 | Khung app mới: sidebar lịch (màu, bật/tắt), header trước/sau/hôm nay, chuyển ngày ↔ tuần, chỉ báo trạng thái sync. Bỏ lưới tháng của skeleton | R1, R2 | CFG-3 | S | M2 |
-| UI-2 | Week view: lưới giờ tự vẽ, dải cả ngày, event chip, đường "bây giờ", cuộn tới giờ làm việc | R2 | CORE-3, UI-1 | L | M2 |
+| KIT-1 | Theme + token: hằng trong `ui/style.rs` theo functional token Primer, đủ **light và dark**; hàm pha màu lịch (alpha ~16% light, ~24% dark); test tương phản AA cho chữ chip ở cả hai theme. Bỏ theme "Dayflow Light" cũ | R2 | – | M | M2 |
+| KIT-2 | Font và kiểu chữ: Segoe UI Variable, **fallback Segoe UI** trên Windows 10 (không nhúng font); các style title-medium, title-small, body-medium, body-small/caption; số giờ dạng tabular nếu được | R2 | – | S | M2 |
+| KIT-3 | Octicons: nhúng bộ SVG cần dùng (MIT), 16px, tô màu theo token | R2 | KIT-1 | S | M2 |
+| KIT-4 | Control cơ bản: `Button` (primary, default, danger, invisible), `IconButton`, `TextInput`, `Checkbox`, `Label`, `Banner` (warning, critical); đủ trạng thái hover, focus 2px, disabled | R1, R3 | KIT-1, KIT-2, KIT-3 | M | M2 |
+| KIT-5 | Control chọn: `SegmentedControl`, `ActionList` (checkbox + chấm màu), `ActionMenu`/`Select` | R1, R2, R3 | KIT-4 | M | M2 |
+| KIT-6 | Overlay: `Dialog` (modal, `Esc` đóng, giữ focus), popover neo vào chip, `Tooltip`; một shadow đơn giản | R2, R3 | KIT-4 | M | M2 |
+| KIT-7 | Phản hồi: `Spinner`, `Blankslate`, `KeybindingHint`, banner nổi góc dưới phải tự ẩn (thay Toast) | biên | KIT-4 | S | M2 |
+| KIT-8 | Trang gallery chỉ cho dev: mọi component ở cả hai theme, chụp screenshot (Xvfb) để so với design | – | KIT-1..7 | S | M2 |
+
+## UI: view và form
+
+iced chưa có date/time picker, lưới giờ cần widget tự vẽ (DESIGN D1). Mọi
+control lấy từ KIT. Quyết định từ design v1:
+
+- Chip đang chọn: giữ nền alpha + viền focus 2px (nền đặc chữ trắng không đạt
+  AA với vàng, xanh lá, cam, xám). Hover: chỉ thêm viền 1px màu lịch.
+- Form tạo/sửa: `Dialog` 480px, không dùng panel phải (cửa sổ 960px quá chật).
+- Design còn thiếu 2 màn hình: menu chọn lịch đang mở (UI-7) và dialog xoá
+  event thường (UI-8). Cần vẽ nốt trước PRP `event-form`.
+
+| ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
+|---|---|---|---|---|---|
+| UI-1 | Khung app mới: sidebar lịch (màu, bật/tắt), header trước/sau/hôm nay, chuyển ngày ↔ tuần, chỉ báo trạng thái sync. Bỏ lưới tháng của skeleton | R1, R2 | CFG-3, KIT-4, KIT-5 | S | M2 |
+| UI-2 | Week view: lưới giờ tự vẽ, dải cả ngày, event chip, đường "bây giờ", cuộn tới giờ làm việc; chip đủ 5 trạng thái theo spec | R2 | CORE-3, UI-1, KIT-1, KIT-2 | L | M2 |
 | UI-3 | Day view (dùng lại lưới của UI-2 với 1 cột) | R2 | UI-2 | S | M2 |
-| UI-4 | Xem chi tiết event (popover/panel chỉ đọc) | R2 | UI-2 | S | M2 |
-| UI-5 | Trạng thái: chưa cấu hình, đang tải, lịch trống, mất kết nối, lỗi đăng nhập | biên | UI-1 | S | M2 |
-| UI-6 | Widget chọn ngày và giờ (bước 15 phút, gõ tay được) | R3 | – | M | M3 |
-| UI-7 | Form tạo/sửa: tiêu đề, thời gian, cả ngày, lịch, địa điểm, ghi chú, nhắc nhở | R3 | UI-6, ICS-3, ICS-5, DAV-4 | M | M3 |
-| UI-8 | Xoá có xác nhận; với event lặp chỉ có "chỉ lần này" | R3, R7 | DAV-4, REC-3 | S | M3 |
+| UI-4 | Xem chi tiết event (popover cạnh chip, chỉ đọc) | R2 | UI-2, KIT-6 | S | M2 |
+| UI-5 | Trạng thái: chưa cấu hình, đang tải, lịch trống, mất kết nối, lỗi đăng nhập | biên | UI-1, KIT-7 | S | M2 |
+| UI-6 | Widget chọn ngày và giờ (bước 15 phút, gõ tay được) | R3 | KIT-4, KIT-6 | M | M3 |
+| UI-7 | Form tạo/sửa: tiêu đề, thời gian, cả ngày, lịch, địa điểm, ghi chú, nhắc nhở | R3 | UI-6, KIT-5, KIT-6, ICS-3, ICS-5, DAV-4 | M | M3 |
+| UI-8 | Xoá có xác nhận; với event lặp chỉ có "chỉ lần này" | R3, R7 | KIT-6, DAV-4, REC-3 | S | M3 |
 
 ## INT: tương tác lên kế hoạch
 
@@ -124,33 +151,39 @@ iced chưa có date/time picker, lưới giờ cần widget tự vẽ (DESIGN D1
 
 | ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
 |---|---|---|---|---|---|
-| PLAN-1 | Plan mode: hôm nay (chỉ xem, thu gọn được) + ngày mai (lưới đầy đủ), mở bằng phím tắt | P1 | UI-2, INT-* | M | M5 |
+| PLAN-1 | Plan mode: hôm nay (chỉ xem, thu gọn được) + ngày mai (lưới đầy đủ), mở bằng phím tắt. Đã có design v1, vẫn là P1 | P1 | UI-2, INT-* | M | M5 |
 | PLAN-2 | Kéo event từ hôm nay sang mai = nhân bản | P1 | PLAN-1, INT-5 | S | M5 |
 | PLAN-3 | Tổng thời gian đã xếp và tổng travel time của ngày mai | P1 | PLAN-1, TRV-1 | S | M5 |
 | PLAN-4 | Chế độ "3 ngày tới"; gợi ý mở Plan mode giờ cố định (mặc định tắt) | P1 | PLAN-1 | S | M5 |
 | P1-NOTIF | Thông báo nhắc nhở (toast Windows) | P1 | ICS-2 | M | M5 |
-| P1-DARK | Dark mode (màu trong `ui/style.rs`) | P1 | UI-* | S | M5 |
+| P1-DARK | Nút chuyển dark mode (token dark đã có từ KIT-1), nhớ lựa chọn trong config | P1 | KIT-1, UI-* | S | M5 |
 
 ## Đường găng và đề xuất chia PRP
 
 ```
-ICS-0 → ICS-1 → ICS-2 → REC-1 ─┐
-CORE-1 ────────┘   CORE-3 ──── UI-2 → UI-3/UI-4/TRV-1        (M2)
-DAV-1 → DAV-2 → DAV-3 ─────────┘
-ICS-3 → ICS-4, REC-2/3, DAV-4/5, UI-6 → UI-7/UI-8            (M3)
-INT-1..5, TRV-2/3                                             (M4)
+ICS-0 → ICS-1 → ICS-2 → REC-1 ──────┐
+CORE-1 ──────────┘     CORE-3 ──────┤
+DAV-1 → DAV-2 → DAV-3 ──────────────┤
+KIT-1/2/3 → KIT-4 → KIT-5/6/7 ──────┴─→ UI-1 → UI-2 → UI-3/UI-4/TRV-1   (M2)
+ICS-3 → ICS-4, REC-2/3, DAV-4/5, UI-6 → UI-7/UI-8                       (M3)
+INT-1..6, TRV-2/3                                                        (M4)
 ```
 
 Đường găng: **ICS-0 → ICS-1 → ICS-3 → REC-2 → INT-2**. Nhóm ICS quyết định cả
-M3 lẫn M4, nên ICS-0 nên làm đầu tiên, song song với DAV-1.
+M3 lẫn M4, nên ICS-0 nên làm đầu tiên, song song với DAV-1. KIT không phụ
+thuộc dữ liệu nên làm song song được với ICS và DAV, nhưng phải xong trước
+`week-view`.
 
-Đề xuất PRP (mỗi PRP = 1 PR, cỡ ~1 tuần):
+Đề xuất PRP (mỗi PRP = 1 PR, cỡ ~1 tuần), theo thứ tự làm. `ui-kit` đứng
+trước `week-view` (owner đồng ý 2026-12-06). Màn hình thiết lập (CFG-1) chuyển
+sang `week-view` vì cần control của KIT:
 
 | PRP | Feature | MS |
 |---|---|---|
 | `ics-lossless` | ICS-0, ICS-1, ICS-2, CORE-1 | M2 |
-| `caldav-read` | DAV-1, DAV-2, DAV-3, CFG-1, CFG-2, OPS-1, OPS-2 | M2 |
-| `week-view` | CORE-3, UI-1..UI-5, CFG-3, REC-1, TRV-1 | M2 |
+| `caldav-read` | DAV-1, DAV-2, DAV-3, CFG-2, OPS-1, OPS-2 | M2 |
+| `ui-kit` | KIT-1..KIT-8 (~1–1,5 tuần) | M2 |
+| `week-view` | CORE-3, UI-1..UI-5, CFG-1, CFG-3, REC-1, TRV-1 | M2 |
 | `safe-write` | ICS-3, ICS-4, ICS-5, DAV-4, DAV-5, CORE-2, REC-2, REC-3 | M3 |
 | `event-form` | UI-6, UI-7, UI-8, OPS-3 | M3 |
 | `planning-interactions` | INT-1..INT-6, TRV-2, TRV-3 | M4 |

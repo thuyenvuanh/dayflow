@@ -78,7 +78,7 @@ Hệ quả: một số component Primer (date picker, overlay) phải tự viế
 - Bố cục: sidebar trái 240px (tài khoản, danh sách lịch, trạng thái sync) +
   vùng chính (header điều hướng, Ngày | Tuần, lưới giờ). Không có month view.
 - Giao diện theo D4; spec màn hình và trạng thái ở `docs/design-brief.md`.
-  Mockup chốt sẽ nằm ở `docs/images/design/`.
+  Mockup v1 nằm ở `docs/design/v1/`; component dựng thành UI kit (`docs/FEATURES.md`, nhóm KIT).
 - Tuần bắt đầu thứ Hai, nhãn tiếng Việt (T2..CN), giờ 24h.
 - Lưới giờ: 1 giờ = 48px, snap 15 phút = 12px.
 
