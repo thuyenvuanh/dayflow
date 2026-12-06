@@ -42,7 +42,7 @@
 
 | ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
 |---|---|---|---|---|---|
-| DAV-1 | Discovery: `PROPFIND` principal → calendar-home-set → danh sách lịch (tên, màu Apple `calendar-color`, ctag). Map lỗi rõ: 401, TLS, mạng, URL sai | R1, biên | – | M | M2 |
+| DAV-1 | Discovery (server dùng HTTPS): `PROPFIND` principal → calendar-home-set → danh sách lịch (tên, màu Apple `calendar-color`, ctag). Map lỗi rõ: 401, TLS, mạng, URL sai | R1, biên | – | M | M2 |
 | DAV-2 | Đọc event theo khoảng: `REPORT calendar-query` có `time-range`, trả về href + ETag + nội dung `.ics` | R2 | DAV-1 | M | M2 |
 | DAV-3 | Làm mới: khi đổi khoảng xem, nút refresh, định kỳ; bỏ qua lịch có ctag không đổi. Mất mạng: giữ dữ liệu đã tải, báo trạng thái | R2, biên | DAV-2 | M | M2 |
 | DAV-4 | Ghi: `PUT` tạo mới (`If-None-Match: *`), `PUT` sửa (`If-Match`), `DELETE` (`If-Match`); `412` → lỗi `Conflict` riêng | R3, R8 | DAV-2 | M | M3 |
@@ -59,7 +59,7 @@
 | ICS-2 | Ánh xạ sang domain: summary, DTSTART/DTEND/DURATION, cả ngày, TZID (qua `VTIMEZONE` hoặc `chrono-tz`), location, description, VALARM, travel time | R2, R3, R6 | ICS-1, CORE-1 | M | M2 |
 | ICS-3 | Patch writer: chỉ thay dòng của trường đã sửa; tăng `SEQUENCE`, cập nhật `DTSTAMP`/`LAST-MODIFIED`; dòng khác giữ y nguyên byte | R8 | ICS-1 | M | M3 |
 | ICS-4 | Test round-trip với `.ics` thật của owner (ẩn danh hoá, để trong `tests/fixtures/`): đọc → sửa tiêu đề → ghi → diff chỉ khác đúng các dòng mong đợi | R8 | ICS-3 | S | M3 |
-| ICS-5 | Tạo VEVENT mới: UID mới, `PRODID` Dayflow, kèm `VTIMEZONE` khi dùng TZID | R3, R5 | ICS-1 | S | M3 |
+| ICS-5 | Tạo VEVENT mới: UID mới, `PRODID` Dayflow, múi giờ mặc định = múi giờ của Windows, kèm `VTIMEZONE` | R3, R5 | ICS-1 | S | M3 |
 
 ## REC: sự kiện lặp (chỉ hiển thị + sửa một lần)
 
@@ -99,7 +99,8 @@ iced chưa có date/time picker, lưới giờ cần widget tự vẽ (DESIGN D1
 | INT-1 | Chọn event + phím tắt cơ bản: `Enter` sửa, `Delete` xoá, `Esc` bỏ chọn, `N` tạo mới | R3 | UI-7, UI-8 | S | M4 |
 | INT-2 | Kéo để dời giờ/ngày, snap 15 phút, bóng xem trước; thả → ghi. Event lặp → thành sửa một lần (REC-2) | R4 | UI-2, DAV-4, ICS-3, REC-2 | L | M4 |
 | INT-3 | Kéo mép dưới để đổi thời lượng | R4 | INT-2 | M | M4 |
-| INT-4 | `Ctrl+D` nhân bản event đang chọn: UID mới, giữ tiêu đề, thời lượng, lịch, địa điểm, travel time (đích: xem câu hỏi Q1) | R5 | INT-1, ICS-5 | S | M4 |
+| INT-4 | `Ctrl+D` nhân bản event đang chọn: UID mới, giữ tiêu đề, thời lượng, lịch, địa điểm, travel time. Bản copy đặt cùng giờ, cùng ngày (chồng lên bản gốc) và được chọn sẵn để kéo đi | R5 | INT-1, ICS-5 | S | M4 |
+| INT-6 | Click-kéo vào ô trống để tạo nhanh: mở form với khoảng giờ đã chọn | R3 | UI-7, INT-2 | S | M4 |
 | INT-5 | `Alt` + kéo để copy sang giờ/ngày khác | R5 | INT-2, INT-4 | S | M4 |
 
 ## TRV: travel time
@@ -152,14 +153,16 @@ M3 lẫn M4, nên ICS-0 nên làm đầu tiên, song song với DAV-1.
 | `week-view` | CORE-3, UI-1..UI-5, CFG-3, REC-1, TRV-1 | M2 |
 | `safe-write` | ICS-3, ICS-4, ICS-5, DAV-4, DAV-5, CORE-2, REC-2, REC-3 | M3 |
 | `event-form` | UI-6, UI-7, UI-8, OPS-3 | M3 |
-| `planning-interactions` | INT-1..INT-5, TRV-2, TRV-3 | M4 |
+| `planning-interactions` | INT-1..INT-6, TRV-2, TRV-3 | M4 |
 | `plan-mode` | PLAN-1..PLAN-4 | M5 |
 
-## Câu hỏi cho owner
+## Quyết định của owner
 
-| # | Câu hỏi | Đề xuất mặc định | Chặn |
+Các câu hỏi mở, owner trả lời 2026-12-06:
+
+| # | Câu hỏi | Quyết định | Ảnh hưởng |
 |---|---|---|---|
-| Q1 | `Ctrl+D` đặt bản copy ở đâu? | Cùng giờ, ngày hôm sau, và chọn sẵn bản copy để kéo tiếp | INT-4 |
-| Q2 | Có cho click-kéo vào ô trống để tạo event nhanh không (PRD chưa ghi)? | Có, ở M4, mở form với giờ đã chọn | Không |
-| Q3 | Múi giờ mặc định cho event mới? | Múi giờ của Windows (vd. `Asia/Ho_Chi_Minh`) | ICS-5 |
-| Q4 | Radicale có HTTPS không, URL dạng nào? (từ PRD §7) | – | DAV-1 |
+| Q1 | `Ctrl+D` đặt bản copy ở đâu? | Cùng giờ, cùng ngày; chọn sẵn bản copy để kéo tiếp | INT-4 |
+| Q2 | Có click-kéo vào ô trống để tạo event nhanh không? | Có, ở M4, mở form với giờ đã chọn | INT-6 |
+| Q3 | Múi giờ mặc định cho event mới? | Múi giờ của máy tính (Windows) | ICS-5 |
+| Q4 | Radicale có HTTPS không, URL dạng nào? | Có HTTPS, Radicale chạy ở gốc một domain riêng. URL thật chỉ nằm trong `config.toml` của owner, không đưa vào repo | DAV-1 |
