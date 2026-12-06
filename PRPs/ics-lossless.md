@@ -393,9 +393,9 @@ trúc của file thật, thay mọi giá trị riêng tư:
 
 Quy tắc ẩn danh hoá: địa chỉ, tên địa điểm, toạ độ, `X-APPLE-MAPKIT-HANDLE`
 (thay bằng base64 ngẫu nhiên cùng độ dài để vẫn fold đúng), tiêu đề, ghi chú
-→ giá trị giả. UID có thể giữ dạng UUID nhưng sinh mới. Owner có thể tự chạy
-test với file thật đặt ngoài repo qua biến môi trường
-`DAYFLOW_REAL_ICS_DIR` (test `#[ignore]`, bỏ qua nếu biến không có).
+→ giá trị giả. UID có thể giữ dạng UUID nhưng sinh mới. Owner chốt
+(2026-12-06): chỉ test bằng fixture mock/stub, không chạy test với file `.ics`
+thật.
 
 ### Ca test chính
 
@@ -442,8 +442,3 @@ Không có (chưa có UI). Kiểm tra trên Windows qua CI `windows-latest`.
 | TZID kiểu Windows/Outlook | Ngoài phạm vi; `Unknown` + warning. Thêm bảng map nếu gặp thực tế |
 | `chrono-tz` làm binary to hơn (~ vài trăm KB) | Chấp nhận; cần cho DST đúng ở REC-1 |
 | `raw: String` nhân đôi bộ nhớ | Vài KB mỗi event, vài trăm event: không đáng kể |
-
-Câu hỏi cho owner (không chặn):
-
-1. Owner có muốn chạy test với file `.ics` thật trên máy mình (biến
-   `DAYFLOW_REAL_ICS_DIR`) không, hay fixture ẩn danh là đủ?
