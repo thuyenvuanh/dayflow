@@ -1,0 +1,142 @@
+/* Dayflow — lớp dùng chung cho mọi artboard. Chỉ dùng token Primer (ds/primer/tokens.css).
+   Màu lịch (--cal, --tint, --stripe, --cal-line) do server cấp, đặt inline trên từng chip. */
+
+.df-root { box-sizing: border-box; --df-overlay: var(--bgColor-default); font-family: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", var(--font-sans); }
+.df-root[data-theme="dark"] { --df-overlay: var(--bgColor-muted); }
+.df-root *, .df-root *::before, .df-root *::after { box-sizing: border-box; }
+.df-num { font-variant-numeric: tabular-nums; }
+.df-ell { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+
+/* ---------- Sidebar: ActionList + Checkbox ---------- */
+.df-item { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: var(--borderRadius-medium); font-size: 14px; cursor: pointer; }
+.df-item:hover { background: var(--control-bgColor-hover); }
+.df-checkwrap { position: relative; width: 16px; height: 16px; flex: none; display: block; }
+.df-check { appearance: none; -webkit-appearance: none; display: block; width: 16px; height: 16px; margin: 0; border: 1px solid var(--control-borderColor-emphasis); border-radius: var(--borderRadius-small); background: var(--bgColor-default); cursor: pointer; }
+.df-check:checked { background: var(--bgColor-accent-emphasis); border-color: var(--bgColor-accent-emphasis); }
+.df-check:focus-visible { outline: 2px solid var(--focus-outlineColor); outline-offset: 1px; }
+.df-checkmark { position: absolute; left: 2px; top: 2px; color: var(--fgColor-onEmphasis); pointer-events: none; }
+.df-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; display: inline-block; }
+
+/* ---------- Header: ButtonGroup + SegmentedControl ---------- */
+.df-bgroup { display: flex; }
+.df-bgroup .pr-Button-ButtonBase { border-radius: 0; }
+.df-bgroup > * + * { margin-left: -1px; }
+.df-bgroup > :first-child .pr-Button-ButtonBase, .df-bgroup > .pr-Button-ButtonBase:first-child { border-radius: var(--borderRadius-medium) 0 0 var(--borderRadius-medium); }
+.df-bgroup > :last-child .pr-Button-ButtonBase, .df-bgroup > .pr-Button-ButtonBase:last-child { border-radius: 0 var(--borderRadius-medium) var(--borderRadius-medium) 0; }
+.df-bgroup .pr-Button-ButtonBase:focus-visible { position: relative; z-index: 1; }
+.df-flip svg { transform: scaleX(-1); }
+.df-seg { display: inline-flex; height: 32px; background: var(--bgColor-neutral-muted); border-radius: var(--borderRadius-medium); }
+.df-seg-btn { appearance: none; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--borderRadius-medium); background: transparent; color: var(--fgColor-default); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.df-seg-btn:not([aria-pressed="true"]):hover { background: var(--control-bgColor-hover); }
+.df-seg-btn[aria-pressed="true"] { background: var(--bgColor-default); border-color: var(--control-borderColor-emphasis); font-weight: 600; }
+.df-seg-btn:focus-visible { outline: 2px solid var(--focus-outlineColor); outline-offset: -2px; }
+
+/* ---------- KeybindingHint, Tooltip, Spinner ---------- */
+.df-kbd { display: inline-block; min-width: 18px; padding: 0 4px; border: 1px solid var(--borderColor-default); border-radius: var(--borderRadius-small); background: var(--bgColor-default); color: var(--fgColor-muted); font-family: inherit; font-size: 12px; line-height: 16px; text-align: center; white-space: nowrap; }
+.df-hints { position: absolute; left: 68px; bottom: 12px; z-index: 8; display: flex; align-items: center; gap: 16px; padding: 6px 10px; background: var(--bgColor-muted); border: 1px solid var(--borderColor-default); border-radius: var(--borderRadius-medium); font-size: 12px; color: var(--fgColor-muted); }
+.df-hints > span { display: inline-flex; align-items: center; gap: 6px; }
+.df-tip { position: absolute; z-index: 9; padding: 4px 8px; border-radius: var(--borderRadius-medium); background: var(--bgColor-emphasis); color: var(--fgColor-onEmphasis); font-size: 12px; line-height: 16px; white-space: nowrap; pointer-events: none; }
+.df-spin { animation: df-spin 0.9s linear infinite; flex: none; }
+@keyframes df-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .df-spin { animation: none; } }
+
+/* ---------- Lưới giờ ---------- */
+.df-col { position: relative; border-left: 1px solid var(--borderColor-muted); }
+.df-shade { position: absolute; left: 0; right: 0; z-index: 0; background: var(--bgColor-inset); }
+.df-hour { position: absolute; left: 0; right: 0; height: 48px; border-top: 1px solid var(--borderColor-default); }
+.df-hour.first { border-top-color: transparent; }
+.df-half { position: absolute; left: 0; right: 0; top: 24px; border-top: 1px dashed var(--borderColor-muted); }
+.df-hlabel { position: absolute; right: 8px; font-size: 12px; line-height: 16px; color: var(--fgColor-muted); font-variant-numeric: tabular-nums; }
+.df-now { position: absolute; left: 0; right: 0; height: 2px; margin-top: -1px; z-index: 6; background: var(--bgColor-accent-emphasis); pointer-events: none; }
+.df-now::before { content: ""; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--bgColor-accent-emphasis); }
+
+/* ---------- Event chip (TRV-1 ở dưới) ---------- */
+.df-chip { position: absolute; z-index: 2; display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; margin: 0; padding: 2px 6px 2px 9px; overflow: hidden; border: 0; border-radius: var(--borderRadius-medium); background: var(--bgColor-default); color: var(--fgColor-default); font: inherit; text-align: left; cursor: default; }
+.df-chip::before { content: ""; position: absolute; inset: 0; background: var(--tint); border-radius: inherit; }
+.df-chip::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--cal); border-radius: var(--borderRadius-medium) 0 0 var(--borderRadius-medium); }
+.df-chip > * { position: relative; }
+.df-chip:hover, .df-chip.is-hover { outline: 1px solid var(--cal-line); outline-offset: -1px; }
+.df-chip:focus-visible, .df-chip.is-sel { z-index: 4; outline: 2px solid var(--focus-outlineColor); outline-offset: 1px; }
+.df-chip.is-faded, .df-band.is-faded { opacity: 0.4; }
+.df-chip.is-ghost { z-index: 5; box-shadow: var(--shadow-floating-small); }
+.df-chip.is-off { --tint: var(--bgColor-neutral-muted) !important; --cal: var(--fgColor-disabled) !important; color: var(--fgColor-disabled); }
+.df-chip.is-off .df-c-meta, .df-chip.is-off .df-c-title { color: var(--fgColor-disabled); }
+.df-chip.cont-top { border-top-left-radius: 0; border-top-right-radius: 0; }
+.df-chip.cont-top::after { border-top-left-radius: 0; }
+.df-chip.cont-bot { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.df-chip.cont-bot::after { border-bottom-left-radius: 0; }
+.df-c-title { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; line-height: 15px; color: var(--fgColor-default); }
+.df-c-meta { display: flex; align-items: center; gap: 4px; font-size: 12px; line-height: 15px; color: var(--fgColor-muted); }
+.df-c-row { display: flex; align-items: baseline; gap: 6px; line-height: 15px; }
+.df-c-row .df-c-t { font-size: 12px; font-weight: 600; color: var(--fgColor-default); }
+.df-chip.k-mid { padding-top: 3px; padding-bottom: 0; }
+.df-chip.k-short { padding-top: 0; padding-bottom: 0; }
+.df-c-short { display: block; font-size: 12px; font-weight: 600; line-height: 11px; }
+
+/* Chip cả ngày */
+.df-allday { position: relative; display: flex; align-items: center; height: 22px; padding: 0 6px 0 9px; overflow: hidden; border: 0; border-radius: var(--borderRadius-medium); background: var(--bgColor-default); color: var(--fgColor-default); font: inherit; font-size: 12px; font-weight: 600; text-align: left; }
+.df-allday::before { content: ""; position: absolute; inset: 0; background: var(--tint); }
+.df-allday::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--cal); }
+.df-allday > * { position: relative; }
+
+/* ---------- Travel time (TRV-1, TRV-3) ---------- */
+.df-band { position: absolute; z-index: 2; display: flex; align-items: center; gap: 4px; padding: 0 6px 0 9px; overflow: hidden; white-space: nowrap; border-radius: var(--borderRadius-small) var(--borderRadius-small) 0 0; background: repeating-linear-gradient(135deg, var(--stripe) 0 4px, transparent 4px 8px) var(--bgColor-default); color: var(--fgColor-muted); font-size: 12px; line-height: 12px; }
+.df-band.warn { border: 1px dashed var(--borderColor-attention-emphasis); border-bottom: 0; background: linear-gradient(var(--bgColor-attention-muted), var(--bgColor-attention-muted)) var(--bgColor-default); color: var(--fgColor-attention); font-weight: 600; }
+
+/* ---------- Kéo, chọn vùng, nhãn nổi ---------- */
+.df-sel { position: absolute; left: 2px; right: 2px; z-index: 3; padding: 4px 6px; border: 1px solid var(--borderColor-accent-emphasis); border-radius: var(--borderRadius-medium); background: var(--bgColor-accent-muted); color: var(--fgColor-accent); font-size: 12px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums; }
+.df-float { position: absolute; z-index: 7; padding: 2px 6px; border-radius: var(--borderRadius-medium); background: var(--bgColor-emphasis); color: var(--fgColor-onEmphasis); font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
+.df-cursor { position: absolute; z-index: 10; pointer-events: none; }
+.df-cursor svg path, .df-cursor svg rect { fill: var(--fgColor-white); stroke: var(--fgColor-black); stroke-width: 1.2; stroke-linejoin: round; }
+.df-cursor svg .df-cur-ink { fill: var(--fgColor-black); stroke: none; }
+.df-skel { position: absolute; left: 2px; right: 2px; z-index: 2; border-radius: var(--borderRadius-medium); background: var(--bgColor-neutral-muted); }
+
+/* ---------- Overlay: popover, dialog, banner nổi ---------- */
+.df-overlay { background: var(--df-overlay); border-radius: var(--borderRadius-large); box-shadow: var(--shadow-floating-small); color: var(--fgColor-default); }
+.df-backdrop { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: var(--bgColor-neutral-muted); }
+.df-dialog { width: 480px; max-height: calc(100% - 32px); display: flex; flex-direction: column; overflow: hidden; background: var(--df-overlay); border-radius: var(--borderRadius-large); box-shadow: var(--shadow-floating-small); color: var(--fgColor-default); }
+.df-dlg-head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 12px 16px; border-bottom: 1px solid var(--borderColor-muted); }
+.df-dlg-title { margin: 0; flex: 1; font-size: 20px; font-weight: 600; line-height: 28px; }
+.df-dlg-body { padding: 16px; display: flex; flex-direction: column; gap: 16px; overflow: auto; font-size: 14px; line-height: 1.5; }
+.df-dlg-foot { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--borderColor-muted); }
+.df-toast { position: absolute; right: 16px; bottom: 16px; z-index: 12; width: 400px; border-radius: var(--borderRadius-medium); background: var(--bgColor-default); box-shadow: var(--shadow-floating-small); }
+.df-blank { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 28px; text-align: center; background: var(--bgColor-default); border: 1px solid var(--borderColor-muted); border-radius: var(--borderRadius-large); color: var(--fgColor-muted); }
+.df-blank h2 { margin: 6px 0 0; font-size: 16px; font-weight: 600; line-height: 24px; color: var(--fgColor-default); }
+.df-blank p { margin: 0; font-size: 14px; }
+
+/* ---------- Form ---------- */
+.df-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.df-label { font-size: 14px; font-weight: 600; line-height: 20px; color: var(--fgColor-default); }
+.df-caption { display: flex; align-items: center; gap: 4px; font-size: 12px; line-height: 16px; color: var(--fgColor-muted); }
+.df-error { display: flex; align-items: center; gap: 4px; font-size: 12px; line-height: 16px; color: var(--fgColor-danger); }
+.df-select { appearance: none; display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 8px 0 12px; border: 1px solid var(--control-borderColor-rest); border-radius: var(--borderRadius-medium); background: var(--control-bgColor-rest); color: var(--fgColor-default); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.df-select:hover { background: var(--control-bgColor-hover); }
+.df-select:focus-visible, .df-select.is-open { outline: 2px solid var(--focus-outlineColor); outline-offset: -2px; }
+.df-select > .df-sel-text { flex: 1; min-width: 0; }
+.df-textarea { display: block; width: 100%; min-height: 72px; padding: 6px 12px; resize: vertical; border: 1px solid var(--control-borderColor-rest); border-radius: var(--borderRadius-medium); background: var(--bgColor-default); color: var(--fgColor-default); font: inherit; font-size: 14px; line-height: 20px; }
+.df-textarea::placeholder { color: var(--control-fgColor-placeholder); }
+.df-textarea:focus-visible { outline: 2px solid var(--focus-outlineColor); outline-offset: -1px; border-color: var(--borderColor-accent-emphasis); }
+.df-focus { border-color: var(--borderColor-accent-emphasis) !important; outline: 2px solid var(--focus-outlineColor); outline-offset: -1px; }
+.df-menu { position: absolute; z-index: 30; min-width: 200px; padding: 6px; background: var(--df-overlay); border-radius: var(--borderRadius-large); box-shadow: var(--shadow-floating-small); }
+.df-menu ul { list-style: none; margin: 0; padding: 0; }
+.df-mi { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 8px; border: 0; border-radius: var(--borderRadius-medium); background: transparent; color: var(--fgColor-default); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.df-mi:hover, .df-mi.is-active { background: var(--control-bgColor-hover); }
+.df-mi .df-mi-check { width: 16px; flex: none; display: inline-flex; }
+.df-mi-sep { height: 1px; margin: 6px 0; background: var(--borderColor-muted); }
+.df-ptable { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--borderColor-default); border-radius: var(--borderRadius-medium); font-size: 14px; }
+.df-ptable th, .df-ptable td { padding: 8px 12px; text-align: left; vertical-align: top; border-top: 1px solid var(--borderColor-muted); }
+.df-ptable thead th { border-top: 0; background: var(--bgColor-muted); font-size: 12px; font-weight: 600; color: var(--fgColor-muted); }
+.df-ptable thead th:first-child { border-top-left-radius: var(--borderRadius-medium); }
+.df-ptable thead th:last-child { border-top-right-radius: var(--borderRadius-medium); }
+.df-ptable td.is-changed { background: var(--bgColor-attention-muted); }
+
+.df-frame-dialog, .df-frame-panel { display: flex; flex-direction: column; overflow: hidden; color: var(--fgColor-default); }
+.df-frame-dialog { width: 480px; max-height: 100%; background: var(--df-overlay); border-radius: var(--borderRadius-large); box-shadow: var(--shadow-floating-small); }
+.df-frame-panel { width: 360px; height: 100%; background: var(--bgColor-default); border-left: 1px solid var(--borderColor-default); }
+.df-menu-open, .df-menu-open .df-dlg-body { overflow: visible; }
+.df-frame-panel .df-dlg-title { font-size: 16px; line-height: 24px; }
+
+/* ---------- Popover chi tiết ---------- */
+.df-prow { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; line-height: 20px; }
+.df-prow > .df-picon { width: 16px; height: 20px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--fgColor-muted); }
+.df-loc { width: 16px; height: 16px; fill: currentColor; flex: none; }

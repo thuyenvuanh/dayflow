@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Dayflow · Week view</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/primer/tokens.css">
+<link rel="stylesheet" href="ds/primer/components/bundle.css">
+<link rel="stylesheet" href="dayflow.css">
+<script src="ds/primer/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="pr-BaseStyles df-root" data-theme="{{theme}}" style="position: relative; width: 100%; min-width: 960px; height: 900px; display: flex; overflow: hidden; background: var(--bgColor-default); color: var(--fgColor-default); font-family: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', var(--font-sans); font-size: 14px; line-height: 1.5;">
+
+<aside aria-label="Lịch" style="width: 240px; flex: none; display: flex; flex-direction: column; background: var(--bgColor-muted); border-right: 1px solid var(--borderColor-default);">
+<div style="padding: 16px 16px 12px; display: flex; flex-direction: column;">
+<span style="font-size: 14px; font-weight: 600; line-height: 20px;">minh</span>
+<span style="font-size: 12px; line-height: 16px; color: var(--fgColor-muted);">cal.example.com</span>
+</div>
+<div style="flex: 1; padding: 4px 8px; display: flex; flex-direction: column; gap: 2px;">
+<h2 style="margin: 0; padding: 6px 8px; font-size: 12px; font-weight: 600; line-height: 16px; color: var(--fgColor-muted);">Lịch</h2>
+<ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px;">
+<sc-for list="{{cals}}" as="c" hint-placeholder-count="6">
+<li>
+<label class="df-item">
+<span class="df-checkwrap"><input type="checkbox" class="df-check" defaultChecked="{{c.on}}" aria-label="Hiện lịch {{c.name}}"><sc-if value="{{c.on}}" hint-placeholder-val="{{true}}"><x-import component-from-global-scope="Primer.Octicon" icon="check" size="{{twelve}}" class="df-checkmark"></x-import></sc-if></span>
+<span class="df-dot" style="background: {{c.color}}; opacity: {{c.dotOpacity}};"></span>
+<span class="df-ell" style="flex: 1; color: {{c.nameColor}};">{{c.name}}</span>
+</label>
+</li>
+</sc-for>
+</ul>
+</div>
+<div style="min-height: 48px; padding: 8px 8px 8px 16px; display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--borderColor-muted);">
+<sc-if value="{{sync.ok}}" hint-placeholder-val="{{true}}"><x-import component-from-global-scope="Primer.Octicon" icon="check" color="var(--fgColor-success)"></x-import></sc-if>
+<sc-if value="{{sync.busy}}" hint-placeholder-val="{{false}}"><svg class="df-spin" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" style="color: var(--fgColor-muted);"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-opacity="0.25" stroke-width="2"></circle><path d="M14.5 8A6.5 6.5 0 0 0 8 1.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></sc-if>
+<sc-if value="{{sync.warn}}" hint-placeholder-val="{{false}}"><x-import component-from-global-scope="Primer.Octicon" icon="alert" color="var(--fgColor-attention)"></x-import></sc-if>
+<sc-if value="{{sync.err}}" hint-placeholder-val="{{false}}"><x-import component-from-global-scope="Primer.Octicon" icon="x-circle" color="var(--fgColor-danger)"></x-import></sc-if>
+<span class="df-num" role="status" style="flex: 1; font-size: 12px; line-height: 16px; color: {{sync.color}};">{{sync.text}}</span>
+<x-import component-from-global-scope="Primer.IconButton" icon="gear" variant="invisible" aria-label="Cài đặt"></x-import>
+</div>
+</aside>
+
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column;">
+<header style="height: 56px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--borderColor-default);">
+<h1 style="margin: 0; min-width: 160px; font-size: 20px; font-weight: 600; line-height: 28px;">{{headTitle}}</h1>
+<div class="df-bgroup" role="group" aria-label="Điều hướng">
+<x-import component-from-global-scope="Primer.IconButton" icon="chevron-right" class="df-flip" aria-label="Trước"></x-import>
+<x-import component-from-global-scope="Primer.Button">Hôm nay</x-import>
+<x-import component-from-global-scope="Primer.IconButton" icon="chevron-right" aria-label="Sau"></x-import>
+</div>
+<div class="df-seg" role="group" aria-label="Chế độ xem">
+<button type="button" class="df-seg-btn" aria-pressed="{{isDay}}">Ngày</button>
+<button type="button" class="df-seg-btn" aria-pressed="{{isWeek}}">Tuần</button>
+</div>
+<div style="flex: 1;"></div>
+<sc-if value="{{loading}}" hint-placeholder-val="{{false}}">
+<span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fgColor-muted);"><svg class="df-spin" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-opacity="0.25" stroke-width="2"></circle><path d="M14.5 8A6.5 6.5 0 0 0 8 1.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>Đang tải lịch…</span>
+</sc-if>
+<x-import component-from-global-scope="Primer.Button" variant="primary" leading-visual="plus" disabled="{{locked}}">Tạo</x-import>
+<x-import component-from-global-scope="Primer.IconButton" icon="sync" variant="invisible" aria-label="Đồng bộ lại"></x-import>
+</header>
+
+<sc-if value="{{bOffline}}" hint-placeholder-val="{{false}}">
+<section class="pr-Banner-Banner" data-variant="warning" data-layout="default" data-actions-layout="default" data-has-actions="" data-flush="" aria-labelledby="bn-off" style="flex: none; border-top: 0;">
+<div class="pr-Banner-BannerIcon"><x-import component-from-global-scope="Primer.Octicon" icon="alert"></x-import></div>
+<div class="pr-Banner-BannerContainer">
+<div class="pr-Banner-BannerContent">
+<h2 id="bn-off" class="pr-Banner-BannerTitle">Không kết nối được server</h2>
+<div>Đang xem dữ liệu đã tải lúc 21:04. Tạo và sửa event tạm khoá đến khi kết nối lại.</div>
+</div>
+<div class="pr-Banner-BannerActions"><div class="pr-Banner-BannerActionsContainer" data-primary-action="leading"><x-import component-from-global-scope="Primer.Button" size="small" leading-visual="sync">Thử lại</x-import></div></div>
+</div>
+</section>
+</sc-if>
+<sc-if value="{{bAuth}}" hint-placeholder-val="{{false}}">
+<section class="pr-Banner-Banner" data-variant="critical" data-layout="default" data-actions-layout="default" data-has-actions="" data-flush="" aria-labelledby="bn-auth" style="flex: none; border-top: 0;">
+<div class="pr-Banner-BannerIcon"><x-import component-from-global-scope="Primer.Octicon" icon="stop"></x-import></div>
+<div class="pr-Banner-BannerContainer">
+<div class="pr-Banner-BannerContent">
+<h2 id="bn-auth" class="pr-Banner-BannerTitle">Server từ chối mật khẩu</h2>
+<div>Đồng bộ đã dừng. Nhập lại mật khẩu để tiếp tục.</div>
+</div>
+<div class="pr-Banner-BannerActions"><div class="pr-Banner-BannerActionsContainer" data-primary-action="leading"><x-import component-from-global-scope="Primer.Button" size="small" leading-visual="lock">Nhập lại mật khẩu</x-import></div></div>
+</div>
+</section>
+</sc-if>
+
+<div style="flex: 1; min-height: 0; display: flex;">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative;">
+
+<div style="flex: none; display: grid; grid-template-columns: {{cols}}; border-bottom: 1px solid var(--borderColor-default);">
+<div style="display: flex; align-items: flex-end; justify-content: flex-end; padding: 0 8px 6px 0; font-size: 12px; color: var(--fgColor-muted);">GMT+7</div>
+<sc-for list="{{days}}" as="d" hint-placeholder-count="7">
+<div style="height: 48px; display: flex; align-items: center; justify-content: center; gap: 6px; border-left: 1px solid var(--borderColor-muted);">
+<span style="font-size: 12px; font-weight: {{d.dowWeight}}; color: {{d.dowColor}};">{{d.dow}}</span>
+<span class="df-num" style="min-width: 24px; height: 24px; padding: 0 4px; display: inline-grid; place-items: center; border-radius: 12px; font-size: 14px; font-weight: 600; line-height: 1; background: {{d.numBg}}; color: {{d.numColor}};">{{d.num}}</span>
+</div>
+</sc-for>
+</div>
+
+<div style="flex: none; display: grid; grid-template-columns: {{cols}}; background: var(--bgColor-muted); border-bottom: 1px solid var(--borderColor-default);">
+<div style="padding: 7px 8px 0 0; text-align: right; font-size: 12px; line-height: 16px; color: var(--fgColor-muted);">Cả ngày</div>
+<sc-for list="{{days}}" as="d" hint-placeholder-count="7">
+<div style="min-height: 30px; padding: 4px 2px; display: flex; flex-direction: column; gap: 2px; border-left: 1px solid var(--borderColor-muted);">
+<sc-for list="{{d.allDay}}" as="a" hint-placeholder-count="0">
+<button type="button" class="df-allday" style="--cal: {{a.color}}; --tint: {{a.tint}};"><span class="df-ell">{{a.title}}</span></button>
+</sc-for>
+</div>
+</sc-for>
+</div>
+
+<div style="flex: 1; min-height: 0; position: relative; overflow: hidden;">
+<div style="position: absolute; left: 0; right: 0; top: {{gridTop}}px; height: 1152px; display: grid; grid-template-columns: {{cols}};">
+<div style="position: relative;">
+<sc-for list="{{hourLabels}}" as="hl" hint-placeholder-count="23">
+<span class="df-hlabel" style="top: {{hl.top}}px;">{{hl.text}}</span>
+</sc-for>
+</div>
+<div aria-hidden="true" style="position: absolute; left: 56px; right: 0; top: 0; height: 1152px; z-index: 1; pointer-events: none;">
+<sc-for list="{{hours}}" as="h" hint-placeholder-count="24">
+<div class="{{h.cls}}" style="top: {{h.top}}px;"><div class="df-half"></div></div>
+</sc-for>
+</div>
+<sc-for list="{{days}}" as="d" hint-placeholder-count="7">
+<div class="df-col">
+<sc-if value="{{offHours}}" hint-placeholder-val="{{true}}"><div class="df-shade" style="top: 0; height: 384px;"></div><div class="df-shade" style="top: 864px; height: 288px;"></div></sc-if>
+<sc-for list="{{d.skel}}" as="k" hint-placeholder-count="0">
+<div class="df-skel" style="top: {{k.top}}px; height: {{k.h}}px;"></div>
+</sc-for>
+<sc-if value="{{d.sel}}" hint-placeholder-val="{{false}}">
+<div class="df-sel" style="top: {{d.sel.top}}px; height: {{d.sel.h}}px;">{{d.sel.label}}</div>
+</sc-if>
+<sc-for list="{{d.bands}}" as="b" hint-placeholder-count="0">
+<div class="{{b.cls}}" style="top: {{b.top}}px; height: {{b.h}}px; left: {{b.left}}; width: {{b.width}}; --stripe: {{b.stripe}};">
+<sc-if value="{{b.warn}}" hint-placeholder-val="{{false}}"><x-import component-from-global-scope="Primer.Octicon" icon="alert" size="{{twelve}}" aria-label="Cảnh báo"></x-import></sc-if>
+<sc-if value="{{b.ok}}" hint-placeholder-val="{{true}}"><x-import component-from-global-scope="Primer.Octicon" icon="clock" size="{{twelve}}"></x-import></sc-if>
+<span>{{b.label}}</span>
+</div>
+</sc-for>
+<sc-for list="{{d.chips}}" as="c" hint-placeholder-count="2">
+<button type="button" class="{{c.cls}}" aria-label="{{c.aria}}" style="top: {{c.top}}px; height: {{c.h}}px; left: {{c.left}}; width: {{c.width}}; --cal: {{c.color}}; --tint: {{c.tint}}; --cal-line: {{c.line}};">
+<sc-if value="{{c.tall}}" hint-placeholder-val="{{true}}">
+<span class="df-c-title"><span class="df-ell">{{c.title}}</span><sc-if value="{{c.rec}}" hint-placeholder-val="{{false}}"><x-import component-from-global-scope="Primer.Octicon" icon="sync" size="{{twelve}}" color="var(--fgColor-muted)" aria-label="Thuộc chuỗi lặp"></x-import></sc-if></span>
+<span class="df-c-meta df-num"><span class="df-ell">{{c.time}}</span></span>
+<sc-if value="{{c.line3}}" hint-placeholder-val="{{false}}"><span class="df-c-meta"><span class="df-ell">{{c.line3}}</span></span></sc-if>
+</sc-if>
+<sc-if value="{{c.mid}}" hint-placeholder-val="{{false}}"><span class="df-c-row"><span class="df-c-t df-ell">{{c.title}}</span><span class="df-c-meta df-num">{{c.start}}</span></span></sc-if>
+<sc-if value="{{c.short}}" hint-placeholder-val="{{false}}"><span class="df-c-short df-ell">{{c.title}}</span></sc-if>
+</button>
+</sc-for>
+<sc-for list="{{d.floats}}" as="f" hint-placeholder-count="0">
+<span class="df-float" style="top: {{f.top}}px; left: 6px;">{{f.text}}</span>
+</sc-for>
+<sc-for list="{{d.cursors}}" as="u" hint-placeholder-count="0">
+<span class="df-cursor" style="top: {{u.top}}px; left: {{u.left}};">
+<sc-if value="{{u.arrow}}" hint-placeholder-val="{{true}}"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M1.5 1.5v15l3.6-3.4 2.6 6 2.4-1-2.6-5.9h5z"></path></svg></sc-if>
+<sc-if value="{{u.plus}}" hint-placeholder-val="{{false}}"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M1.5 1.5v15l3.6-3.4 2.6 6 2.4-1-2.6-5.9h5z"></path><rect x="12.5" y="12.5" width="9" height="9" rx="1"></rect><path class="df-cur-ink" d="M16.4 14.5h1.2v1.9h1.9v1.2h-1.9v1.9h-1.2v-1.9h-1.9v-1.2h1.9z"></path></svg></sc-if>
+<sc-if value="{{u.resize}}" hint-placeholder-val="{{false}}"><svg width="12" height="24" viewBox="0 0 12 24" aria-hidden="true"><path d="M6 1l5 6H8v10h3l-5 6-5-6h3V7H1z"></path></svg></sc-if>
+</span>
+</sc-for>
+<sc-if value="{{d.isToday}}" hint-placeholder-val="{{false}}"><div class="df-now" style="top: {{nowTop}}px;"></div></sc-if>
+<sc-if value="{{d.tip}}" hint-placeholder-val="{{false}}"><span class="df-tip" role="tooltip" style="top: {{tipTop}}px; left: 2px;">Thời gian di chuyển chồng lên “Ăn trưa với An”</span></sc-if>
+<sc-if value="{{d.pop}}" hint-placeholder-val="{{false}}"><div style="position: absolute; z-index: 9; top: {{popTop}}px; left: calc(100% + 8px);"><dc-import name="EventPopover" theme="{{theme}}" variant="normal" hint-size="320px,400px"></dc-import></div></sc-if>
+</div>
+</sc-for>
+</div>
+</div>
+
+<sc-if value="{{hints}}" hint-placeholder-val="{{false}}">
+<div class="df-hints" aria-label="Phím tắt">
+<span><kbd class="df-kbd">Enter</kbd>Sửa</span>
+<span><kbd class="df-kbd">Delete</kbd>Xoá</span>
+<span><kbd class="df-kbd">Ctrl</kbd><kbd class="df-kbd">D</kbd>Nhân bản</span>
+<span><kbd class="df-kbd">Esc</kbd>Bỏ chọn</span>
+</div>
+</sc-if>
+<sc-if value="{{blank}}" hint-placeholder-val="{{false}}">
+<div style="position: absolute; left: 56px; right: 0; top: 42%; z-index: 8; display: flex; justify-content: center; pointer-events: none;">
+<div class="df-blank">
+<x-import component-from-global-scope="Primer.Octicon" icon="calendar" size="{{twentyFour}}"></x-import>
+<h2>Tuần này chưa có gì</h2>
+<p>Kéo vào lưới để tạo event.</p>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{toast}}" hint-placeholder-val="{{false}}">
+<div class="df-toast">
+<section class="pr-Banner-Banner" data-variant="critical" data-layout="default" data-actions-layout="default" data-has-actions="" data-dismissible="" aria-labelledby="bn-save">
+<div class="pr-Banner-BannerIcon"><x-import component-from-global-scope="Primer.Octicon" icon="stop"></x-import></div>
+<div class="pr-Banner-BannerContainer">
+<div class="pr-Banner-BannerContent">
+<h2 id="bn-save" class="pr-Banner-BannerTitle">Không lưu được. Đã hoàn tác.</h2>
+<div>“Họp nhóm” đã về lại 09:00 – 10:00.</div>
+</div>
+<div class="pr-Banner-BannerActions"><div class="pr-Banner-BannerActionsContainer" data-primary-action="leading"><x-import component-from-global-scope="Primer.Button" size="small">Thử lại</x-import></div></div>
+</div>
+<x-import component-from-global-scope="Primer.IconButton" icon="x" variant="invisible" aria-label="Đóng thông báo" class="pr-Banner-BannerDismiss"></x-import>
+</section>
+</div>
+</sc-if>
+</div>
+<sc-if value="{{panel}}" hint-placeholder-val="{{false}}">
+<div style="width: 360px; flex: none; height: 100%;"><dc-import name="EventForm" theme="{{theme}}" mode="create" frame="panel" hint-size="360px,100%"></dc-import></div>
+</sc-if>
+</div>
+</div>
+
+<sc-if value="{{dlgForm}}" hint-placeholder-val="{{false}}">
+<div class="df-backdrop"><dc-import name="EventForm" theme="{{theme}}" mode="create" frame="dialog" hint-size="480px,760px"></dc-import></div>
+</sc-if>
+
+<sc-if value="{{dlgConflict}}" hint-placeholder-val="{{false}}">
+<div class="df-backdrop">
+<div class="df-dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-conf" style="width: 560px;">
+<div class="df-dlg-head"><h2 id="dlg-conf" class="df-dlg-title">Event vừa được sửa trên thiết bị khác</h2></div>
+<div class="df-dlg-body">
+<p style="margin: 0;">“Khám răng” đã đổi trên server sau khi bạn mở form. Chỉnh sửa của bạn vẫn còn nguyên trong form.</p>
+<table class="df-ptable">
+<thead><tr><th scope="col" style="width: 112px;"></th><th scope="col">Bản mới trên server</th><th scope="col">Chỉnh sửa của bạn</th></tr></thead>
+<tbody>
+<tr><th scope="row" style="font-weight: 600;">Thời gian</th><td class="df-num">14:00 – 15:30</td><td class="df-num is-changed">15:00 – 16:30</td></tr>
+<tr><th scope="row" style="font-weight: 600;">Địa điểm</th><td class="is-changed">Nha khoa ABC, cơ sở 2</td><td>Nha khoa ABC</td></tr>
+<tr><th scope="row" style="font-weight: 600;">Ghi chú</th><td>Mang theo phim X-quang lần trước</td><td>Mang theo phim X-quang lần trước</td></tr>
+</tbody>
+</table>
+<p style="margin: 0; font-size: 12px; line-height: 16px; color: var(--fgColor-muted);">Ô vàng là chỗ khác nhau. “Áp lại” đặt chỉnh sửa của bạn lên bản mới nhất để bạn xem lại trước khi lưu.</p>
+</div>
+<div class="df-dlg-foot" style="justify-content: flex-end;">
+<x-import component-from-global-scope="Primer.Button">Xem bản mới</x-import>
+<x-import component-from-global-scope="Primer.Button" variant="primary">Áp lại chỉnh sửa của tôi</x-import>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{dlgDelete}}" hint-placeholder-val="{{false}}">
+<div class="df-backdrop">
+<div class="df-dialog" role="alertdialog" aria-modal="true" aria-labelledby="dlg-del" style="width: 440px;">
+<div class="df-dlg-head"><h2 id="dlg-del" class="df-dlg-title">Xoá lần này của “Chạy bộ”?</h2></div>
+<div class="df-dlg-body">
+<p style="margin: 0;">Chỉ xoá lần Thứ Năm 10/12, <span class="df-num">06:00 – 06:45</span>. Các lần khác trong chuỗi giữ nguyên và vẫn đồng bộ với iPhone.</p>
+</div>
+<div class="df-dlg-foot" style="justify-content: flex-end;">
+<x-import component-from-global-scope="Primer.Button">Huỷ</x-import>
+<x-import component-from-global-scope="Primer.Button" variant="danger">Xoá lần này</x-import>
+</div>
+</div>
+</div>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"view":{"editor":"enum","options":["week","day"],"default":"week"},"state":{"editor":"enum","options":["normal","loading","empty","offline","authError","saveFailed","selected","drag","resize","duplicate","altDrag","createDrag"],"default":"normal"},"overlay":{"editor":"enum","options":["none","popover","dialog","panel","conflict","delete"],"default":"none"},"scrollHour":{"editor":"int","min":0,"max":8,"default":8},"offHours":{"editor":"boolean","default":true},"travelTip":{"editor":"boolean","default":true},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const p = this.props;
+    const theme = p.theme ?? 'light';
+    const dark = theme === 'dark';
+    const view = p.view ?? 'week';
+    const state = p.state ?? 'normal';
+    const overlay = p.overlay ?? 'none';
+    const sh = p.scrollHour ?? 8;
+    const offHours = p.offHours ?? true;
+    const travelTipProp = p.travelTip ?? true;
+
+    // Màu lịch: hex bất kỳ từ server (calendar-color). Mẫu lấy từ data colors của Primer.
+    const CAL = {
+      work: { name: 'Công việc', color: '#006edb' },
+      personal: { name: 'Cá nhân', color: '#30a147' },
+      family: { name: 'Gia đình', color: '#eb670f' },
+      study: { name: 'Học', color: '#894ceb' },
+      sport: { name: 'Thể thao', color: '#b88700' },
+      holiday: { name: 'Ngày lễ', color: '#808fa3' }
+    };
+    const A = dark ? { tint: '3d', stripe: '1a', line: '99' } : { tint: '29', stripe: '1a', line: '80' };
+    const pad = (n) => String(n).padStart(2, '0');
+    const fmt = (m) => { const x = ((m % 1440) + 1440) % 1440; return pad(Math.floor(x / 60)) + ':' + pad(x % 60); };
+    const dur = (m) => { const h = Math.floor(m / 60), r = m % 60; return h ? h + ' giờ' + (r ? ' ' + r : '') : r + ' phút'; };
+    const px = (m) => Math.round(m * 0.8 * 10) / 10;
+
+    const EV = [
+      { id: 'e1', d: 0, s: 540, e: 600, cal: 'work', title: 'Họp nhóm', loc: 'Phòng họp 2' },
+      { id: 'e2', d: 0, s: 645, e: 660, cal: 'work', title: 'Gửi báo cáo tuần' },
+      { id: 'e3', d: 0, s: 720, e: 780, cal: 'personal', title: 'Ăn trưa với An', loc: 'Quán cơm Nhà Gỗ', travel: 15 },
+      { id: 'e4', d: 0, s: 1170, e: 1260, cal: 'study', title: 'Học tiếng Anh', loc: 'Trung tâm ngoại ngữ' },
+      { id: 'e5', d: 1, s: 570, e: 600, cal: 'work', title: 'Đứng họp' },
+      { id: 'e6', d: 1, s: 840, e: 930, cal: 'personal', title: 'Khám răng', loc: 'Nha khoa ABC', travel: 30, note: 'Mang theo phim X-quang lần trước' },
+      { id: 'e7', d: 2, s: 600, e: 660, cal: 'work', title: 'Review PR', col: 0, n: 2, note: 'PR đồng bộ CalDAV' },
+      { id: 'e8', d: 2, s: 630, e: 690, cal: 'work', title: 'Gọi khách hàng', col: 1, n: 2, loc: 'Google Meet' },
+      { id: 'e9', d: 2, s: 840, e: 960, cal: 'work', title: 'Viết spec Dayflow', note: 'Phần travel time và Plan mode' },
+      { id: 'e10', d: 2, s: 990, e: 1020, cal: 'work', title: '1:1 với quản lý' },
+      { id: 'e20', d: 2, s: 1110, e: 1170, cal: 'sport', title: 'Tập gym', loc: 'Phòng gym gần nhà', travel: 15 },
+      { id: 'e11', d: 3, s: 360, e: 405, cal: 'personal', title: 'Chạy bộ', rec: true, loc: 'Công viên' },
+      { id: 'e12', d: 3, s: 540, e: 660, cal: 'work', title: 'Viết báo cáo quý' },
+      { id: 'e13', d: 3, s: 735, e: 765, cal: 'personal', title: 'Ăn trưa với An', col: 0, n: 2 },
+      { id: 'e14', d: 3, s: 780, e: 840, cal: 'work', title: 'Gặp đối tác', loc: 'Văn phòng đối tác, Q.1', travel: 60, warn: true, col: 1, n: 2 },
+      { id: 'e15', d: 3, s: 900, e: 1020, cal: 'work', title: 'Họp dự án' },
+      { id: 'e16', d: 4, s: 1380, e: 1440, cal: 'personal', title: 'Xem phim muộn', contBot: true, timeText: '23:00 – 01:00 (T7)' },
+      { id: 'e17', d: 5, s: 0, e: 60, cal: 'personal', title: 'Xem phim muộn', contTop: true, timeText: 'Tiếp từ T6 · đến 01:00' },
+      { id: 'e18', d: 5, s: 540, e: 630, cal: 'sport', title: 'Cầu lông', loc: 'Sân Phú Thọ' },
+      { id: 'e19', d: 6, s: 600, e: 660, cal: 'family', title: 'Gọi video cho ông bà' }
+    ];
+    const ALLDAY = [{ d: 1, cal: 'family', title: 'Sinh nhật mẹ' }];
+
+    let evs = EV.map((x) => Object.assign({}, x));
+    const find = (id) => evs.find((x) => x.id === id);
+    const floats = [], cursors = [];
+    let sel = null;
+    if (state === 'empty' || state === 'loading') evs = [];
+    if (state === 'selected' || overlay === 'popover') find('e6').sel = true;
+    if (state === 'drag') {
+      find('e3').faded = true;
+      evs.push(Object.assign({}, find('e3'), { id: 'g3', faded: false, s: 855, e: 915, ghost: true }));
+      floats.push({ d: 0, top: px(855) - 24, text: '14:15 – 15:15' });
+      cursors.push({ d: 0, m: 880, left: '58%', arrow: true });
+    }
+    if (state === 'resize') {
+      const e1 = find('e1'); e1.e = 630; e1.sel = true;
+      floats.push({ d: 0, top: px(630) + 8, text: '1 giờ 30' });
+      cursors.push({ d: 0, m: 618, left: '50%', resize: true });
+    }
+    if (state === 'duplicate') {
+      evs.push(Object.assign({}, find('e1'), { id: 'c1', dx: 6, dy: 6, sel: true }));
+    }
+    if (state === 'altDrag') {
+      evs.push(Object.assign({}, find('e4'), { id: 'a4', d: 1, ghost: true }));
+      floats.push({ d: 1, top: px(1170) - 24, text: '19:30 – 21:00' });
+      cursors.push({ d: 1, m: 1200, left: '55%', arrow: true, plus: true });
+    }
+    if (state === 'createDrag' || overlay === 'dialog' || overlay === 'panel') {
+      sel = { d: 4, top: px(600), h: px(90), label: '10:00 – 11:30' };
+      if (state === 'createDrag') cursors.push({ d: 4, m: 686, left: '62%', arrow: true });
+    }
+
+    const dayIdx = view === 'day' ? [2] : [0, 1, 2, 3, 4, 5, 6];
+    const DOW = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+    const TODAY = 2;
+    const showTip = travelTipProp && view === 'week' && state === 'normal' && overlay === 'none';
+
+    const SKEL = { 0: [[540, 60], [720, 60]], 1: [[840, 90]], 2: [[600, 90], [840, 120]], 3: [[540, 120], [900, 120]], 5: [[540, 90]], 6: [[600, 60]] };
+
+    const geom = (x) => {
+      const n = x.n || 1, col = x.col || 0, dx = x.dx || 0;
+      const pct = (col * 100 / n).toFixed(4);
+      const offPx = (col === 0 ? 2 : 1) + dx;
+      return { left: 'calc(' + pct + '% + ' + offPx + 'px)', width: 'calc(' + (100 / n).toFixed(4) + '% - ' + (n > 1 ? 3 : 4) + 'px)' };
+    };
+
+    const days = dayIdx.map((di) => {
+      const isToday = di === TODAY;
+      const list = evs.filter((x) => x.d === di);
+      const chips = list.map((x) => {
+        const c = CAL[x.cal];
+        const len = x.e - x.s;
+        const g = geom(x);
+        const kind = len >= 45 ? 'tall' : (len >= 30 ? 'mid' : 'short');
+        const time = x.timeText || (fmt(x.s) + ' – ' + fmt(x.e));
+        let line3 = '';
+        if (kind === 'tall') {
+          if (view === 'day') line3 = x.note || '';
+          else if (len >= 60 && x.loc) line3 = x.loc;
+        }
+        const timeLine = view === 'day' && x.loc ? time + ' · ' + x.loc : time;
+        const cls = ['df-chip', 'k-' + kind, x.sel ? 'is-sel' : '', x.faded ? 'is-faded' : '', x.ghost ? 'is-ghost' : '', x.contTop ? 'cont-top' : '', x.contBot ? 'cont-bot' : ''].join(' ').trim();
+        return {
+          cls, title: x.title, time: timeLine, start: (x.n || 1) > 1 && view !== 'day' ? '' : fmt(x.s), line3, rec: !!x.rec,
+          tall: kind === 'tall', mid: kind === 'mid', short: kind === 'short',
+          top: px(x.s) + (x.dy || 0), h: px(len) - (x.contBot ? 0 : 1), left: g.left, width: g.width,
+          color: c.color, tint: c.color + A.tint, line: c.color + A.line,
+          aria: x.title + ', ' + time + ', lịch ' + c.name + (x.rec ? ', chuỗi lặp' : '')
+        };
+      });
+      const bands = list.filter((x) => x.travel).map((x) => {
+        const c = CAL[x.cal];
+        const g = geom(x);
+        return {
+          cls: ['df-band', x.warn ? 'warn' : '', x.faded ? 'is-faded' : ''].join(' ').trim(),
+          warn: !!x.warn, ok: !x.warn, label: dur(x.travel),
+          top: px(x.s - x.travel) + (x.dy || 0), h: px(x.travel), left: g.left, width: g.width, stripe: c.color + A.stripe
+        };
+      });
+      const allDay = ALLDAY.filter((a) => a.d === di && state !== 'empty' && state !== 'loading').map((a) => ({ title: a.title, color: CAL[a.cal].color, tint: CAL[a.cal].color + A.tint }));
+      return {
+        dow: view === 'day' ? 'Thứ Tư' : DOW[di], num: 7 + di, isToday,
+        dowColor: isToday ? 'var(--fgColor-accent)' : 'var(--fgColor-muted)', dowWeight: isToday ? 600 : 400,
+        numBg: isToday ? 'var(--bgColor-accent-emphasis)' : 'transparent', numColor: isToday ? 'var(--fgColor-onEmphasis)' : 'var(--fgColor-default)',
+        chips, bands, allDay,
+        skel: state === 'loading' ? (SKEL[di] || []).map((k) => ({ top: px(k[0]), h: px(k[1]) - 1 })) : [],
+        sel: sel && sel.d === di ? sel : false,
+        floats: floats.filter((f) => f.d === di),
+        cursors: cursors.filter((u) => u.d === di).map((u) => ({ top: px(u.m), left: u.left, arrow: !!u.arrow && !u.plus, plus: !!u.plus, resize: !!u.resize })),
+        tip: showTip && di === 3,
+        pop: overlay === 'popover' && di === 1
+      };
+    });
+
+    const hours = [];
+    const hourLabels = [];
+    for (let h = 0; h < 24; h++) {
+      hours.push({ top: h * 48, cls: h === 0 ? 'df-hour first' : 'df-hour' });
+      if (h > 0 && h !== sh) hourLabels.push({ top: h * 48 - 8, text: pad(h) + ':00' });
+    }
+
+    const cals = Object.keys(CAL).map((k) => ({
+      name: CAL[k].name, color: CAL[k].color, on: k !== 'holiday',
+      nameColor: k === 'holiday' ? 'var(--fgColor-disabled)' : 'var(--fgColor-default)',
+      dotOpacity: k === 'holiday' ? '0.4' : '1'
+    }));
+
+    let sync = { ok: true, busy: false, warn: false, err: false, text: 'Đã đồng bộ 21:04', color: 'var(--fgColor-muted)' };
+    if (state === 'loading') sync = { ok: false, busy: true, warn: false, err: false, text: 'Đang đồng bộ…', color: 'var(--fgColor-muted)' };
+    if (state === 'offline') sync = { ok: false, busy: false, warn: true, err: false, text: 'Ngoại tuyến · dữ liệu lúc 21:04', color: 'var(--fgColor-attention)' };
+    if (state === 'authError') sync = { ok: false, busy: false, warn: false, err: true, text: 'Lỗi đăng nhập', color: 'var(--fgColor-danger)' };
+
+    return {
+      theme, offHours, days, hours, hourLabels, cals, sync,
+      cols: view === 'day' ? '56px minmax(0, 1fr)' : '56px repeat(7, minmax(0, 1fr))',
+      headTitle: view === 'day' ? 'Thứ Tư, 9 tháng 12' : 'Tháng 12, 2026',
+      isDay: view === 'day', isWeek: view !== 'day',
+      gridTop: -sh * 48,
+      nowTop: px(21 * 60 + 4),
+      tipTop: px(720) - 30,
+      popTop: px(840),
+      loading: state === 'loading',
+      locked: state === 'offline' || state === 'authError',
+      bOffline: state === 'offline', bAuth: state === 'authError',
+      hints: state === 'selected', blank: state === 'empty', toast: state === 'saveFailed',
+      panel: overlay === 'panel', dlgForm: overlay === 'dialog', dlgConflict: overlay === 'conflict', dlgDelete: overlay === 'delete',
+      twelve: 12, twentyFour: 24
+    };
+  }
+}
+</script>
+</body>
+</html>

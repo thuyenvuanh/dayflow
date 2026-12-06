@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Dayflow · Thiết lập lần đầu</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/primer/tokens.css">
+<link rel="stylesheet" href="ds/primer/components/bundle.css">
+<link rel="stylesheet" href="dayflow.css">
+<script src="ds/primer/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="pr-BaseStyles df-root" data-theme="{{theme}}" style="width: 100%; min-width: 960px; height: 900px; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--bgColor-default); color: var(--fgColor-default); font-family: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', var(--font-sans); font-size: 14px; line-height: 1.5;">
+<main style="width: 440px; display: flex; flex-direction: column; gap: 16px; padding: 28px 24px 24px; background: var(--bgColor-muted); border: 1px solid var(--borderColor-default); border-radius: var(--borderRadius-large);">
+<div style="display: flex; flex-direction: column; gap: 2px;">
+<h1 style="margin: 0; font-size: 20px; font-weight: 600; line-height: 28px;">Dayflow</h1>
+<p style="margin: 0; color: var(--fgColor-muted);">Kết nối server CalDAV để xem và xếp lịch mỗi tối.</p>
+</div>
+
+<sc-if value="{{s.banner}}" hint-placeholder-val="{{false}}">
+<x-import component-from-global-scope="Primer.Banner" variant="critical" title="{{s.bTitle}}" description="{{s.bDesc}}"></x-import>
+</sc-if>
+
+<div class="df-field">
+<label class="df-label" for="su-url">URL server</label>
+<x-import component-from-global-scope="Primer.TextInput" id="su-url" block="{{yes}}" placeholder="https://cal.example.com/" default-value="{{s.url}}" validation-status="{{s.urlStatus}}" class="{{s.urlCls}}"></x-import>
+<sc-if value="{{s.urlErr}}" hint-placeholder-val="{{false}}"><span class="df-error"><x-import component-from-global-scope="Primer.Octicon" icon="x-circle" size="{{twelve}}"></x-import>Không tìm thấy CalDAV ở địa chỉ này (404). Kiểm tra lại URL, ví dụ https://cal.example.com/</span></sc-if>
+</div>
+<div class="df-field">
+<label class="df-label" for="su-user">Tên đăng nhập</label>
+<x-import component-from-global-scope="Primer.TextInput" id="su-user" block="{{yes}}" default-value="{{s.user}}" validation-status="{{s.pwStatus}}"></x-import>
+</div>
+<div class="df-field">
+<label class="df-label" for="su-pw">Mật khẩu</label>
+<div style="position: relative;">
+<x-import component-from-global-scope="Primer.TextInput" id="su-pw" type="password" block="{{yes}}" default-value="{{s.pw}}" validation-status="{{s.pwStatus}}"></x-import>
+<div style="position: absolute; right: 2px; top: 2px;"><x-import component-from-global-scope="Primer.IconButton" icon="eye" variant="invisible" size="small" aria-label="Hiện mật khẩu"></x-import></div>
+</div>
+<sc-if value="{{s.pwErr}}" hint-placeholder-val="{{false}}"><span class="df-error"><x-import component-from-global-scope="Primer.Octicon" icon="x-circle" size="{{twelve}}"></x-import>Server từ chối tên đăng nhập hoặc mật khẩu (401). Nhập lại rồi kiểm tra kết nối.</span></sc-if>
+<span class="df-caption"><x-import component-from-global-scope="Primer.Octicon" icon="lock" size="{{twelve}}"></x-import>Mật khẩu lưu trong Windows Credential Manager.</span>
+</div>
+
+<sc-if value="{{s.success}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 4px; padding: 8px 8px 6px; background: var(--bgColor-default); border: 1px solid var(--borderColor-default); border-radius: var(--borderRadius-medium);">
+<div role="status" style="display: flex; align-items: center; gap: 8px; padding: 2px 8px 6px; font-size: 14px; font-weight: 600; color: var(--fgColor-success);"><x-import component-from-global-scope="Primer.Octicon" icon="check-circle"></x-import>Đã kết nối · tìm thấy 6 lịch</div>
+<ul style="list-style: none; margin: 0; padding: 0;">
+<sc-for list="{{cals}}" as="c" hint-placeholder-count="6">
+<li><label class="df-item" style="height: 30px;"><span class="df-checkwrap"><input type="checkbox" class="df-check" defaultChecked="{{yes}}" aria-label="Dùng lịch {{c.name}}"><x-import component-from-global-scope="Primer.Octicon" icon="check" size="{{twelve}}" class="df-checkmark"></x-import></span><span class="df-dot" style="background: {{c.color}};"></span><span style="flex: 1;">{{c.name}}</span></label></li>
+</sc-for>
+</ul>
+</div>
+</sc-if>
+
+<div style="display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px;">
+<sc-if value="{{s.checking}}" hint-placeholder-val="{{false}}">
+<button type="button" class="pr-Button-ButtonBase" data-variant="default" data-size="medium" disabled="{{yes}}" aria-busy="true"><span class="pr-Button-ButtonContent" data-component="buttonContent" data-align="center"><span class="pr-Button-Visual pr-Button-VisualWrap" data-component="leadingVisual"><svg class="df-spin" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-opacity="0.3" stroke-width="2"></circle><path d="M14.5 8A6.5 6.5 0 0 0 8 1.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></span><span class="pr-Button-Label" data-component="text">Đang kiểm tra…</span></span></button>
+</sc-if>
+<sc-if value="{{s.notChecking}}" hint-placeholder-val="{{true}}">
+<x-import component-from-global-scope="Primer.Button">Kiểm tra kết nối</x-import>
+</sc-if>
+<x-import component-from-global-scope="Primer.Button" variant="primary" disabled="{{s.continueOff}}">Tiếp tục</x-import>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"state":{"editor":"enum","options":["empty","checking","success","error401","errorUrl","errorTls","offline"],"default":"empty"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    const st = this.props.state ?? 'empty';
+    const filled = { url: 'https://cal.example.com/', user: 'minh', pw: 'matkhau-mau-123' };
+    const s = Object.assign({ url: '', user: '', pw: '', urlStatus: undefined, urlCls: '', urlErr: false, pwStatus: undefined, pwErr: false,
+      banner: false, bTitle: '', bDesc: '', success: false, checking: false, continueOff: true }, st === 'empty' ? { urlCls: 'df-focus' } : filled);
+    if (st === 'checking') s.checking = true;
+    if (st === 'success') { s.success = true; s.continueOff = false; }
+    if (st === 'error401') { s.pwStatus = 'error'; s.pwErr = true; }
+    if (st === 'errorUrl') { s.url = 'https://cal.example.com/caldav/'; s.urlStatus = 'error'; s.urlErr = true; }
+    if (st === 'errorTls') { s.banner = true; s.bTitle = 'Chứng chỉ TLS không hợp lệ'; s.bDesc = 'Windows không tin cậy chứng chỉ của cal.example.com. Cài chứng chỉ vào Windows hoặc dùng địa chỉ có chứng chỉ hợp lệ.'; }
+    if (st === 'offline') { s.banner = true; s.bTitle = 'Không có mạng'; s.bDesc = 'Máy tính đang ngoại tuyến. Kết nối mạng rồi bấm Kiểm tra kết nối.'; }
+    s.notChecking = !s.checking;
+    const cals = [
+      { name: 'Công việc', color: '#006edb' }, { name: 'Cá nhân', color: '#30a147' }, { name: 'Gia đình', color: '#eb670f' },
+      { name: 'Học', color: '#894ceb' }, { name: 'Thể thao', color: '#b88700' }, { name: 'Ngày lễ', color: '#808fa3' }
+    ];
+    return { theme, s, cals, yes: true, twelve: 12 };
+  }
+}
+</script>
+</body>
+</html>
