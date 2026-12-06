@@ -1,0 +1,20 @@
+[package]
+name = "dayflow-ical"
+description = "Lossless iCalendar (RFC 5545) parsing and mapping for Dayflow"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono.workspace = true
+chrono-tz.workspace = true
+dayflow-core.workspace = true
+thiserror.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

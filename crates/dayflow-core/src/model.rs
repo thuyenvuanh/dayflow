@@ -1,6 +1,6 @@
-//! Calendar domain model, independent of the CalDAV wire format.
+//! Calendar domain model, independent of the CalDAV and iCalendar wire formats.
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, Offset, TimeDelta, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
@@ -16,13 +16,30 @@ pub struct Calendar {
     pub ctag: Option<String>,
 }
 
-/// Start or end of an event.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// What a TZID resolved to. Resolved once while mapping, so core never needs the `.ics`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TzRef {
+    Iana(chrono_tz::Tz),
+    /// From a `VTIMEZONE` with a single fixed offset.
+    Fixed(FixedOffset),
+    /// Unresolvable; treated as floating (local time of the PC), with a warning.
+    Unknown,
+}
+
+/// Start, end or recurrence-id of an event.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EventTime {
-    /// All-day value (`VALUE=DATE`).
+    /// `VALUE=DATE` (all-day).
     Date(NaiveDate),
-    /// Timed value, normalised to UTC.
-    DateTime(DateTime<Utc>),
+    /// No `Z`, no `TZID`.
+    Floating(NaiveDateTime),
+    Utc(DateTime<Utc>),
+    /// `TZID=...`; `tzid` is kept verbatim so it can be written back unchanged.
+    Zoned {
+        local: NaiveDateTime,
+        tzid: String,
+        tz: TzRef,
+    },
 }
 
 impl EventTime {
@@ -30,40 +47,264 @@ impl EventTime {
         matches!(self, Self::Date(_))
     }
 
-    /// Calendar date of this value in UTC.
-    pub fn date_utc(&self) -> NaiveDate {
+    /// The instant for timed values, `None` for `Date`. Floating and
+    /// [`TzRef::Unknown`] values are read in `local_tz`.
+    ///
+    /// DST (RFC 5545 §3.3.5): an ambiguous local time takes the earlier
+    /// instant; a nonexistent one uses the offset in effect before the gap.
+    pub fn to_utc(&self, local_tz: &chrono_tz::Tz) -> Option<DateTime<Utc>> {
         match self {
-            Self::Date(d) => *d,
-            Self::DateTime(dt) => dt.date_naive(),
+            Self::Date(_) => None,
+            Self::Utc(dt) => Some(*dt),
+            Self::Floating(local) => resolve_local(local_tz, *local),
+            Self::Zoned { local, tz, .. } => match tz {
+                TzRef::Iana(tz) => resolve_local(tz, *local),
+                TzRef::Fixed(off) => resolve_local(off, *local),
+                TzRef::Unknown => resolve_local(local_tz, *local),
+            },
         }
     }
 }
 
-/// A single VEVENT.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Event {
-    /// iCalendar UID.
-    pub uid: String,
-    /// URL of the `.ics` resource that holds this event.
-    pub href: Option<Url>,
-    /// ETag of the resource, needed for safe updates (`If-Match`).
-    pub etag: Option<String>,
+fn resolve_local<T: TimeZone>(tz: &T, local: NaiveDateTime) -> Option<DateTime<Utc>> {
+    if let Some(dt) = tz.from_local_datetime(&local).earliest() {
+        return Some(dt.with_timezone(&Utc));
+    }
+    // In a DST gap: use the offset that was in effect just before it.
+    let before = tz
+        .from_local_datetime(&local.checked_sub_signed(TimeDelta::hours(3))?)
+        .earliest()?;
+    let offset = before.offset().fix();
+    local.checked_sub_offset(offset).map(|n| n.and_utc())
+}
+
+/// Which property the writer must patch when the end changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EndSource {
+    DtEnd,
+    Duration,
+    Implicit,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AlarmTrigger {
+    Relative { offset: TimeDelta, from_end: bool },
+    Absolute(DateTime<Utc>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AlarmAction {
+    Display,
+    Audio,
+    Email,
+    None,
+    Other(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Alarm {
+    pub trigger: AlarmTrigger,
+    pub action: AlarmAction,
+}
+
+impl Alarm {
+    /// `false` for `ACTION:NONE` (Apple's placeholder alarm).
+    pub fn is_user_visible(&self) -> bool {
+        self.action != AlarmAction::None
+    }
+}
+
+/// One `VEVENT`: the master or one override.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EventData {
+    /// `None` = master.
+    pub recurrence_id: Option<EventTime>,
+    /// Empty when missing.
     pub summary: String,
+    /// TEXT-unescaped.
     pub description: Option<String>,
+    /// TEXT-unescaped.
     pub location: Option<String>,
     pub start: EventTime,
-    pub end: Option<EventTime>,
+    /// Always resolved.
+    pub end: EventTime,
+    pub end_source: EndSource,
+    /// `X-APPLE-TRAVEL-DURATION`.
+    pub travel_time: Option<TimeDelta>,
+    pub alarms: Vec<Alarm>,
+    /// Raw `RRULE` value, expanded later.
+    pub rrule: Option<String>,
+    pub rdates: Vec<EventTime>,
+    pub exdates: Vec<EventTime>,
+    pub sequence: u32,
+    /// `STATUS:CANCELLED`.
+    pub cancelled: bool,
+}
+
+/// One CalDAV resource (`.ics` file) = one UID.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EventResource {
+    /// Calendar collection URL.
+    pub calendar: Url,
+    pub href: Url,
+    pub etag: Option<String>,
+    pub uid: String,
+    /// `None`: overrides only (allowed by the RFC).
+    pub master: Option<EventData>,
+    pub overrides: Vec<EventData>,
+    /// Original body; the writer re-parses it to patch.
+    pub raw: String,
+    /// Non-fatal mapping issues, for logs.
+    pub warnings: Vec<String>,
+}
+
+/// One displayed instance of an event.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Occurrence {
+    pub href: Url,
+    pub recurrence_id: Option<EventTime>,
+    pub start: EventTime,
+    pub end: EventTime,
+    pub is_override: bool,
+}
+
+impl EventResource {
+    /// The master has an `RRULE` or `RDATE`s.
+    pub fn is_recurring(&self) -> bool {
+        self.master
+            .as_ref()
+            .is_some_and(|m| m.rrule.is_some() || !m.rdates.is_empty())
+    }
+
+    /// The single occurrence of a non-recurring event.
+    pub fn single_occurrence(&self) -> Option<Occurrence> {
+        if self.is_recurring() {
+            return None;
+        }
+        let m = self.master.as_ref()?;
+        Some(Occurrence {
+            href: self.href.clone(),
+            recurrence_id: None,
+            start: m.start.clone(),
+            end: m.end.clone(),
+            is_override: false,
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono_tz::{Asia::Ho_Chi_Minh, Europe::Berlin};
+
+    fn ndt(y: i32, mo: u32, d: u32, h: u32, mi: u32) -> NaiveDateTime {
+        NaiveDate::from_ymd_opt(y, mo, d)
+            .and_then(|d| d.and_hms_opt(h, mi, 0))
+            .expect("valid test datetime")
+    }
+
+    fn zoned(local: NaiveDateTime, tz: TzRef) -> EventTime {
+        EventTime::Zoned {
+            local,
+            tzid: "X".into(),
+            tz,
+        }
+    }
 
     #[test]
     fn all_day_detection() {
-        let d = EventTime::Date(NaiveDate::from_ymd_opt(2026, 12, 25).unwrap());
+        let d = EventTime::Date(NaiveDate::from_ymd_opt(2026, 12, 25).expect("date"));
         assert!(d.is_all_day());
-        let t = EventTime::DateTime(Utc::now());
-        assert!(!t.is_all_day());
+        assert_eq!(d.to_utc(&Ho_Chi_Minh), None);
+        assert!(!EventTime::Utc(Utc::now()).is_all_day());
+    }
+
+    #[test]
+    fn to_utc_variants() {
+        let local = ndt(2026, 9, 7, 9, 0);
+        let want = ndt(2026, 9, 7, 2, 0).and_utc();
+        assert_eq!(EventTime::Utc(want).to_utc(&Berlin), Some(want));
+        assert_eq!(EventTime::Floating(local).to_utc(&Ho_Chi_Minh), Some(want));
+        assert_eq!(
+            zoned(local, TzRef::Iana(Ho_Chi_Minh)).to_utc(&Berlin),
+            Some(want)
+        );
+        let fixed = FixedOffset::east_opt(7 * 3600).expect("offset");
+        assert_eq!(
+            zoned(local, TzRef::Fixed(fixed)).to_utc(&Berlin),
+            Some(want)
+        );
+        assert_eq!(
+            zoned(local, TzRef::Unknown).to_utc(&Ho_Chi_Minh),
+            Some(want)
+        );
+    }
+
+    #[test]
+    fn dst_ambiguous_takes_earlier() {
+        // 2026-10-25 02:30 happens twice in Berlin (CEST then CET).
+        let t = zoned(ndt(2026, 10, 25, 2, 30), TzRef::Iana(Berlin));
+        assert_eq!(t.to_utc(&Berlin), Some(ndt(2026, 10, 25, 0, 30).and_utc()));
+    }
+
+    #[test]
+    fn dst_gap_uses_offset_before_gap() {
+        // 2026-03-29 02:30 does not exist in Berlin; CET (+1) applies before the gap.
+        let t = zoned(ndt(2026, 3, 29, 2, 30), TzRef::Iana(Berlin));
+        assert_eq!(t.to_utc(&Berlin), Some(ndt(2026, 3, 29, 1, 30).and_utc()));
+    }
+
+    #[test]
+    fn dummy_alarm_is_not_visible() {
+        let trigger = AlarmTrigger::Absolute(Utc::now());
+        let a = |action| Alarm {
+            trigger: trigger.clone(),
+            action,
+        };
+        assert!(!a(AlarmAction::None).is_user_visible());
+        assert!(a(AlarmAction::Display).is_user_visible());
+        assert!(a(AlarmAction::Other("X".into())).is_user_visible());
+    }
+
+    fn resource(rrule: Option<&str>) -> EventResource {
+        let url = Url::parse("https://example.invalid/cal/e.ics").expect("url");
+        let start = EventTime::Date(NaiveDate::from_ymd_opt(2026, 12, 25).expect("date"));
+        EventResource {
+            calendar: url.clone(),
+            href: url,
+            etag: None,
+            uid: "u".into(),
+            master: Some(EventData {
+                recurrence_id: None,
+                summary: String::new(),
+                description: None,
+                location: None,
+                end: start.clone(),
+                start,
+                end_source: EndSource::Implicit,
+                travel_time: None,
+                alarms: vec![],
+                rrule: rrule.map(str::to_owned),
+                rdates: vec![],
+                exdates: vec![],
+                sequence: 0,
+                cancelled: false,
+            }),
+            overrides: vec![],
+            raw: String::new(),
+            warnings: vec![],
+        }
+    }
+
+    #[test]
+    fn single_occurrence_only_for_non_recurring() {
+        let plain = resource(None);
+        assert!(!plain.is_recurring());
+        let occ = plain.single_occurrence().expect("one occurrence");
+        assert!(!occ.is_override);
+        assert_eq!(occ.href, plain.href);
+        let rec = resource(Some("FREQ=DAILY"));
+        assert!(rec.is_recurring());
+        assert_eq!(rec.single_occurrence(), None);
     }
 }

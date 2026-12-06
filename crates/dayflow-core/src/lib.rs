@@ -7,4 +7,7 @@ pub mod config;
 pub mod model;
 
 pub use config::{AppConfig, ConfigError, ServerConfig};
-pub use model::{Calendar, Event, EventTime};
+pub use model::{
+    Alarm, AlarmAction, AlarmTrigger, Calendar, EndSource, EventData, EventResource, EventTime,
+    Occurrence, TzRef,
+};
