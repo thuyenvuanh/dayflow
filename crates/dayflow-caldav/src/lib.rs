@@ -11,10 +11,12 @@ use url::Url;
 mod discover;
 mod error;
 mod http;
+mod query;
 mod xml;
 
 pub use discover::Discovery;
 pub use error::{Error, ErrorKind, Result};
+pub use query::{FetchResult, SkippedResource, TimeRange};
 
 /// Credentials for HTTP Basic auth. Kept in memory only.
 #[derive(Clone)]
