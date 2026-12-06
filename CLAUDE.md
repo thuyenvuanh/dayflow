@@ -90,9 +90,12 @@ screenshots work with `Xvfb :99` + `DISPLAY=:99`.
   `EventResource` model in core, ICS -> domain mapping, fixtures in
   `crates/dayflow-ical/tests/fixtures/` (hand-made, anonymised; never commit real `.ics`).
   Decision D5: own parser, not the `icalendar` crate. Not wired to CalDAV yet.
-- 2026-12-06: `caldav-read` implemented (PRP `caldav-read`, awaiting owner
-  review): discovery, `fetch_events`, pure `SyncState` refresh logic, `probe`
-  example, Radicale tests + CI job, `secrets.rs` (Credential Manager), file
-  logging. No UI; not wired into `app.rs` (that is `week-view`). Pending: owner
-  checks with the real server (PRP manual checklist) and the Windows CI run.
-- Next: `ui-kit`, `week-view` (order in `docs/FEATURES.md`).
+- 2026-12-06: `caldav-read` done (PRP `caldav-read`, PR #12): discovery,
+  `fetch_events`, pure `SyncState` refresh logic, `probe` example, Radicale
+  tests + CI job, `secrets.rs` (Credential Manager), file logging. No UI; not
+  wired into `app.rs` (that is `week-view`).
+- 2026-12-06: PRP `ui-kit` written (`PRPs/ui-kit.md`, draft, awaiting owner
+  review). Design v1 export is in `docs/design/v1/` (tokens in
+  `ds/primer/tokens.json`, component styles in `dayflow.css`).
+- Next: implement `ui-kit` after approval, then PRP `week-view` (order in
+  `docs/FEATURES.md`).
