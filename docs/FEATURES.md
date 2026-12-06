@@ -1,0 +1,168 @@
+# FEATURES: Dayflow
+
+> Trạng thái: bản nháp v1 (2026-12-05), chờ owner duyệt.
+> Nguồn: `docs/PRD.md` v2, `docs/DESIGN.md`. Mỗi feature (hoặc nhóm nhỏ) sẽ
+> thành một `PRPs/<feature>.md` trước khi code.
+
+## Cách đọc
+
+- **ID**: `<nhóm>-<số>`, dùng trong PRP, branch, commit (vd. `ICS-3`).
+- **PRD**: yêu cầu PRD mà feature phục vụ (R1..R8, P1, "biên" = trường hợp
+  biên ở mục 4).
+- **Cỡ** (ước lượng thô, đã gồm test): **S** ≤ 1 ngày, **M** 2–3 ngày,
+  **L** ~1 tuần.
+- **MS** (milestone theo PRD §8): **M2** Đọc, **M3** Sửa an toàn, **M4** Lên kế
+  hoạch, **M5** P1.
+- **Phụ thuộc**: feature phải xong trước.
+
+## Tổng quan theo aspect
+
+| Nhóm | Aspect | Crate chính |
+|---|---|---|
+| CFG | Cấu hình, mật khẩu | core, app |
+| DAV | CalDAV: kết nối, đọc, ghi, xung đột | caldav |
+| ICS | iCalendar: parse, ghi, giữ nguyên dữ liệu lạ | ical (mới, xem ICS-0) |
+| REC | Sự kiện lặp | ical, core |
+| CORE | Model, store, layout | core |
+| UI | View và form | app |
+| INT | Tương tác: chọn, kéo thả, nhân bản | app |
+| TRV | Travel time | ical, core, app |
+| OPS | CI, test infra, đóng gói | repo |
+| PLAN | Plan mode và các P1 khác | app |
+
+## CFG: cấu hình và mật khẩu
+
+| ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
+|---|---|---|---|---|---|
+| CFG-1 | Màn hình thiết lập lần đầu: URL, username, password; nút "Kiểm tra kết nối"; lưu URL/username vào `config.toml` | R1 | DAV-1 | S | M2 |
+| CFG-2 | Mật khẩu trong Windows Credential Manager (crate `keyring`); đọc khi mở app; xoá khi đổi tài khoản. Không bao giờ log | R1 | – | S | M2 |
+| CFG-3 | Lưu trạng thái UI: lịch bật/tắt, view cuối (ngày/tuần) | R1 | CFG-1 | S | M2 |
+
+## DAV: CalDAV
+
+| ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
+|---|---|---|---|---|---|
+| DAV-1 | Discovery (server dùng HTTPS): `PROPFIND` principal → calendar-home-set → danh sách lịch (tên, màu Apple `calendar-color`, ctag). Map lỗi rõ: 401, TLS, mạng, URL sai | R1, biên | – | M | M2 |
+| DAV-2 | Đọc event theo khoảng: `REPORT calendar-query` có `time-range`, trả về href + ETag + nội dung `.ics` | R2 | DAV-1 | M | M2 |
+| DAV-3 | Làm mới: khi đổi khoảng xem, nút refresh, định kỳ; bỏ qua lịch có ctag không đổi. Mất mạng: giữ dữ liệu đã tải, báo trạng thái | R2, biên | DAV-2 | M | M2 |
+| DAV-4 | Ghi: `PUT` tạo mới (`If-None-Match: *`), `PUT` sửa (`If-Match`), `DELETE` (`If-Match`); `412` → lỗi `Conflict` riêng | R3, R8 | DAV-2 | M | M3 |
+| DAV-5 | Xử lý xung đột: tải lại resource, giữ bản sửa của owner trong form, báo "event vừa đổi trên thiết bị khác" | R8, biên | DAV-4 | S | M3 |
+
+## ICS: iCalendar và giữ nguyên dữ liệu
+
+Đây là phần rủi ro nhất (PRD mục tiêu 3). Làm trước mọi tính năng ghi.
+
+| ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
+|---|---|---|---|---|---|
+| ICS-0 | Spike + ADR: crate `icalendar` có giữ nguyên thuộc tính lạ, thứ tự dòng, line folding không; nếu không thì tự viết parser "lossless". Chốt luôn ICS nằm trong crate mới `dayflow-ical` (core ← ical ← caldav) | R8 (câu hỏi mở) | – | S | M2 |
+| ICS-1 | Parser lossless: cây component/property/param giữ nguyên dòng gốc (kể cả folding, `X-*`, `VALARM`, `VTIMEZONE`) | R8 | ICS-0 | M | M2 |
+| ICS-2 | Ánh xạ sang domain: summary, DTSTART/DTEND/DURATION, cả ngày, TZID (qua `VTIMEZONE` hoặc `chrono-tz`), location, description, VALARM, travel time | R2, R3, R6 | ICS-1, CORE-1 | M | M2 |
+| ICS-3 | Patch writer: chỉ thay dòng của trường đã sửa; tăng `SEQUENCE`, cập nhật `DTSTAMP`/`LAST-MODIFIED`; dòng khác giữ y nguyên byte | R8 | ICS-1 | M | M3 |
+| ICS-4 | Test round-trip với `.ics` thật của owner (ẩn danh hoá, để trong `tests/fixtures/`): đọc → sửa tiêu đề → ghi → diff chỉ khác đúng các dòng mong đợi | R8 | ICS-3 | S | M3 |
+| ICS-5 | Tạo VEVENT mới: UID mới, `PRODID` Dayflow, múi giờ mặc định = múi giờ của Windows, kèm `VTIMEZONE` | R3, R5 | ICS-1 | S | M3 |
+
+## REC: sự kiện lặp (chỉ hiển thị + sửa một lần)
+
+| ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
+|---|---|---|---|---|---|
+| REC-1 | Mở rộng `RRULE` + `RDATE` + `EXDATE` + override `RECURRENCE-ID` trong khoảng xem (crate `rrule` hoặc tự viết, chốt trong PRP); đúng múi giờ và DST | R7 | ICS-2 | M | M2 |
+| REC-2 | Sửa một lần: tạo hoặc cập nhật VEVENT override có `RECURRENCE-ID`, trong cùng resource | R7 | REC-1, ICS-3 | M | M3 |
+| REC-3 | Xoá một lần: thêm `EXDATE` vào master, bỏ override nếu có | R7 | REC-1, ICS-3 | S | M3 |
+
+## CORE: model, store, layout
+
+| ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
+|---|---|---|---|---|---|
+| CORE-1 | Mở rộng model: tách `Event` (resource, ETag) và `Occurrence` (lần hiển thị, có `recurrence_id`); giữ TZID gốc thay vì chỉ UTC; thêm travel time, alarms, calendar id | R2, R6, R7 | – | S | M2 |
+| CORE-2 | Store trong bộ nhớ: index theo ngày, cập nhật lạc quan + hoàn tác khi ghi lỗi. Thiết kế để sau thêm cache đĩa (P2) | R3, biên | CORE-1 | M | M3 |
+| CORE-3 | Layout engine (thuần, test được): xếp cột cho event chồng nhau, tách dải cả ngày, event qua nửa đêm, tính cả dải travel time | R2, R6 | CORE-1 | M | M2 |
+
+## UI: view và form
+
+iced chưa có date/time picker, lưới giờ cần widget tự vẽ (DESIGN D1).
+
+| ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
+|---|---|---|---|---|---|
+| UI-1 | Khung app mới: sidebar lịch (màu, bật/tắt), header trước/sau/hôm nay, chuyển ngày ↔ tuần, chỉ báo trạng thái sync. Bỏ lưới tháng của skeleton | R1, R2 | CFG-3 | S | M2 |
+| UI-2 | Week view: lưới giờ tự vẽ, dải cả ngày, event chip, đường "bây giờ", cuộn tới giờ làm việc | R2 | CORE-3, UI-1 | L | M2 |
+| UI-3 | Day view (dùng lại lưới của UI-2 với 1 cột) | R2 | UI-2 | S | M2 |
+| UI-4 | Xem chi tiết event (popover/panel chỉ đọc) | R2 | UI-2 | S | M2 |
+| UI-5 | Trạng thái: chưa cấu hình, đang tải, lịch trống, mất kết nối, lỗi đăng nhập | biên | UI-1 | S | M2 |
+| UI-6 | Widget chọn ngày và giờ (bước 15 phút, gõ tay được) | R3 | – | M | M3 |
+| UI-7 | Form tạo/sửa: tiêu đề, thời gian, cả ngày, lịch, địa điểm, ghi chú, nhắc nhở | R3 | UI-6, ICS-3, ICS-5, DAV-4 | M | M3 |
+| UI-8 | Xoá có xác nhận; với event lặp chỉ có "chỉ lần này" | R3, R7 | DAV-4, REC-3 | S | M3 |
+
+## INT: tương tác lên kế hoạch
+
+| ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
+|---|---|---|---|---|---|
+| INT-1 | Chọn event + phím tắt cơ bản: `Enter` sửa, `Delete` xoá, `Esc` bỏ chọn, `N` tạo mới | R3 | UI-7, UI-8 | S | M4 |
+| INT-2 | Kéo để dời giờ/ngày, snap 15 phút, bóng xem trước; thả → ghi. Event lặp → thành sửa một lần (REC-2) | R4 | UI-2, DAV-4, ICS-3, REC-2 | L | M4 |
+| INT-3 | Kéo mép dưới để đổi thời lượng | R4 | INT-2 | M | M4 |
+| INT-4 | `Ctrl+D` nhân bản event đang chọn: UID mới, giữ tiêu đề, thời lượng, lịch, địa điểm, travel time. Bản copy đặt cùng giờ, cùng ngày (chồng lên bản gốc) và được chọn sẵn để kéo đi | R5 | INT-1, ICS-5 | S | M4 |
+| INT-6 | Click-kéo vào ô trống để tạo nhanh: mở form với khoảng giờ đã chọn | R3 | UI-7, INT-2 | S | M4 |
+| INT-5 | `Alt` + kéo để copy sang giờ/ngày khác | R5 | INT-2, INT-4 | S | M4 |
+
+## TRV: travel time
+
+| ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
+|---|---|---|---|---|---|
+| TRV-1 | Đọc `X-APPLE-TRAVEL-DURATION` (cả trên override của chuỗi lặp), vẽ dải mờ trước event | R6 | ICS-2, REC-1, UI-2 | S | M2 |
+| TRV-2 | Chọn travel time trong form: Không / 5 / 15 / 30 phút / 1 giờ / 1 giờ 30 / 2 giờ / tuỳ chỉnh; ghi `X-APPLE-TRAVEL-DURATION` + `X-APPLE-TRAVEL-ADVISORY-BEHAVIOR:DISABLED` | R6 | UI-7, ICS-3 | S | M4 |
+| TRV-3 | Cảnh báo khi travel time chồng lên event trước (cùng ngày, các lịch đang hiện) | R6 | CORE-3, TRV-1 | S | M4 |
+
+## OPS: CI, test, đóng gói
+
+| ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
+|---|---|---|---|---|---|
+| OPS-1 | Test tích hợp với Radicale local: script khởi động + seed dữ liệu, job CI riêng trên Linux | R1–R8 | – | S | M2 |
+| OPS-2 | Logging bằng `tracing` ra file trong `%APPDATA%`, có lọc bí mật | R1 | – | S | M2 |
+| OPS-3 | Bản exe dùng được: không hiện cửa sổ console, icon, metadata phiên bản | – | – | S | M3 |
+| OPS-4 | Bộ cài + tự chạy cùng Windows | P1 | OPS-3 | M | M5 |
+
+## PLAN và P1 khác
+
+| ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
+|---|---|---|---|---|---|
+| PLAN-1 | Plan mode: hôm nay (chỉ xem, thu gọn được) + ngày mai (lưới đầy đủ), mở bằng phím tắt | P1 | UI-2, INT-* | M | M5 |
+| PLAN-2 | Kéo event từ hôm nay sang mai = nhân bản | P1 | PLAN-1, INT-5 | S | M5 |
+| PLAN-3 | Tổng thời gian đã xếp và tổng travel time của ngày mai | P1 | PLAN-1, TRV-1 | S | M5 |
+| PLAN-4 | Chế độ "3 ngày tới"; gợi ý mở Plan mode giờ cố định (mặc định tắt) | P1 | PLAN-1 | S | M5 |
+| P1-NOTIF | Thông báo nhắc nhở (toast Windows) | P1 | ICS-2 | M | M5 |
+| P1-DARK | Dark mode (màu trong `ui/style.rs`) | P1 | UI-* | S | M5 |
+
+## Đường găng và đề xuất chia PRP
+
+```
+ICS-0 → ICS-1 → ICS-2 → REC-1 ─┐
+CORE-1 ────────┘   CORE-3 ──── UI-2 → UI-3/UI-4/TRV-1        (M2)
+DAV-1 → DAV-2 → DAV-3 ─────────┘
+ICS-3 → ICS-4, REC-2/3, DAV-4/5, UI-6 → UI-7/UI-8            (M3)
+INT-1..5, TRV-2/3                                             (M4)
+```
+
+Đường găng: **ICS-0 → ICS-1 → ICS-3 → REC-2 → INT-2**. Nhóm ICS quyết định cả
+M3 lẫn M4, nên ICS-0 nên làm đầu tiên, song song với DAV-1.
+
+Đề xuất PRP (mỗi PRP = 1 PR, cỡ ~1 tuần):
+
+| PRP | Feature | MS |
+|---|---|---|
+| `ics-lossless` | ICS-0, ICS-1, ICS-2, CORE-1 | M2 |
+| `caldav-read` | DAV-1, DAV-2, DAV-3, CFG-1, CFG-2, OPS-1, OPS-2 | M2 |
+| `week-view` | CORE-3, UI-1..UI-5, CFG-3, REC-1, TRV-1 | M2 |
+| `safe-write` | ICS-3, ICS-4, ICS-5, DAV-4, DAV-5, CORE-2, REC-2, REC-3 | M3 |
+| `event-form` | UI-6, UI-7, UI-8, OPS-3 | M3 |
+| `planning-interactions` | INT-1..INT-6, TRV-2, TRV-3 | M4 |
+| `plan-mode` | PLAN-1..PLAN-4 | M5 |
+
+## Quyết định của owner
+
+Các câu hỏi mở, owner trả lời 2026-12-06:
+
+| # | Câu hỏi | Quyết định | Ảnh hưởng |
+|---|---|---|---|
+| Q1 | `Ctrl+D` đặt bản copy ở đâu? | Cùng giờ, cùng ngày; chọn sẵn bản copy để kéo tiếp | INT-4 |
+| Q2 | Có click-kéo vào ô trống để tạo event nhanh không? | Có, ở M4, mở form với giờ đã chọn | INT-6 |
+| Q3 | Múi giờ mặc định cho event mới? | Múi giờ của máy tính (Windows) | ICS-5 |
+| Q4 | Radicale có HTTPS không, URL dạng nào? | Có HTTPS, Radicale chạy ở gốc một domain riêng. URL thật chỉ nằm trong `config.toml` của owner, không đưa vào repo | DAV-1 |

@@ -9,7 +9,8 @@ Dayflow reads and updates that calendar from a PC with a polished UI.
 - The repo is the single source of truth. Record decisions in files
   (`docs/`, `PRPs/`), not only in chat. Commit before handing off.
 - Product scope lives in `docs/PRD.md`; architecture and UI decisions in
-  `docs/DESIGN.md`.
+  `docs/DESIGN.md`; the PRD split into engineering features (IDs like
+  `ICS-3`, deps, milestones) in `docs/FEATURES.md`.
 - Every feature starts as a plan in `PRPs/<feature>.md` (see `PRPs/README.md`),
   written from PRD + DESIGN and reviewed by the owner **before** implementation.
 - Deliver work as PRs for owner review. Talk to the owner in Vietnamese,
@@ -33,7 +34,7 @@ crates/
   dayflow-core/    domain model (Calendar, Event) + AppConfig. No IO beyond config file.
   dayflow-caldav/  CalDAV client (PROPFIND/REPORT/PUT). Depends on core only.
   dayflow-app/     iced desktop app, binary `dayflow`. app.rs = state/update, ui/ = views.
-docs/              PRD.md, DESIGN.md, images/
+docs/              PRD.md, DESIGN.md, FEATURES.md, images/
 PRPs/              feature plans
 ```
 

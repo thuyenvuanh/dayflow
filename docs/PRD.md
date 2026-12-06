@@ -73,13 +73,15 @@ Credential Manager. Danh sách lịch với màu, bật/tắt hiển thị.
 cả ngày ở dải trên cùng; event chồng nhau xếp cạnh nhau.
 
 **R3. Tạo / sửa / xoá event.** Tiêu đề, thời gian, cả ngày, lịch, địa điểm, ghi
-chú, nhắc nhở.
+chú, nhắc nhở. Click-kéo vào ô trống để tạo nhanh với khoảng giờ đã chọn. Event
+mới dùng múi giờ của máy tính.
 - [ ] Event tạo trên Dayflow hiện trên iPhone sau khi iPhone đồng bộ.
 
 **R4. Kéo thả.** Kéo để dời giờ/ngày; kéo mép dưới để đổi thời lượng; bước 15
 phút.
 
-**R5. Nhân bản.** `Ctrl+D` nhân bản event đang chọn; `Alt` + kéo để copy.
+**R5. Nhân bản.** `Ctrl+D` nhân bản event đang chọn, bản copy đặt cùng giờ cùng
+ngày và được chọn sẵn để kéo đi; `Alt` + kéo để copy.
 - [ ] Bản copy có UID mới, giữ tiêu đề, thời lượng, lịch, địa điểm, travel time.
 
 **R6. Travel time.** Không / 5 / 15 / 30 phút / 1 giờ / 1 giờ 30 / 2 giờ / tuỳ
@@ -132,7 +134,7 @@ Owner tự theo dõi, không cần telemetry.
 
 | Câu hỏi | Ai trả lời | Chặn? |
 |---|---|---|
-| Radicale có HTTPS không, URL dạng nào? | Owner | Chặn milestone 2 |
+| ~~Radicale có HTTPS không, URL dạng nào?~~ Có HTTPS, Radicale ở gốc domain riêng (2026-12-06) | Owner | Đã trả lời |
 | UI tiếng Việt hay tiếng Anh? | Owner | Không chặn |
 | Crate `icalendar` có giữ nguyên thuộc tính lạ khi parse/ghi không, hay phải tự patch dòng? | Engineering | Chặn R8 |
 
