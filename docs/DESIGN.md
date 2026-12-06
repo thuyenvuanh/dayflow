@@ -45,7 +45,7 @@ dayflow-core  (Calendar, Event, AppConfig)
 
 Dùng `reqwest` + XML (PROPFIND, REPORT calendar-query, PUT/DELETE với
 `If-Match` ETag) thay vì crate CalDAV có sẵn (ít được bảo trì). Parse/ghi
-iCalendar bằng crate `icalendar` (dự kiến).
+iCalendar: xem D5.
 
 ### D4. Design system: GitHub Primer (2026-12-06)
 
@@ -72,6 +72,38 @@ cho mockup; brief chỉ ghi cách dùng và các điều chỉnh riêng).
 
 Hệ quả: một số component Primer (date picker, overlay) phải tự viết trong iced
 (đã biết từ D1). License: `@primer/primitives` và Octicons đều MIT.
+
+### D5. iCalendar: parser lossless tự viết (2026-12-06)
+
+**Bối cảnh.** Mục tiêu "không mất dữ liệu" (PRD R8): thiết bị khác (iPhone,
+Thunderbird) ghi `X-*`, `VALARM`, `VTIMEZONE`, và Dayflow chỉ được đổi đúng
+những dòng người dùng sửa. Cần cây iCalendar mà ghi lại không sửa gì thì ra
+**giống hệt từng byte**.
+
+**Phương án.**
+
+1. Crate `icalendar` 0.17.17 (feature `parser`): `read_calendar` + `to_string()`.
+2. Parser lossless tự viết trong crate `dayflow-ical`: mỗi node giữ byte gốc,
+   chỉ node bị sửa mới serialize lại.
+
+**Spike (ICS-0).** Đọc 4 fixture (`apple-recurring`, `apple-simple`, `lf-only`,
+`utf8-fold`) bằng `unfold` + `read_calendar`, rồi `to_string()` và so với input:
+
+| # | Tiêu chí | Kết quả `icalendar` 0.17.17 |
+|---|---|---|
+| C1 | Byte-identical khi không sửa | **Trượt** 2/4: `apple-recurring` bị unescape TEXT (`\n` thành xuống dòng thật, `\,` mất `\`, làm đổi dữ liệu); `lf-only` bị ép sang CRLF |
+| C2 | Giữ thứ tự và property trùng tên | Đạt (5 `EXDATE`, 2 `X-MOZ-SNOOZE-*` giữ đủ) |
+| C3 | Giữ param lạ, giá trị dài | Đạt (`X-APPLE-MAPKIT-HANDLE` còn) |
+| C4 | Giữ component lạ/lồng | Đạt (3 `VALARM`, `VTIMEZONE` còn) |
+
+**Quyết định.** Tự viết parser lossless. Grammar content line của RFC 5545 nhỏ
+(~vài trăm dòng Rust, không cần dependency parser). Crate thất bại đúng ở C1,
+tiêu chí quan trọng nhất, và không có cách tắt việc unescape/ép CRLF.
+
+**Đánh đổi.** Tự bảo trì parser (bù lại có proptest bất biến round-trip). Phải
+tự viết lớp unescape TEXT, DURATION, DATE-TIME (`value.rs`). Nếu sau này gặp
+file mà parser tự viết xử lý sai, sửa tại chỗ thay vì phụ thuộc bản phát hành
+của crate ngoài.
 
 ## UI
 

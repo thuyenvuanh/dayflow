@@ -33,13 +33,14 @@ Dayflow reads and updates that calendar from a PC with a polished UI.
 ```
 crates/
   dayflow-core/    domain model (Calendar, Event) + AppConfig. No IO beyond config file.
-  dayflow-caldav/  CalDAV client (PROPFIND/REPORT/PUT). Depends on core only.
+  dayflow-ical/    lossless iCalendar tree (byte-identical round trip) + mapping to core model.
+  dayflow-caldav/  CalDAV client (PROPFIND/REPORT/PUT). Depends on core; will use ical.
   dayflow-app/     iced desktop app, binary `dayflow`. app.rs = state/update, ui/ = views.
 docs/              PRD.md, DESIGN.md, FEATURES.md, images/
 PRPs/              feature plans
 ```
 
-Keep the dependency direction `app -> caldav -> core`. UI code never talks
+Keep the dependency direction `app -> caldav -> ical -> core` (`app` may use `ical` directly when editing). UI code never talks
 HTTP directly; network calls go through `dayflow-caldav` and run as `iced::Task`s.
 
 ## Commands
@@ -74,4 +75,8 @@ screenshots work with `Xvfb :99` + `DISPLAY=:99`.
 
 - 2026-12-05: codebase skeleton. Window with sidebar + navigable month grid,
   config load/save, CalDAV client shell (no requests yet).
+- 2026-12-06: `dayflow-ical` (PRP `ics-lossless`): lossless parser/writer,
+  `EventResource` model in core, ICS -> domain mapping, fixtures in
+  `crates/dayflow-ical/tests/fixtures/` (hand-made, anonymised; never commit real `.ics`).
+  Decision D5: own parser, not the `icalendar` crate. Not wired to CalDAV yet.
 - Next: PoC (see `docs/PRD.md`), planned via a PRP.

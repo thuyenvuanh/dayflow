@@ -13,11 +13,14 @@ repository = "https://github.com/thuyenvuanh/dayflow"
 [workspace.dependencies]
 dayflow-core = { path = "crates/dayflow-core" }
 dayflow-caldav = { path = "crates/dayflow-caldav" }
+dayflow-ical = { path = "crates/dayflow-ical" }
 
 anyhow = "1"
 chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
 directories = "6"
 iced = { version = "0.14", features = ["tokio"] }
+proptest = "1"
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"

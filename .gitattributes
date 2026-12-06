@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Fixtures must keep their exact bytes (CRLF/LF) for the lossless round-trip tests.
+crates/dayflow-ical/tests/fixtures/*.ics -text

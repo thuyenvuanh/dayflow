@@ -1,6 +1,6 @@
 # PRP: ICS lossless (parser giữ nguyên dữ liệu + model mới)
 
-Status: draft
+Status: implemented (awaiting owner review)
 PRD ref: R2, R6, R7 (đọc), R8; mục tiêu 3 "Không mất dữ liệu"; câu hỏi mở về crate `icalendar`
 Features: ICS-0, ICS-1, ICS-2, CORE-1 (xem `docs/FEATURES.md`)
 Milestone: M2 (Đọc). Cỡ: ~1 tuần, 1 PR.
@@ -423,15 +423,15 @@ Không có (chưa có UI). Kiểm tra trên Windows qua CI `windows-latest`.
 
 ## Tiêu chí hoàn thành
 
-- [ ] ADR D5 trong `docs/DESIGN.md` có bảng kết quả spike C1–C4.
-- [ ] Mọi fixture round-trip byte-identical; proptest qua với ≥ 256 case.
-- [ ] Sửa `SUMMARY` chỉ làm khác đúng dòng đó.
-- [ ] Travel time đọc đúng trên override của chuỗi lặp (PRD R6, tiêu chí 2).
-- [ ] `cargo clippy ... -D warnings` và `cargo test --workspace` xanh trên CI.
-- [ ] Không `unwrap()`/`expect()` trên dữ liệu đầu vào; parser không panic với
+- [x] ADR D5 trong `docs/DESIGN.md` có bảng kết quả spike C1–C4.
+- [x] Mọi fixture round-trip byte-identical; proptest qua với ≥ 256 case.
+- [x] Sửa `SUMMARY` chỉ làm khác đúng dòng đó.
+- [x] Travel time đọc đúng trên override của chuỗi lặp (PRD R6, tiêu chí 2).
+- [x] `cargo clippy ... -D warnings` và `cargo test --workspace` xanh (local; CI Windows chờ PR).
+- [x] Không `unwrap()`/`expect()` trên dữ liệu đầu vào; parser không panic với
       input bất kỳ (proptest với byte ngẫu nhiên: chỉ cần không panic).
-- [ ] Không có dữ liệu thật hay URL server trong repo.
-- [ ] `CLAUDE.md` cập nhật Layout và Status.
+- [x] Không có dữ liệu thật hay URL server trong repo.
+- [x] `CLAUDE.md` cập nhật Layout và Status.
 
 ## Rủi ro / câu hỏi mở
 
