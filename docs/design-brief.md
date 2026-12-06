@@ -11,8 +11,8 @@
 2. Dán toàn bộ mục **"Brief cho Claude Design"** (từ heading đó tới hết file).
    Có thể dán từng màn hình ở mục 6 nếu muốn làm lần lượt.
 3. Làm theo thứ tự ưu tiên ở mục 8 (M2 trước, Plan mode sau cùng).
-4. Khi chốt: export ảnh từng màn hình (light + dark) vào `docs/images/design/`
-   với tên `<màn-hình>-<light|dark>.png`. Ghi vào `docs/DESIGN.md` mục UI những
+4. Khi chốt: export ảnh từng màn hình (light + dark) vào `docs/images/designs/`
+   (đã có bản v1, tên file = tên artboard, vd. `UI-2 Week view · light.png`). Ghi vào `docs/DESIGN.md` mục UI những
    chỗ lệch khỏi design system (mục 3.2–3.4 bên dưới đã là các lệch có chủ
    đích). PRP `week-view` và `event-form` sẽ dẫn chiếu ảnh này.
 

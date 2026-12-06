@@ -42,7 +42,18 @@ mới cho khỏi vỡ); khung app, week view, setup là việc của `week-view`
     từng component. `Spec.dc.html` mục 3–4: bảng token theo thành phần và bảng
     tương phản.
   - File `.dc.html` cần runtime của Claude Design nên không mở được từ repo.
-    `docs/images/design/` **chưa có** ảnh export (xem câu hỏi Q1).
+    Ảnh PNG export (2880×1800, tức 1440×900 @2x) nằm ở `docs/images/designs/`,
+    tên theo artboard. Ảnh tham chiếu chính cho KIT:
+    - `Spec · token cho chip, travel, đường bây giờ.png`: token, tương phản.
+    - `UI-2 Week view · light.png` / `· dark.png`: Button, ButtonGroup,
+      SegmentedControl, ActionList + Checkbox, Tooltip, trạng thái sync.
+    - `UI-6 Form dạng Dialog 480 · light (chọn).png` / `UI-6 Form dạng Dialog · dark.png`:
+      Dialog, FormControl, TextInput, Textarea, Select, Checkbox.
+    - `CFG-1 · *.png`: TextInput lỗi, nút hiện mật khẩu, Button `loading`, Banner.
+    - `Popover · thường.png`, `UI-4 Chi tiết event · *.png`: Popover.
+    - `Mất kết nối · *.png`, `Lỗi đăng nhập.png`, `Lưu thất bại.png`: Banner, Notice.
+    - `Tuần trống.png`, `Đang tải lần đầu.png`: Blankslate, Spinner.
+    - `Xác nhận xoá (event lặp).png`: Dialog xác nhận, Button danger.
 - **Quyết định design v1 đã chốt** (FEATURES mục UI, Spec mục 4):
   - Chip đang chọn: giữ nền alpha + outline focus 2px (nền đặc chữ trắng chỉ đạt
     3,2–3,3:1 với vàng, xanh lá, cam, xám).
@@ -290,7 +301,7 @@ rest, hover, active (nhấn), focus, disabled. Chi tiết màu lấy theo lớp 
 
 ### Thủ công (Windows, owner)
 
-- [ ] Gallery light + dark nhìn khớp design (so với ảnh ở `docs/images/design/`).
+- [ ] Gallery light + dark nhìn khớp design (so với ảnh ở `docs/images/designs/`, danh sách ở mục Bối cảnh).
 - [ ] Windows 11: chữ là Segoe UI Variable, 600 đậm thật. Nếu có máy Win10:
       fallback Segoe UI.
 - [ ] Scale 125% và 150%: chữ, icon, viền 1px sắc, không vỡ layout.
@@ -301,10 +312,8 @@ rest, hover, active (nhấn), focus, disabled. Chi tiết màu lấy theo lớp 
 
 ## Rủi ro / câu hỏi mở
 
-- **Q1 (cần owner):** `docs/images/design/` chưa có ảnh. Gallery cần ảnh để so.
-  Đề nghị owner export từ Claude Design ít nhất: `Spec` (light), `Main`
-  light/dark, `FormDialog` light/dark, `Setup401`, `Empty`, theo tên
-  `<màn-hình>-<light|dark>.png`. Không chặn việc code KIT-1..7.
+- **Q1 (đã xong, 2026-12-06):** owner đã export ảnh vào `docs/images/designs/`.
+  Gallery so với các ảnh liệt kê ở mục Bối cảnh.
 - **R1. Focus tự quản** là phần tốn công nhất và dễ sót. Giảm rủi ro: logic thuần
   có test; mỗi màn hình khai báo thứ tự Tab ở một chỗ.
 - **R2. Font variable** có thể không ra weight 600 (S1). Phương án dự phòng
