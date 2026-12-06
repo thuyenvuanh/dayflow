@@ -65,6 +65,10 @@ impl CalDavClient {
                     .and_then(|v| v.to_str().ok())
                     .ok_or_else(|| Error::Redirect("redirect without Location".into()))?;
                 let next = current.join(location)?;
+                // Report a downgrade as a redirect problem, not as InsecureUrl.
+                if next.scheme() != current.scheme() {
+                    return Err(Error::Redirect("redirect changes the URL scheme".into()));
+                }
                 if next.origin() != self.base_url.origin() {
                     return Err(Error::Redirect(format!(
                         "redirect to another origin ({})",
@@ -173,6 +177,22 @@ mod tests {
             .respond_with(
                 ResponseTemplate::new(301).insert_header("Location", "http://localhost:1/x"),
             )
+            .mount(&server)
+            .await;
+        let c = client(&server);
+        let err = c
+            .send_dav("PROPFIND", c.base_url(), 0, "")
+            .await
+            .unwrap_err();
+        assert!(matches!(err, Error::Redirect(_)), "{err}");
+    }
+
+    #[tokio::test]
+    async fn redirect_scheme_downgrade_is_a_redirect_error() {
+        let server = MockServer::start().await;
+        let location = server.uri().replacen("http://", "https://", 1);
+        Mock::given(method("PROPFIND"))
+            .respond_with(ResponseTemplate::new(301).insert_header("Location", location))
             .mount(&server)
             .await;
         let c = client(&server);

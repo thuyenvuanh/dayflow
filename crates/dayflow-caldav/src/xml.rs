@@ -271,6 +271,20 @@ mod tests {
     }
 
     #[test]
+    fn raw_crlf_in_calendar_data_is_kept() {
+        // Not newline-normalised on purpose: the iCalendar bytes must survive.
+        let xml = "<d:multistatus xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\">\
+            <d:response><d:href>/a.ics</d:href><d:propstat><d:prop>\
+            <c:calendar-data>BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n</c:calendar-data>\
+            </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>";
+        let r = parse_multistatus(xml).unwrap();
+        assert_eq!(
+            r[0].calendar_data.as_deref(),
+            Some("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n")
+        );
+    }
+
+    #[test]
     fn principal_and_home_set() {
         let xml = r#"<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
           <d:response><d:href>/</d:href><d:propstat><d:prop>
