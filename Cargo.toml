@@ -19,7 +19,7 @@ anyhow = "1"
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
 directories = "6"
-iced = { version = "0.14", features = ["tokio"] }
+iced = { version = "0.14", features = ["tokio", "svg", "canvas", "advanced"] }
 percent-encoding = "2"
 proptest = "1"
 quick-xml = "0.42"

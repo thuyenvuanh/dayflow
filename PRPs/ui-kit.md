@@ -1,6 +1,6 @@
 # PRP: UI kit (Primer trên iced)
 
-Status: draft
+Status: implemented (chờ owner kiểm tay trên Windows, xem "Kết quả triển khai")
 PRD ref: R1 (form thiết lập), R2 (khung app, view), R3 (form, dialog); DESIGN D1, D4
 Features: KIT-1 … KIT-8 (xem `docs/FEATURES.md`)
 Milestone: M2 (Đọc). Cỡ: ~1–1,5 tuần, 1 PR (có thể tách 2: KIT-1..4, rồi KIT-5..8).
@@ -309,6 +309,49 @@ rest, hover, active (nhấn), focus, disabled. Chi tiết màu lấy theo lớp 
       bấm được; Esc đóng Dialog/menu; focus không thoát khỏi Dialog.
 - [ ] Click chuột không hiện focus ring.
 - [ ] Spinner quay mượt, CPU về ~0 khi không có spinner.
+
+## Kết quả triển khai (2026-12-06)
+
+Đã làm đủ KIT-1…8 + FocusChain; skeleton (`month.rs`, `sidebar.rs`, `app.rs`)
+đã chuyển sang `kit`, `ui/style.rs` đã xoá. 43 unit test (token khớp
+`tokens.json`, quét lưới màu AA, FocusChain, `place`, `Notices`, font, spinner).
+Screenshot gallery: `docs/images/kit/gallery-{light,dark}.png` (chụp bằng Xvfb,
+renderer phần mềm, font mặc định của iced vì không phải Windows).
+
+**Spike**
+
+- **S1 (font, cần Windows): chưa chạy.** Code chọn `Segoe UI Variable Text` /
+  `Segoe UI` và đặt weight bằng `Font { weight }`. Owner kiểm: chữ 600 có đậm
+  thật không, "09:00" và "11:11" có rộng bằng nhau không. Nếu weight sai, đổi
+  `typography::font()` sang họ `"Segoe UI Semibold"` cho Semibold/Medium.
+- **S2 (menu Select): chọn (a).** `kit/anchored.rs` là widget bọc ~230 dòng
+  (hơi quá ngưỡng 200 nhưng gọn): overlay ngay dưới nút, rộng ≥ nút, lật lên
+  trên nếu hết chỗ, click ngoài gửi `on_dismiss`. Chạy đúng trong gallery
+  (`DAYFLOW_GALLERY_MENU=1`).
+
+**Lệch khỏi plan**
+
+- **Focus ring vẽ vào trong** bounds control (2px, `stack` + container viền)
+  thay vì ngoài với offset 1px: không cần chừa 3px quanh mọi nút nên layout
+  không đổi. Khác design vài px ở Button, Checkbox, chip; SegmentedControl,
+  Select đúng như design (ring trong).
+- **ButtonGroup**: một viền ngoài 1px + vạch ngăn 1px giữa các nút (nút không
+  có viền riêng), thay cho `margin-left:-1`.
+- **Spinner** dùng `SpinnerClock` (góc quay tính từ `Instant`, app đăng ký
+  `window::frames()` chỉ khi có spinner, cờ `SpinnerDemand`) thay vì `Animation`.
+- **Icon trong Button** không đổi màu theo hover của iced (SVG không biết
+  status). Danger đổi trắng khi hover bằng `hover()` vẽ bản thứ hai; các
+  variant khác dùng màu cố định theo variant, disabled xử lý lúc dựng.
+- **Textarea** không có `resize` (iced không hỗ trợ), chỉ `min_height 72`.
+- **Select ↑/↓/Enter**: kit cấp hàm thuần `select::step_menu` (có test); nối
+  phím vào menu là việc của từng màn hình (như Tab), chưa nối trong skeleton.
+- **Banner/Notice**: Notice dùng nền banner ghép lên `overlay` để đục (màu muted
+  của dark mode là alpha).
+- Gallery: thêm biến môi trường dev `DAYFLOW_GALLERY_DARK`, `_DIALOG`, `_MENU`
+  để chụp overlay mà không cần bấm. Tab/Enter/Esc trong gallery thử bằng
+  `xdotool` không ổn định trên Xvfb (không có window manager), nên phần phím
+  chỉ được kiểm bằng unit test `FocusChain` + kiểm tay trên Windows.
+- Tooltip chưa chụp được (cần rê chuột); kiểm tay.
 
 ## Rủi ro / câu hỏi mở
 

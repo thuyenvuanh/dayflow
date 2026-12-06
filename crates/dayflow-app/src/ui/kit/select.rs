@@ -1,0 +1,148 @@
+//! Select / ActionMenu: a field-looking button whose menu opens below it.
+
+use iced::widget::{button, column, container, row};
+use iced::{Background, Border, Color, Element, Length, Padding, Theme};
+
+use super::action_list::{self, Leading};
+use super::anchored::Anchored;
+use super::dialog::overlay_style;
+use super::focus::ring;
+use super::icon::{Icon, icon};
+use super::metrics::{CONTROL_MEDIUM, RADIUS_MEDIUM};
+use super::theme::tokens;
+use super::typography::body;
+
+pub struct Option_<M> {
+    pub label: String,
+    pub dot: Option<Color>,
+    pub on_select: M,
+}
+
+pub struct Select<'a, M> {
+    pub current: String,
+    pub dot: Option<Color>,
+    pub options: Vec<Option_<M>>,
+    pub selected: Option<usize>,
+    pub open: bool,
+    pub on_toggle: M,
+    pub on_dismiss: M,
+    pub focused: bool,
+    pub _p: std::marker::PhantomData<&'a ()>,
+}
+
+impl<'a, M: Clone + 'a> From<Select<'a, M>> for Element<'a, M> {
+    fn from(s: Select<'a, M>) -> Self {
+        let open = s.open;
+        let mut label = row![].spacing(8).align_y(iced::Center);
+        if let Some(c) = s.dot {
+            label = label.push(action_dot(c));
+        }
+        label = label.push(body(s.current).width(Length::Fill)).push(
+            icon(Icon::TriangleDown, 16.0, Color::BLACK).style(|theme: &Theme, _| {
+                iced::widget::svg::Style {
+                    color: Some(tokens(theme).fg_muted),
+                }
+            }),
+        );
+        let trigger = button(container(label).center_y(Length::Fill))
+            .width(Length::Fill)
+            .height(CONTROL_MEDIUM)
+            .padding(Padding {
+                left: 12.0,
+                right: 8.0,
+                ..Padding::ZERO
+            })
+            .on_press(s.on_toggle)
+            .style(move |theme: &Theme, status| {
+                let t = tokens(theme);
+                button::Style {
+                    background: Some(Background::Color(
+                        if matches!(status, button::Status::Hovered) {
+                            t.control_bg_hover
+                        } else {
+                            t.control_bg_rest
+                        },
+                    )),
+                    text_color: t.fg_default,
+                    border: Border {
+                        color: if open {
+                            t.focus_outline
+                        } else {
+                            t.control_border_rest
+                        },
+                        width: if open { 2.0 } else { 1.0 },
+                        radius: RADIUS_MEDIUM.into(),
+                    },
+                    ..button::Style::default()
+                }
+            });
+        let trigger = ring(trigger, s.focused, RADIUS_MEDIUM);
+
+        let items = s
+            .options
+            .into_iter()
+            .enumerate()
+            .map(|(i, o)| {
+                let it = action_list::item(o.label)
+                    .selected(s.selected == Some(i))
+                    .on_press(o.on_select);
+                match o.dot {
+                    Some(c) => it.leading(Leading::Dot(c)),
+                    None => it,
+                }
+                .into()
+            })
+            .collect();
+        let menu = container(column![action_list::action_list(items)])
+            .padding(6)
+            .width(Length::Fill)
+            .style(overlay_style);
+        Anchored::new(trigger, menu)
+            .open(open)
+            .match_width(true)
+            .on_dismiss(s.on_dismiss)
+            .into()
+    }
+}
+
+fn action_dot<'a, M: 'a>(c: Color) -> Element<'a, M> {
+    container("")
+        .width(10)
+        .height(10)
+        .style(move |_: &Theme| container::Style {
+            background: Some(Background::Color(c)),
+            border: Border {
+                radius: 5.0.into(),
+                ..Border::default()
+            },
+            ..container::Style::default()
+        })
+        .into()
+}
+
+/// Next/previous enabled index for ↑/↓ inside an open menu (wraps).
+pub fn step_menu(current: Option<usize>, len: usize, delta: isize) -> Option<usize> {
+    if len == 0 {
+        return None;
+    }
+    let start = match (current, delta > 0) {
+        (Some(c), _) => c as isize,
+        (None, true) => -1,
+        (None, false) => len as isize,
+    };
+    Some((start + delta).rem_euclid(len as isize) as usize)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn menu_stepping_wraps() {
+        assert_eq!(step_menu(None, 3, 1), Some(0));
+        assert_eq!(step_menu(None, 3, -1), Some(2));
+        assert_eq!(step_menu(Some(2), 3, 1), Some(0));
+        assert_eq!(step_menu(Some(0), 3, -1), Some(2));
+        assert_eq!(step_menu(None, 0, 1), None);
+    }
+}

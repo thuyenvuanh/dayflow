@@ -1,21 +1,43 @@
 //! Month view: header with navigation and a 6x7 day grid (weeks start Monday).
 
 use chrono::{Datelike, Days, NaiveDate};
-use iced::widget::{Column, Row, button, column, container, row, space, text};
+use iced::widget::{Column, Row, column, container, row, space};
 use iced::{Element, Fill};
 
-use super::style;
-use crate::app::Message;
+use super::kit::button::{GroupItem, button_group};
+use super::kit::icon::Icon;
+use super::kit::{surface, typography as ty};
+use crate::app::{FocusStop, Message};
 
 const WEEKDAYS: [&str; 7] = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 
-pub fn header<'a>(month: NaiveDate) -> Element<'a, Message> {
+/// `focus` is the stop whose ring is visible (keyboard focus), if any.
+pub fn header<'a>(month: NaiveDate, focus: Option<FocusStop>) -> Element<'a, Message> {
+    let item = |label: &str, icon: Option<Icon>, on_press, stop| GroupItem {
+        label: label.into(),
+        icon,
+        on_press,
+        focused: focus == Some(stop),
+        _p: Default::default(),
+    };
     row![
-        text(format!("Tháng {} {}", month.month(), month.year())).size(28),
+        ty::title_medium(format!("Tháng {} {}", month.month(), month.year())),
         space::horizontal(),
-        button("Hôm nay").on_press(Message::Today),
-        button("‹").on_press(Message::PrevMonth),
-        button("›").on_press(Message::NextMonth),
+        button_group(vec![
+            item(
+                "Trước",
+                Some(Icon::ChevronLeft),
+                Message::PrevMonth,
+                FocusStop::Prev
+            ),
+            item("Hôm nay", None, Message::Today, FocusStop::Today),
+            item(
+                "Sau",
+                Some(Icon::ChevronRight),
+                Message::NextMonth,
+                FocusStop::Next
+            ),
+        ]),
     ]
     .spacing(8)
     .align_y(iced::Center)
@@ -24,7 +46,7 @@ pub fn header<'a>(month: NaiveDate) -> Element<'a, Message> {
 
 pub fn month_grid<'a>(month: NaiveDate, today: NaiveDate) -> Element<'a, Message> {
     let weekday_row = Row::with_children(WEEKDAYS.iter().map(|d| {
-        container(text(*d).size(13).color(style::MUTED_TEXT))
+        container(ty::small(*d).style(surface::muted))
             .width(Fill)
             .center_x(Fill)
             .into()
@@ -49,16 +71,16 @@ pub fn month_grid<'a>(month: NaiveDate, today: NaiveDate) -> Element<'a, Message
 }
 
 fn day_cell<'a>(date: NaiveDate, in_month: bool, is_today: bool) -> Element<'a, Message> {
-    let label = text(date.day().to_string()).size(14);
+    let label = ty::body(date.day().to_string());
     let label = if in_month {
         label
     } else {
-        label.color(style::MUTED_TEXT)
+        label.style(surface::muted)
     };
     container(label)
         .padding(8)
         .width(Fill)
         .height(Fill)
-        .style(style::day_cell(is_today, in_month))
+        .style(surface::cell(is_today, !in_month))
         .into()
 }

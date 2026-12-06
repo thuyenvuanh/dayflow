@@ -1,0 +1,58 @@
+//! Plain surfaces for app chrome: page background, side panel, grid cell, muted text.
+
+use iced::widget::{container, text};
+use iced::{Background, Border, Theme};
+
+use super::metrics::RADIUS_MEDIUM;
+use super::theme::tokens;
+
+/// Page background (`bgColor-default`) and default text color.
+pub fn page(theme: &Theme) -> container::Style {
+    let t = tokens(theme);
+    container::Style {
+        background: Some(Background::Color(t.bg_default)),
+        text_color: Some(t.fg_default),
+        ..container::Style::default()
+    }
+}
+
+/// Sidebar: `bgColor-muted` with a right border.
+pub fn panel(theme: &Theme) -> container::Style {
+    let t = tokens(theme);
+    container::Style {
+        background: Some(Background::Color(t.bg_muted)),
+        text_color: Some(t.fg_default),
+        ..container::Style::default()
+    }
+}
+
+/// Day cell of the month grid. `today` gets the accent border, `dim` is outside the month.
+pub fn cell(today: bool, dim: bool) -> impl Fn(&Theme) -> container::Style {
+    move |theme| {
+        let t = tokens(theme);
+        container::Style {
+            background: Some(Background::Color(if dim {
+                t.bg_inset
+            } else {
+                t.bg_default
+            })),
+            border: Border {
+                color: if today {
+                    t.border_accent_emphasis
+                } else {
+                    t.border_muted
+                },
+                width: if today { 2.0 } else { 1.0 },
+                radius: RADIUS_MEDIUM.into(),
+            },
+            ..container::Style::default()
+        }
+    }
+}
+
+/// `fgColor-muted` text.
+pub fn muted(theme: &Theme) -> text::Style {
+    text::Style {
+        color: Some(tokens(theme).fg_muted),
+    }
+}

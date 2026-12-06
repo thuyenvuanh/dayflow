@@ -88,7 +88,7 @@ hình và token: `docs/design/v1/` (`ds/primer/tokens.json`, `dayflow.css`,
 
 | ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
 |---|---|---|---|---|---|
-| KIT-1 | Theme + token: hằng trong `ui/style.rs` theo functional token Primer, đủ **light và dark**; hàm pha màu lịch (alpha ~16% light, ~24% dark); test tương phản AA cho chữ chip ở cả hai theme. Bỏ theme "Dayflow Light" cũ | R2 | – | M | M2 |
+| KIT-1 | Theme + token: hằng trong `ui/kit/tokens.rs` theo functional token Primer, đủ **light và dark**; hàm pha màu lịch (alpha ~16% light, ~24% dark); test tương phản AA cho chữ chip ở cả hai theme. Bỏ theme "Dayflow Light" cũ | R2 | – | M | M2 |
 | KIT-2 | Font và kiểu chữ: Segoe UI Variable, **fallback Segoe UI** trên Windows 10 (không nhúng font); các style title-medium, title-small, body-medium, body-small/caption; số giờ dạng tabular nếu được | R2 | – | S | M2 |
 | KIT-3 | Octicons: nhúng bộ SVG cần dùng (MIT), 16px, tô màu theo token | R2 | KIT-1 | S | M2 |
 | KIT-4 | Control cơ bản: `Button` (primary, default, danger, invisible), `IconButton`, `TextInput`, `Checkbox`, `Label`, `Banner` (warning, critical); đủ trạng thái hover, focus 2px, disabled | R1, R3 | KIT-1, KIT-2, KIT-3 | M | M2 |
