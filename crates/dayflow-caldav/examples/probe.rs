@@ -38,28 +38,28 @@ impl Probe {
             for action in batch {
                 let now = Utc::now();
                 match action {
-                    SyncAction::Discover => match self.client.discover().await {
+                    SyncAction::Discover { generation } => match self.client.discover().await {
                         Ok(d) => {
                             println!("principal:     {}", redact_url(&d.principal));
                             println!("calendar home: {}", redact_url(&d.calendar_home));
                             self.home = Some(d.calendar_home.clone());
                             let listed = d.calendars.clone();
-                            queue.extend(self.state.on_discovered(d, now));
+                            queue.extend(self.state.on_discovered(d, generation, now));
                             self.report_skips(&listed, &queue);
                         }
-                        Err(e) => self.state.on_error(None, self.state.generation(), &e, now),
+                        Err(e) => self.state.on_error(None, generation, &e, now),
                     },
-                    SyncAction::ListCalendars => {
+                    SyncAction::ListCalendars { generation } => {
                         let Some(home) = self.home.clone() else {
                             continue;
                         };
                         match self.client.list_calendars(&home).await {
                             Ok(listed) => {
-                                let acts = self.state.on_calendars(listed.clone(), now);
+                                let acts = self.state.on_calendars(listed.clone(), generation, now);
                                 self.report_skips(&listed, &acts);
                                 queue.extend(acts);
                             }
-                            Err(e) => self.state.on_error(None, self.state.generation(), &e, now),
+                            Err(e) => self.state.on_error(None, generation, &e, now),
                         }
                     }
                     SyncAction::Fetch {
