@@ -142,10 +142,10 @@ của crate ngoài.
 - Bố cục: sidebar trái 240px (tài khoản, danh sách lịch, trạng thái sync) +
   vùng chính (header điều hướng, Ngày | Tuần, lưới giờ). Không có month view.
 - Giao diện theo D4; spec màn hình và trạng thái ở `docs/design-brief.md`.
-  Mockup v1 nằm ở `docs/design/v1/`; component dựng thành UI kit (`docs/FEATURES.md`, nhóm KIT).
+  Mockup v1 nằm ở `docs/design/v1/` (nguồn), ảnh PNG ở `docs/images/designs/`; component dựng thành UI kit (`docs/FEATURES.md`, nhóm KIT).
 - Tuần bắt đầu thứ Hai, nhãn tiếng Việt (T2..CN), giờ 24h.
 - Lưới giờ: 1 giờ = 48px, snap 15 phút = 12px.
 
 ![Skeleton](images/skeleton-month-view.png)
 
-_Ảnh trên là skeleton cũ (lưới tháng, theme cũ), sẽ thay bằng mockup Primer._
+_Ảnh trên là skeleton cũ (lưới tháng, theme cũ). Mockup Primer: `images/designs/UI-2 Week view · light.png`._

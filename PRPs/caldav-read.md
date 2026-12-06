@@ -1,6 +1,6 @@
 # PRP: CalDAV read (kết nối, đọc, làm mới)
 
-Status: approved (owner, 2026-12-06)
+Status: done (PR #12, 2026-12-06)
 PRD ref: R1 (kết nối, mật khẩu), R2 (đọc dữ liệu cho view), trường hợp biên mục 4 (mất mạng, sai mật khẩu)
 Features: DAV-1, DAV-2, DAV-3, CFG-2, OPS-1, OPS-2 (xem `docs/FEATURES.md`)
 Milestone: M2 (Đọc). Cỡ: ~1 tuần, 1 PR.
