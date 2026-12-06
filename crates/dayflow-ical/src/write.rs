@@ -44,7 +44,14 @@ impl Property {
             push_param(&mut line, p);
         }
         line.push(':');
-        line.push_str(&self.value);
+        // The value is already escaped, so a raw line break can only be a
+        // caller bug; never let it split the line (content injection).
+        line.push_str(
+            &self
+                .value
+                .replace("\r\n", "\\n")
+                .replace(['\r', '\n'], "\\n"),
+        );
         line
     }
 }
@@ -186,6 +193,13 @@ mod tests {
             d.to_bytes(),
             b"BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:b\nEND:VEVENT\nEND:VCALENDAR\n"
         );
+    }
+
+    #[test]
+    fn raw_newline_in_value_cannot_inject_lines() {
+        let mut p = Property::new("SUMMARY", "");
+        p.set_value("a\r\nATTENDEE:evil\nb".into());
+        assert_eq!(p.to_line(), "SUMMARY:a\\nATTENDEE:evil\\nb");
     }
 
     #[test]

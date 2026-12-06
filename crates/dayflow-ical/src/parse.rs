@@ -19,7 +19,13 @@ pub enum ParseError {
     UnclosedComponent { name: String, line: usize },
     #[error("line {line}: more than one VCALENDAR")]
     MultipleCalendars { line: usize },
+    #[error("line {line}: components nested deeper than {MAX_DEPTH}")]
+    TooDeep { line: usize },
 }
+
+/// Real calendars nest 3 levels (VCALENDAR > VEVENT > VALARM). Capping it keeps
+/// the recursive writer and `Drop` safe from hostile input.
+const MAX_DEPTH: usize = 32;
 
 /// One logical (unfolded) line plus the physical bytes it came from.
 struct Logical<'a> {
@@ -94,6 +100,9 @@ impl Document {
                 Some(Parsed::Begin(name)) => {
                     if name == "VCALENDAR" {
                         return Err(ParseError::MultipleCalendars { line: l.line });
+                    }
+                    if stack.len() >= MAX_DEPTH {
+                        return Err(ParseError::TooDeep { line: l.line });
                     }
                     stack.push((Component::new(name, l.raw), l.line));
                 }
@@ -348,6 +357,18 @@ mod tests {
             Document::parse(b"BEGIN:VCALENDAR\r\nBEGIN:VCALENDAR\r\n"),
             Err(ParseError::MultipleCalendars { line: 2 })
         );
+    }
+
+    #[test]
+    fn deep_nesting_is_rejected_not_overflowed() {
+        let mut src = String::from("BEGIN:VCALENDAR\r\n");
+        for _ in 0..100_000 {
+            src.push_str("BEGIN:X\r\n");
+        }
+        assert!(matches!(
+            Document::parse(src.as_bytes()),
+            Err(ParseError::TooDeep { .. })
+        ));
     }
 
     #[test]
