@@ -1,6 +1,6 @@
 # PRP: ICS lossless (parser giữ nguyên dữ liệu + model mới)
 
-Status: implemented (awaiting owner review)
+Status: done (PR #9, #10)
 PRD ref: R2, R6, R7 (đọc), R8; mục tiêu 3 "Không mất dữ liệu"; câu hỏi mở về crate `icalendar`
 Features: ICS-0, ICS-1, ICS-2, CORE-1 (xem `docs/FEATURES.md`)
 Milestone: M2 (Đọc). Cỡ: ~1 tuần, 1 PR.

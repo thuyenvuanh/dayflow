@@ -79,4 +79,5 @@ screenshots work with `Xvfb :99` + `DISPLAY=:99`.
   `EventResource` model in core, ICS -> domain mapping, fixtures in
   `crates/dayflow-ical/tests/fixtures/` (hand-made, anonymised; never commit real `.ics`).
   Decision D5: own parser, not the `icalendar` crate. Not wired to CalDAV yet.
-- Next: PoC (see `docs/PRD.md`), planned via a PRP.
+- Next: implement `PRPs/caldav-read.md` (DAV-1/2/3, CFG-2, OPS-1/2), approved
+  2026-12-06; data layer only, no UI. Then `ui-kit`, `week-view` (order in `docs/FEATURES.md`).

@@ -183,7 +183,7 @@ sang `week-view` vì cần control của KIT:
 | `ics-lossless` | ICS-0, ICS-1, ICS-2, CORE-1 | M2 |
 | `caldav-read` | DAV-1, DAV-2, DAV-3, CFG-2, OPS-1, OPS-2 | M2 |
 | `ui-kit` | KIT-1..KIT-8 (~1–1,5 tuần) | M2 |
-| `week-view` | CORE-3, UI-1..UI-5, CFG-1, CFG-3, REC-1, TRV-1 | M2 |
+| `week-view` | CORE-3, UI-1..UI-5, CFG-1, CFG-3, REC-1, TRV-1; nối `SyncState` (DAV-3) và mật khẩu (CFG-2) vào app | M2 |
 | `safe-write` | ICS-3, ICS-4, ICS-5, DAV-4, DAV-5, CORE-2, REC-2, REC-3 | M3 |
 | `event-form` | UI-6, UI-7, UI-8, OPS-3 | M3 |
 | `planning-interactions` | INT-1..INT-6, TRV-2, TRV-3 | M4 |
@@ -199,3 +199,5 @@ Các câu hỏi mở, owner trả lời 2026-12-06:
 | Q2 | Có click-kéo vào ô trống để tạo event nhanh không? | Có, ở M4, mở form với giờ đã chọn | INT-6 |
 | Q3 | Múi giờ mặc định cho event mới? | Múi giờ của máy tính (Windows) | ICS-5 |
 | Q4 | Radicale có HTTPS không, URL dạng nào? | Có HTTPS, Radicale chạy ở gốc một domain riêng. URL thật chỉ nằm trong `config.toml` của owner, không đưa vào repo | DAV-1 |
+| Q5 | `caldav-read` có UI tạm (sidebar lịch, trạng thái sync) không? | Không. Chỉ tầng dữ liệu + lệnh debug `probe`; mọi UI và việc nối vào app ở `week-view`. Bản debug chỉ đọc `DAYFLOW_PASSWORD`, không lưu mật khẩu thật trước CFG-1 | DAV-3, CFG-2, UI-1, UI-5 |
+| Q6 | Giao thức và chu kỳ làm mới? | Chỉ HTTPS (trừ localhost khi test); tự làm mới mỗi 5 phút + làm mới tay | DAV-1, DAV-3 |
