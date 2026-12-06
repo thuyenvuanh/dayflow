@@ -20,13 +20,16 @@ chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
 directories = "6"
 iced = { version = "0.14", features = ["tokio"] }
+percent-encoding = "2"
 proptest = "1"
+quick-xml = "0.42"
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 toml = "1"
 tracing = "0.1"
+tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 url = { version = "2", features = ["serde"] }
 

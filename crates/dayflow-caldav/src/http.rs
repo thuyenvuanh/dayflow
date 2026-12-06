@@ -1,0 +1,268 @@
+//! HTTP plumbing: auth, manual same-origin redirects and status checks.
+
+use reqwest::{Method, StatusCode, header};
+use url::Url;
+
+use crate::{CalDavClient, Error, Result};
+
+const MAX_REDIRECTS: u8 = 5;
+
+/// A successful (207) response. `url` is the final URL after redirects; every
+/// `href` in the body must be resolved against it.
+#[derive(Debug)]
+pub(crate) struct Multistatus {
+    pub url: Url,
+    pub body: String,
+}
+
+pub(crate) fn is_local_host(url: &Url) -> bool {
+    match url.host() {
+        Some(url::Host::Domain(d)) => d.eq_ignore_ascii_case("localhost"),
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+        None => false,
+    }
+}
+
+/// HTTPS only, except for loopback hosts (local Radicale in tests).
+pub(crate) fn check_secure(url: &Url) -> Result<()> {
+    match url.scheme() {
+        "https" => Ok(()),
+        "http" if is_local_host(url) => Ok(()),
+        _ => Err(Error::InsecureUrl),
+    }
+}
+
+impl CalDavClient {
+    /// Sends a WebDAV request and expects `207 Multi-Status`.
+    ///
+    /// Redirects are followed by hand (max 5, same origin only) so the method,
+    /// body and auth header survive them.
+    pub(crate) async fn send_dav(
+        &self,
+        method: &'static str,
+        url: &Url,
+        depth: u8,
+        body: &str,
+    ) -> Result<Multistatus> {
+        let method = Method::from_bytes(method.as_bytes()).expect("valid HTTP method token");
+        let mut current = url.clone();
+        for _ in 0..=MAX_REDIRECTS {
+            check_secure(&current)?;
+            let resp = self
+                .request(method.clone(), current.clone())
+                .header("Depth", depth.to_string())
+                .header(header::CONTENT_TYPE, "application/xml; charset=utf-8")
+                .body(body.to_owned())
+                .send()
+                .await
+                .map_err(Error::from_reqwest)?;
+            let status = resp.status();
+            if matches!(status.as_u16(), 301 | 302 | 307 | 308) {
+                let location = resp
+                    .headers()
+                    .get(header::LOCATION)
+                    .and_then(|v| v.to_str().ok())
+                    .ok_or_else(|| Error::Redirect("redirect without Location".into()))?;
+                let next = current.join(location)?;
+                // Report a downgrade as a redirect problem, not as InsecureUrl.
+                if next.scheme() != current.scheme() {
+                    return Err(Error::Redirect("redirect changes the URL scheme".into()));
+                }
+                if next.origin() != self.base_url.origin() {
+                    return Err(Error::Redirect(format!(
+                        "redirect to another origin ({})",
+                        next.host_str().unwrap_or("?")
+                    )));
+                }
+                current = next;
+                continue;
+            }
+            return match status {
+                StatusCode::MULTI_STATUS => Ok(Multistatus {
+                    url: current,
+                    body: resp.text().await.map_err(Error::from_reqwest)?,
+                }),
+                StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(Error::Unauthorized),
+                StatusCode::NOT_FOUND => Err(Error::not_found(&current)),
+                s if s.is_client_error() || s.is_server_error() => {
+                    Err(Error::Server { status: s.as_u16() })
+                }
+                s => Err(Error::NotCalDav(format!(
+                    "expected 207 Multi-Status, got {}",
+                    s.as_u16()
+                ))),
+            };
+        }
+        Err(Error::Redirect(format!(
+            "more than {MAX_REDIRECTS} redirects"
+        )))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use wiremock::matchers::{header, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    use super::*;
+    use crate::Credentials;
+
+    fn client(server: &MockServer) -> CalDavClient {
+        CalDavClient::new(
+            Url::parse(&server.uri()).unwrap(),
+            Credentials {
+                username: "alice".into(),
+                password: "hunter2".into(),
+            },
+        )
+        .unwrap()
+    }
+
+    // base64("alice:hunter2")
+    const AUTH: &str = "Basic YWxpY2U6aHVudGVyMg==";
+
+    #[test]
+    fn https_only_except_loopback() {
+        let c = |u: &str| check_secure(&Url::parse(u).unwrap());
+        assert!(c("https://cal.example.com/").is_ok());
+        assert!(c("http://127.0.0.1:5232/").is_ok());
+        assert!(c("http://localhost/").is_ok());
+        assert!(c("http://[::1]/").is_ok());
+        assert!(matches!(
+            c("http://cal.example.com/"),
+            Err(Error::InsecureUrl)
+        ));
+        assert!(matches!(c("ftp://127.0.0.1/"), Err(Error::InsecureUrl)));
+    }
+
+    #[test]
+    fn new_rejects_insecure_url() {
+        let r = CalDavClient::new(
+            Url::parse("http://cal.example.com/").unwrap(),
+            Credentials {
+                username: "a".into(),
+                password: "b".into(),
+            },
+        );
+        assert!(matches!(r, Err(Error::InsecureUrl)));
+    }
+
+    #[tokio::test]
+    async fn redirect_keeps_method_and_auth() {
+        let server = MockServer::start().await;
+        Mock::given(method("PROPFIND"))
+            .and(path("/start"))
+            .respond_with(ResponseTemplate::new(308).insert_header("Location", "/final/"))
+            .mount(&server)
+            .await;
+        Mock::given(method("PROPFIND"))
+            .and(path("/final/"))
+            .and(header("authorization", AUTH))
+            .respond_with(ResponseTemplate::new(207).set_body_string("<x/>"))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let c = client(&server);
+        let url = Url::parse(&format!("{}/start", server.uri())).unwrap();
+        let r = c.send_dav("PROPFIND", &url, 0, "<x/>").await.unwrap();
+        assert_eq!(r.url.path(), "/final/");
+        assert_eq!(r.body, "<x/>");
+    }
+
+    #[tokio::test]
+    async fn redirect_to_other_host_is_rejected() {
+        let server = MockServer::start().await;
+        Mock::given(method("PROPFIND"))
+            .respond_with(
+                ResponseTemplate::new(301).insert_header("Location", "http://localhost:1/x"),
+            )
+            .mount(&server)
+            .await;
+        let c = client(&server);
+        let err = c
+            .send_dav("PROPFIND", c.base_url(), 0, "")
+            .await
+            .unwrap_err();
+        assert!(matches!(err, Error::Redirect(_)), "{err}");
+    }
+
+    #[tokio::test]
+    async fn redirect_scheme_downgrade_is_a_redirect_error() {
+        let server = MockServer::start().await;
+        let location = server.uri().replacen("http://", "https://", 1);
+        Mock::given(method("PROPFIND"))
+            .respond_with(ResponseTemplate::new(301).insert_header("Location", location))
+            .mount(&server)
+            .await;
+        let c = client(&server);
+        let err = c
+            .send_dav("PROPFIND", c.base_url(), 0, "")
+            .await
+            .unwrap_err();
+        assert!(matches!(err, Error::Redirect(_)), "{err}");
+    }
+
+    #[tokio::test]
+    async fn redirect_loop_is_rejected() {
+        let server = MockServer::start().await;
+        Mock::given(method("PROPFIND"))
+            .respond_with(ResponseTemplate::new(302).insert_header("Location", "/loop"))
+            .mount(&server)
+            .await;
+        let c = client(&server);
+        let err = c
+            .send_dav("PROPFIND", c.base_url(), 0, "")
+            .await
+            .unwrap_err();
+        assert!(matches!(err, Error::Redirect(_)), "{err}");
+    }
+
+    #[tokio::test]
+    async fn status_mapping() {
+        let server = MockServer::start().await;
+        for (p, code) in [
+            ("/401", 401),
+            ("/403", 403),
+            ("/404", 404),
+            ("/500", 500),
+            ("/200", 200),
+        ] {
+            Mock::given(method("PROPFIND"))
+                .and(path(p))
+                .respond_with(ResponseTemplate::new(code))
+                .mount(&server)
+                .await;
+        }
+        let c = client(&server);
+        let get = |p: &str| Url::parse(&format!("{}{p}", server.uri())).unwrap();
+        let e = |p: &'static str| {
+            let c = c.clone();
+            let u = get(p);
+            async move { c.send_dav("PROPFIND", &u, 0, "").await.unwrap_err() }
+        };
+        assert!(matches!(e("/401").await, Error::Unauthorized));
+        assert!(matches!(e("/403").await, Error::Unauthorized));
+        assert!(matches!(e("/404").await, Error::NotFound { .. }));
+        assert!(matches!(e("/500").await, Error::Server { status: 500 }));
+        assert!(matches!(e("/200").await, Error::NotCalDav(_)));
+    }
+
+    #[tokio::test]
+    async fn connection_refused_is_network_error_without_password() {
+        let c = CalDavClient::new(
+            Url::parse("http://127.0.0.1:1/").unwrap(),
+            Credentials {
+                username: "alice".into(),
+                password: "hunter2".into(),
+            },
+        )
+        .unwrap();
+        let err = c
+            .send_dav("PROPFIND", c.base_url(), 0, "")
+            .await
+            .unwrap_err();
+        assert!(matches!(err, Error::Network(_)), "{err}");
+        assert!(!err.to_string().contains("hunter2"));
+    }
+}

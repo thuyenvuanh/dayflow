@@ -38,14 +38,46 @@ dayflow-core  (Calendar, Event, AppConfig)
 ### D2. Lưu cấu hình và bí mật
 
 - `%APPDATA%\Dayflow\config\config.toml`: URL server, username.
-- Mật khẩu: Windows Credential Manager qua crate `keyring` (milestone PoC).
+- Mật khẩu: Windows Credential Manager, service `Dayflow`, account
+  `username@host`. `keyring` 4.x đã tách: dùng trực tiếp `keyring-core` (API) +
+  `windows-native-keyring-store` (chỉ `cfg(windows)`), bọc sau trait
+  `SecretStore` trong `dayflow-app/src/secrets.rs` (một file duy nhất phụ thuộc
+  hai crate này). Bản debug có thể đọc `DAYFLOW_PASSWORD` nhưng chỉ dùng trong bộ
+  nhớ, không bao giờ ghi vào store; bản release không đọc env.
   Không bao giờ ghi mật khẩu vào file hay log.
+- Log: `tracing-appender` rolling hằng ngày, giữ 7 file, ở
+  `%LOCALAPPDATA%\Dayflow\data\logs`. Không log mật khẩu, header
+  `Authorization`, body, nội dung event (trên `trace`); URL qua
+  `dayflow_core::redact_url`.
 
 ### D3. CalDAV client tự viết, tối giản
 
 Dùng `reqwest` + XML (PROPFIND, REPORT calendar-query, PUT/DELETE với
 `If-Match` ETag) thay vì crate CalDAV có sẵn (ít được bảo trì). Parse/ghi
 iCalendar: xem D5.
+
+Quyết định khi triển khai `caldav-read` (2026-12-06):
+
+- **Chỉ HTTPS** (HTTP chỉ cho loopback, để test với Radicale local). Basic auth
+  qua HTTP lộ mật khẩu.
+- **Redirect xử lý thủ công** (`Policy::none()`, tối đa 5 lần, chỉ cùng origin
+  với URL cấu hình): redirect mặc định của `reqwest` có thể đổi method và bỏ
+  header auth, làm PROPFIND/REPORT hỏng âm thầm.
+- **Không dùng `<c:expand>`**: lấy `calendar-data` nguyên văn để giữ lossless
+  (R8) và để REC-1 tự mở rộng `RRULE`.
+- Parse multistatus bằng `quick-xml` `NsReader`, so namespace URI chứ không so
+  prefix. Text của `calendar-data` lấy thô (không chuẩn hoá xuống dòng) để
+  giữ nguyên byte server gửi.
+- Logic làm mới là state machine thuần (`sync.rs`, không gọi mạng, không phụ
+  thuộc iced): nhận kết quả, trả `SyncAction`. Dữ liệu cũ của một lịch chỉ bị
+  thay khi lần tải lại thành công, nên mất mạng không làm mất dữ liệu.
+- **Kết quả Radicale 3.9.3 (đầu vào cho `safe-write`)**: `PUT` rồi `GET` lại
+  **không** trả đúng byte đã gửi: Radicale ghi lại iCalendar và đổi thứ tự
+  property (vd. `DTSTART` đổi chỗ). Vì vậy `safe-write` phải sửa trên bản `GET`
+  mới nhất và dùng ETag server trả về, không giả định bản đã gửi còn nguyên.
+  Test `radicale.rs` in kết quả này, không fail.
+- Radicale từ chối hai resource trùng `UID` trong cùng một lịch (409); script
+  seed ghi lại dòng `UID` cho các fixture dùng chung UID.
 
 ### D4. Design system: GitHub Primer (2026-12-06)
 

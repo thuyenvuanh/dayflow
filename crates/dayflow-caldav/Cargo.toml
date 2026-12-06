@@ -7,14 +7,19 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+chrono.workspace = true
 dayflow-core.workspace = true
+dayflow-ical.workspace = true
+percent-encoding.workspace = true
+quick-xml.workspace = true
 reqwest.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]
-tokio.workspace = true
+tokio = { workspace = true, features = ["time"] }
+wiremock = "0.6"
 
 [lints]
 workspace = true

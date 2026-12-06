@@ -56,6 +56,17 @@ cargo build --release -p dayflow-app        # target/release/dayflow.exe
 CI (`.github/workflows/ci.yml`) runs fmt on Linux and clippy/test/release build
 on `windows-latest`, uploading `dayflow.exe` as an artifact.
 
+Radicale integration tests (`dayflow-caldav/tests/radicale.rs`, all `#[ignore]`):
+
+```sh
+eval "$(scripts/radicale-test.sh start)"    # installs Radicale 3.9.3 in a venv, seeds fixtures
+cargo test -p dayflow-caldav --test radicale -- --ignored --nocapture --test-threads=1
+scripts/radicale-test.sh stop
+```
+
+Probe a real server (never commit its URL): `DAYFLOW_PASSWORD=... cargo run -p
+dayflow-caldav --example probe -- <url> <user> [--watch <seconds>]`.
+
 Running the app on Linux (dev only) needs `libxkbcommon-x11-0`; headless
 screenshots work with `Xvfb :99` + `DISPLAY=:99`.
 
@@ -79,5 +90,9 @@ screenshots work with `Xvfb :99` + `DISPLAY=:99`.
   `EventResource` model in core, ICS -> domain mapping, fixtures in
   `crates/dayflow-ical/tests/fixtures/` (hand-made, anonymised; never commit real `.ics`).
   Decision D5: own parser, not the `icalendar` crate. Not wired to CalDAV yet.
-- Next: implement `PRPs/caldav-read.md` (DAV-1/2/3, CFG-2, OPS-1/2), approved
-  2026-12-06; data layer only, no UI. Then `ui-kit`, `week-view` (order in `docs/FEATURES.md`).
+- 2026-12-06: `caldav-read` implemented (PRP `caldav-read`, awaiting owner
+  review): discovery, `fetch_events`, pure `SyncState` refresh logic, `probe`
+  example, Radicale tests + CI job, `secrets.rs` (Credential Manager), file
+  logging. No UI; not wired into `app.rs` (that is `week-view`). Pending: owner
+  checks with the real server (PRP manual checklist) and the Windows CI run.
+- Next: `ui-kit`, `week-view` (order in `docs/FEATURES.md`).

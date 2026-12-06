@@ -33,3 +33,19 @@ jobs:
         with:
           name: dayflow-windows
           path: target/release/dayflow.exe
+
+  radicale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Start Radicale and seed fixtures
+        run: scripts/radicale-test.sh start
+      - name: Integration tests
+        env:
+          DAYFLOW_TEST_RADICALE_URL: http://127.0.0.1:5232/
+        run: cargo test -p dayflow-caldav --test radicale -- --ignored --test-threads=1

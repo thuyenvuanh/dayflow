@@ -5,9 +5,11 @@
 
 pub mod config;
 pub mod model;
+pub mod redact;
 
 pub use config::{AppConfig, ConfigError, ServerConfig};
 pub use model::{
     Alarm, AlarmAction, AlarmTrigger, Calendar, EndSource, EventData, EventResource, EventTime,
     Occurrence, TzRef,
 };
+pub use redact::redact_url;

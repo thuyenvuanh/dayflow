@@ -8,15 +8,17 @@ use std::time::Duration;
 
 use url::Url;
 
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    #[error("HTTP error: {0}")]
-    Http(#[from] reqwest::Error),
-    #[error("invalid URL: {0}")]
-    Url(#[from] url::ParseError),
-}
+mod discover;
+mod error;
+mod http;
+mod query;
+mod sync;
+mod xml;
 
-pub type Result<T> = std::result::Result<T, Error>;
+pub use discover::Discovery;
+pub use error::{Error, ErrorKind, Result};
+pub use query::{FetchResult, SkippedResource, TimeRange};
+pub use sync::{RANGE_MARGIN_DAYS, REFRESH_INTERVAL, SyncAction, SyncState, SyncStatus};
 
 /// Credentials for HTTP Basic auth. Kept in memory only.
 #[derive(Clone)]
@@ -43,11 +45,17 @@ pub struct CalDavClient {
 }
 
 impl CalDavClient {
+    /// Fails with [`Error::InsecureUrl`] for `http://` to a non-loopback host.
     pub fn new(base_url: Url, credentials: Credentials) -> Result<Self> {
+        http::check_secure(&base_url)?;
         let http = reqwest::Client::builder()
             .user_agent(concat!("Dayflow/", env!("CARGO_PKG_VERSION")))
+            // Redirects are followed by hand in `http.rs` (same origin, same method).
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(30))
-            .build()?;
+            .build()
+            .map_err(Error::from_reqwest)?;
         Ok(Self {
             http,
             base_url,
@@ -60,7 +68,6 @@ impl CalDavClient {
     }
 
     /// Builds a request with auth applied. Used by the CalDAV methods.
-    #[allow(dead_code)]
     fn request(&self, method: reqwest::Method, url: Url) -> reqwest::RequestBuilder {
         self.http
             .request(method, url)
