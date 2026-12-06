@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Dayflow · Plan mode</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/primer/tokens.css">
+<link rel="stylesheet" href="ds/primer/components/bundle.css">
+<link rel="stylesheet" href="dayflow.css">
+<script src="ds/primer/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="pr-BaseStyles df-root" data-theme="{{theme}}" style="position: relative; width: 100%; min-width: 960px; height: 900px; display: flex; flex-direction: column; overflow: hidden; background: var(--bgColor-default); color: var(--fgColor-default); font-family: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', var(--font-sans); font-size: 14px; line-height: 1.5;">
+<header style="height: 52px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--borderColor-muted);">
+<h1 style="margin: 0; font-size: 20px; font-weight: 600; line-height: 28px;">Lên kế hoạch</h1>
+<span style="font-size: 14px; color: var(--fgColor-muted);">Thứ Tư 9/12 → Thứ Năm 10/12</span>
+<div style="flex: 1;"></div>
+<span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fgColor-muted);">Kéo từ Hôm nay sang Ngày mai để nhân bản</span>
+<x-import component-from-global-scope="Primer.Button">Xong <kbd class="df-kbd" style="margin-left: 4px;">Esc</kbd></x-import>
+</header>
+
+<div style="flex: 1; min-height: 0; display: flex;">
+<sc-if value="{{collapsed}}" hint-placeholder-val="{{false}}">
+<section aria-label="Hôm nay (thu gọn)" style="width: 44px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 12px; background: var(--bgColor-muted); border-right: 1px solid var(--borderColor-default);">
+<x-import component-from-global-scope="Primer.IconButton" icon="chevron-right" variant="invisible" size="small" aria-label="Mở rộng Hôm nay"></x-import>
+<span style="writing-mode: vertical-rl; transform: rotate(180deg); font-size: 12px; font-weight: 600; color: var(--fgColor-muted);">Hôm nay · Thứ Tư 9</span>
+</section>
+</sc-if>
+<sc-if value="{{expanded}}" hint-placeholder-val="{{true}}">
+<section aria-label="Hôm nay" style="width: 300px; flex: none; display: flex; flex-direction: column; background: var(--bgColor-muted); border-right: 1px solid var(--borderColor-default);">
+<div style="height: 56px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--borderColor-default);">
+<div style="flex: 1; display: flex; flex-direction: column;">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600; line-height: 22px;">Hôm nay · Thứ Tư 9</h2>
+<span style="font-size: 12px; line-height: 16px; color: var(--fgColor-muted);">Chỉ xem</span>
+</div>
+<x-import component-from-global-scope="Primer.IconButton" icon="chevron-right" class="df-flip" variant="invisible" size="small" aria-label="Thu gọn Hôm nay"></x-import>
+</div>
+<div style="flex: 1; min-height: 0; position: relative; overflow: hidden;">
+<div style="position: absolute; left: 0; right: 0; top: {{gridTop}}px; height: 1152px; display: grid; grid-template-columns: 44px minmax(0, 1fr);">
+<div style="position: relative;">
+<sc-for list="{{hourLabels}}" as="hl" hint-placeholder-count="23"><span class="df-hlabel" style="top: {{hl.top}}px; right: 6px;">{{hl.text}}</span></sc-for>
+</div>
+<div class="df-col">
+<div aria-hidden="true" style="position: absolute; inset: 0; z-index: 1; pointer-events: none;">
+<sc-for list="{{hours}}" as="h" hint-placeholder-count="24"><div class="{{h.cls}}" style="top: {{h.top}}px;"><div class="df-half"></div></div></sc-for>
+</div>
+<sc-for list="{{today.bands}}" as="b" hint-placeholder-count="0">
+<div class="{{b.cls}}" style="top: {{b.top}}px; height: {{b.h}}px; left: {{b.left}}; width: {{b.width}}; --stripe: {{b.stripe}};"><sc-if value="{{b.warn}}" hint-placeholder-val="{{false}}"><x-import component-from-global-scope="Primer.Octicon" icon="alert" size="{{twelve}}"></x-import></sc-if><sc-if value="{{b.ok}}" hint-placeholder-val="{{true}}"><x-import component-from-global-scope="Primer.Octicon" icon="clock" size="{{twelve}}"></x-import></sc-if><span>{{b.label}}</span></div>
+</sc-for>
+<sc-for list="{{today.chips}}" as="c" hint-placeholder-count="3">
+<button type="button" class="{{c.cls}}" aria-label="{{c.aria}}" style="top: {{c.top}}px; height: {{c.h}}px; left: {{c.left}}; width: {{c.width}}; --cal: {{c.color}}; --tint: {{c.tint}}; --cal-line: {{c.line}};">
+<sc-if value="{{c.tall}}" hint-placeholder-val="{{true}}"><span class="df-c-title"><span class="df-ell">{{c.title}}</span></span><span class="df-c-meta df-num"><span class="df-ell">{{c.time}}</span></span></sc-if>
+<sc-if value="{{c.mid}}" hint-placeholder-val="{{false}}"><span class="df-c-row"><span class="df-c-t df-ell">{{c.title}}</span><span class="df-c-meta df-num">{{c.start}}</span></span></sc-if>
+</button>
+</sc-for>
+<div class="df-now" style="top: {{nowTop}}px;"></div>
+</div>
+</div>
+</div>
+</section>
+</sc-if>
+
+<section aria-label="Ngày mai" style="flex: 1; min-width: 0; display: flex; flex-direction: column;">
+<div style="height: 56px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 16px; border-bottom: 1px solid var(--borderColor-default);">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600; line-height: 22px;">Ngày mai · Thứ Năm 10</h2>
+<span class="df-num" style="display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--fgColor-muted);"><x-import component-from-global-scope="Primer.Octicon" icon="calendar"></x-import>Đã xếp 6 giờ 15 · Di chuyển 1 giờ</span>
+<div style="flex: 1;"></div>
+<span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fgColor-attention);"><x-import component-from-global-scope="Primer.Octicon" icon="alert" size="{{twelve}}"></x-import>1 cảnh báo di chuyển</span>
+</div>
+<div style="flex: 1; min-height: 0; position: relative; overflow: hidden;">
+<div style="position: absolute; left: 0; right: 0; top: {{gridTop}}px; height: 1152px; display: grid; grid-template-columns: 56px minmax(0, 1fr);">
+<div style="position: relative;">
+<sc-for list="{{hourLabels}}" as="hl" hint-placeholder-count="23"><span class="df-hlabel" style="top: {{hl.top}}px;">{{hl.text}}</span></sc-for>
+</div>
+<div class="df-col">
+<div class="df-shade" style="top: 0; height: 384px;"></div><div class="df-shade" style="top: 864px; height: 288px;"></div>
+<div aria-hidden="true" style="position: absolute; inset: 0; z-index: 1; pointer-events: none;">
+<sc-for list="{{hours}}" as="h" hint-placeholder-count="24"><div class="{{h.cls}}" style="top: {{h.top}}px;"><div class="df-half"></div></div></sc-for>
+</div>
+<sc-for list="{{tomorrow.bands}}" as="b" hint-placeholder-count="1">
+<div class="{{b.cls}}" style="top: {{b.top}}px; height: {{b.h}}px; left: {{b.left}}; width: {{b.width}}; --stripe: {{b.stripe}};"><sc-if value="{{b.warn}}" hint-placeholder-val="{{false}}"><x-import component-from-global-scope="Primer.Octicon" icon="alert" size="{{twelve}}" aria-label="Cảnh báo"></x-import></sc-if><sc-if value="{{b.ok}}" hint-placeholder-val="{{true}}"><x-import component-from-global-scope="Primer.Octicon" icon="clock" size="{{twelve}}"></x-import></sc-if><span>{{b.label}}</span></div>
+</sc-for>
+<sc-for list="{{tomorrow.chips}}" as="c" hint-placeholder-count="5">
+<button type="button" class="{{c.cls}}" aria-label="{{c.aria}}" style="top: {{c.top}}px; height: {{c.h}}px; left: {{c.left}}; width: {{c.width}}; --cal: {{c.color}}; --tint: {{c.tint}}; --cal-line: {{c.line}};">
+<sc-if value="{{c.tall}}" hint-placeholder-val="{{true}}"><span class="df-c-title"><span class="df-ell">{{c.title}}</span><sc-if value="{{c.rec}}" hint-placeholder-val="{{false}}"><x-import component-from-global-scope="Primer.Octicon" icon="sync" size="{{twelve}}" color="var(--fgColor-muted)" aria-label="Thuộc chuỗi lặp"></x-import></sc-if></span><span class="df-c-meta df-num"><span class="df-ell">{{c.time}}</span></span><sc-if value="{{c.line3}}" hint-placeholder-val="{{false}}"><span class="df-c-meta"><span class="df-ell">{{c.line3}}</span></span></sc-if></sc-if>
+<sc-if value="{{c.mid}}" hint-placeholder-val="{{false}}"><span class="df-c-row"><span class="df-c-t df-ell">{{c.title}}</span><span class="df-c-meta df-num">{{c.start}}</span></span></sc-if>
+</button>
+</sc-for>
+<span class="df-float" style="top: {{floatTop}}px; left: 6px;">17:30 – 19:30</span>
+<span class="df-cursor" style="top: {{cursorTop}}px; left: 24%;"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M1.5 1.5v15l3.6-3.4 2.6 6 2.4-1-2.6-5.9h5z"></path><rect x="12.5" y="12.5" width="9" height="9" rx="1"></rect><path class="df-cur-ink" d="M16.4 14.5h1.2v1.9h1.9v1.2h-1.9v1.9h-1.2v-1.9h-1.9v-1.2h1.9z"></path></svg></span>
+</div>
+</div>
+</div>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"collapsed":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    const dark = theme === 'dark';
+    const collapsed = this.props.collapsed ?? false;
+    const A = dark ? { tint: '3d', stripe: '1a', line: '99' } : { tint: '29', stripe: '1a', line: '80' };
+    const CAL = { work: '#006edb', personal: '#30a147', sport: '#b88700', study: '#894ceb' };
+    const NAME = { work: 'Công việc', personal: 'Cá nhân', sport: 'Thể thao', study: 'Học' };
+    const pad = (n) => String(n).padStart(2, '0');
+    const fmt = (m) => pad(Math.floor(m / 60) % 24) + ':' + pad(m % 60);
+    const dur = (m) => { const h = Math.floor(m / 60), r = m % 60; return h ? h + ' giờ' + (r ? ' ' + r : '') : r + ' phút'; };
+    const px = (m) => Math.round(m * 0.8 * 10) / 10;
+    const geom = (x) => {
+      const n = x.n || 1, col = x.col || 0;
+      return { left: 'calc(' + (col * 100 / n).toFixed(4) + '% + ' + (col === 0 ? 2 : 1) + 'px)', width: 'calc(' + (100 / n).toFixed(4) + '% - ' + (n > 1 ? 3 : 4) + 'px)' };
+    };
+    const build = (list) => ({
+      chips: list.map((x) => {
+        const len = x.e - x.s, g = geom(x), col = CAL[x.cal];
+        const kind = len >= 45 ? 'tall' : 'mid';
+        const time = fmt(x.s) + ' – ' + fmt(x.e);
+        return {
+          cls: ['df-chip', 'k-' + kind, x.ghost ? 'is-ghost' : ''].join(' ').trim(),
+          title: x.title, time, start: (x.n || 1) > 1 ? '' : fmt(x.s), rec: !!x.rec, line3: len >= 60 && x.loc ? x.loc : '',
+          tall: kind === 'tall', mid: kind === 'mid', top: px(x.s), h: px(len) - 1, left: g.left, width: g.width,
+          color: col, tint: col + A.tint, line: col + A.line, aria: x.title + ', ' + time + ', lịch ' + NAME[x.cal]
+        };
+      }),
+      bands: list.filter((x) => x.travel).map((x) => {
+        const g = geom(x);
+        return { cls: x.warn ? 'df-band warn' : 'df-band', warn: !!x.warn, ok: !x.warn, label: dur(x.travel), top: px(x.s - x.travel), h: px(x.travel), left: g.left, width: g.width, stripe: CAL[x.cal] + A.stripe };
+      })
+    });
+    const today = build([
+      { s: 600, e: 660, cal: 'work', title: 'Review PR', col: 0, n: 2 },
+      { s: 630, e: 690, cal: 'work', title: 'Gọi khách hàng', col: 1, n: 2 },
+      { s: 840, e: 960, cal: 'work', title: 'Viết spec Dayflow' },
+      { s: 990, e: 1020, cal: 'work', title: '1:1 với quản lý' },
+      { s: 1110, e: 1170, cal: 'sport', title: 'Tập gym', travel: 15 }
+    ]);
+    const tomorrow = build([
+      { s: 360, e: 405, cal: 'personal', title: 'Chạy bộ', rec: true },
+      { s: 540, e: 660, cal: 'work', title: 'Viết báo cáo quý' },
+      { s: 735, e: 765, cal: 'personal', title: 'Ăn trưa với An', col: 0, n: 2 },
+      { s: 780, e: 840, cal: 'work', title: 'Gặp đối tác', loc: 'Văn phòng đối tác, Q.1', travel: 60, warn: true, col: 1, n: 2 },
+      { s: 900, e: 1020, cal: 'work', title: 'Họp dự án', loc: 'Phòng họp 2' },
+      { s: 1050, e: 1170, cal: 'work', title: 'Viết spec Dayflow', ghost: true }
+    ]);
+    const hours = [], hourLabels = [];
+    for (let h = 0; h < 24; h++) {
+      hours.push({ top: h * 48, cls: h === 0 ? 'df-hour first' : 'df-hour' });
+      if (h > 0 && h !== 6) hourLabels.push({ top: h * 48 - 8, text: pad(h) + ':00' });
+    }
+    return {
+      theme, collapsed, expanded: !collapsed, today, tomorrow, hours, hourLabels,
+      gridTop: -6 * 48, nowTop: px(21 * 60 + 4), floatTop: px(1050) - 24, cursorTop: px(1090), twelve: 12
+    };
+  }
+}
+</script>
+</body>
+</html>

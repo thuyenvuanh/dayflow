@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Dayflow · Spec token</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/primer/tokens.css">
+<link rel="stylesheet" href="ds/primer/components/bundle.css">
+<link rel="stylesheet" href="dayflow.css">
+<script src="ds/primer/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="pr-BaseStyles df-root" data-theme="light" style="width: 1440px; min-height: 2080px; padding: 40px 16px 48px; display: flex; flex-direction: column; gap: 32px; background: var(--bgColor-default); color: var(--fgColor-default); font-family: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', var(--font-sans); font-size: 14px; line-height: 1.5;">
+<header style="padding: 0 8px; display: flex; flex-direction: column; gap: 4px;">
+<h1 style="margin: 0; font-size: 20px; font-weight: 600; line-height: 28px;">Dayflow · spec token cho lưới lịch</h1>
+<p style="margin: 0; max-width: 880px; color: var(--fgColor-muted);">Mọi màu là token chức năng của Primer, trừ màu lịch do server/iPhone gửi (calendar-color). Mỗi lớp chỉ là hình chữ nhật màu đặc hoặc alpha, viền và bo góc, nên dựng được bằng canvas của iced. Bản vẽ dùng 6 màu data của Primer làm màu lịch mẫu.</p>
+</header>
+
+<section style="display: flex; flex-direction: column; gap: 12px;">
+<h2 style="margin: 0; padding: 0 8px; font-size: 16px; font-weight: 600;">1. Event chip: trạng thái × màu lịch</h2>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px;">
+<sc-for list="{{panels}}" as="pn" hint-placeholder-count="2">
+<div class="df-root" data-theme="{{pn.theme}}" style="padding: 16px; display: flex; flex-direction: column; gap: 8px; background: var(--bgColor-default); color: var(--fgColor-default); border: 1px solid var(--borderColor-default); border-radius: var(--borderRadius-large);">
+<div style="display: grid; grid-template-columns: 80px repeat(5, 104px); gap: 8px; font-size: 12px; font-weight: 600; color: var(--fgColor-muted);">
+<span>{{pn.label}}</span><span>Thường</span><span>Hover</span><span>Chọn</span><span>Đang kéo</span><span>Lịch ẩn</span>
+</div>
+<sc-for list="{{pn.rows}}" as="r" hint-placeholder-count="6">
+<div style="display: grid; grid-template-columns: 80px repeat(5, 104px); gap: 8px; align-items: center;">
+<span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fgColor-muted);"><span class="df-dot" style="background: {{r.color}};"></span>{{r.name}}</span>
+<sc-for list="{{r.cells}}" as="c" hint-placeholder-count="5">
+<div style="position: relative; height: 56px;">
+<sc-if value="{{c.drag}}" hint-placeholder-val="{{false}}">
+<button type="button" class="df-chip k-tall is-faded" style="position: absolute; left: 0; top: 0; width: 96px; height: 47px; --cal: {{r.color}}; --tint: {{r.tint}}; --cal-line: {{r.line}};"><span class="df-c-title"><span class="df-ell">Họp nhóm</span></span><span class="df-c-meta df-num">09:00 – 10:00</span></button>
+<button type="button" class="df-chip k-tall is-ghost" style="position: absolute; left: 8px; top: 9px; width: 96px; height: 47px; --cal: {{r.color}}; --tint: {{r.tint}}; --cal-line: {{r.line}};"><span class="df-c-title"><span class="df-ell">Họp nhóm</span></span><span class="df-c-meta df-num">09:15 – 10:15</span></button>
+</sc-if>
+<sc-if value="{{c.single}}" hint-placeholder-val="{{true}}">
+<button type="button" class="{{c.cls}}" style="position: absolute; left: 0; top: 4px; width: 104px; height: 47px; --cal: {{r.color}}; --tint: {{r.tint}}; --cal-line: {{r.line}};"><span class="df-c-title"><span class="df-ell">Họp nhóm</span></span><span class="df-c-meta df-num">09:00 – 10:00</span><span class="df-c-meta"><span class="df-ell">Phòng họp 2</span></span></button>
+</sc-if>
+</div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 12px;">
+<h2 style="margin: 0; padding: 0 8px; font-size: 16px; font-weight: 600;">2. Nội dung theo chiều cao, travel time, đường bây giờ, vùng kéo tạo</h2>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px;">
+<sc-for list="{{panels}}" as="pn" hint-placeholder-count="2">
+<div class="df-root" data-theme="{{pn.theme}}" style="padding: 16px; display: flex; flex-direction: column; gap: 16px; background: var(--bgColor-default); color: var(--fgColor-default); border: 1px solid var(--borderColor-default); border-radius: var(--borderRadius-large);">
+<div style="display: flex; gap: 24px; align-items: flex-start;">
+<div style="display: flex; flex-direction: column; gap: 6px;">
+<span style="font-size: 12px; font-weight: 600; color: var(--fgColor-muted);">15 / 30 / 45 / 60 phút</span>
+<div style="display: flex; gap: 8px; align-items: flex-start;">
+<button type="button" class="df-chip k-short" style="position: relative; width: 120px; height: 11px; --cal: #006edb; --tint: {{pn.blueTint}}; --cal-line: #006edb80;"><span class="df-c-short df-ell">Gửi báo cáo tuần</span></button>
+<button type="button" class="df-chip k-mid" style="position: relative; width: 120px; height: 23px; --cal: #006edb; --tint: {{pn.blueTint}}; --cal-line: #006edb80;"><span class="df-c-row"><span class="df-c-t df-ell">Đứng họp</span><span class="df-c-meta df-num">09:30</span></span></button>
+<button type="button" class="df-chip k-tall" style="position: relative; width: 120px; height: 35px; --cal: #30a147; --tint: {{pn.greenTint}}; --cal-line: #30a14780;"><span class="df-c-title"><span class="df-ell">Chạy bộ</span><x-import component-from-global-scope="Primer.Octicon" icon="sync" size="{{twelve}}" color="var(--fgColor-muted)" aria-label="Thuộc chuỗi lặp"></x-import></span><span class="df-c-meta df-num">06:00 – 06:45</span></button>
+<button type="button" class="df-chip k-tall" style="position: relative; width: 120px; height: 47px; --cal: #894ceb; --tint: {{pn.purpleTint}}; --cal-line: #894ceb80;"><span class="df-c-title"><span class="df-ell">Học tiếng Anh</span></span><span class="df-c-meta df-num">19:30 – 20:30</span><span class="df-c-meta"><span class="df-ell">Trung tâm</span></span></button>
+</div>
+</div>
+</div>
+<div style="display: flex; gap: 24px; align-items: flex-start;">
+<div style="display: flex; flex-direction: column; gap: 6px;">
+<span style="font-size: 12px; font-weight: 600; color: var(--fgColor-muted);">Travel 30 phút</span>
+<div style="position: relative; width: 150px; height: 96px;">
+<div class="df-band" style="left: 0; top: 0; width: 150px; height: 24px; --stripe: {{pn.greenStripe}};"><x-import component-from-global-scope="Primer.Octicon" icon="clock" size="{{twelve}}"></x-import><span>30 phút</span></div>
+<button type="button" class="df-chip k-tall" style="left: 0; top: 24px; width: 150px; height: 71px; --cal: #30a147; --tint: {{pn.greenTint}}; --cal-line: #30a14780;"><span class="df-c-title"><span class="df-ell">Khám răng</span></span><span class="df-c-meta df-num">14:00 – 15:30</span><span class="df-c-meta"><span class="df-ell">Nha khoa ABC</span></span></button>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px;">
+<span style="font-size: 12px; font-weight: 600; color: var(--fgColor-muted);">Travel chồng (cảnh báo) + tooltip</span>
+<div style="position: relative; width: 300px; height: 96px;">
+<span class="df-tip" style="left: 0; top: 0;">Thời gian di chuyển chồng lên “Ăn trưa với An”</span>
+<div class="df-band warn" style="left: 0; top: 30px; width: 150px; height: 24px;"><x-import component-from-global-scope="Primer.Octicon" icon="alert" size="{{twelve}}" aria-label="Cảnh báo"></x-import><span>1 giờ</span></div>
+<button type="button" class="df-chip k-tall" style="left: 0; top: 54px; width: 150px; height: 41px; --cal: #006edb; --tint: {{pn.blueTint}}; --cal-line: #006edb80;"><span class="df-c-title"><span class="df-ell">Gặp đối tác</span></span><span class="df-c-meta df-num">13:00 – 14:00</span></button>
+</div>
+</div>
+</div>
+<div style="display: flex; gap: 24px; align-items: flex-start;">
+<div style="display: flex; flex-direction: column; gap: 6px;">
+<span style="font-size: 12px; font-weight: 600; color: var(--fgColor-muted);">Đường bây giờ</span>
+<div style="position: relative; width: 150px; height: 48px; border-top: 1px solid var(--borderColor-default); border-left: 1px solid var(--borderColor-muted);"><div class="df-half"></div><div class="df-now" style="top: 3px;"></div></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px;">
+<span style="font-size: 12px; font-weight: 600; color: var(--fgColor-muted);">Vùng kéo tạo</span>
+<div style="position: relative; width: 150px; height: 72px;"><div class="df-sel" style="top: 0; height: 72px;">10:00 – 11:30</div></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px;">
+<span style="font-size: 12px; font-weight: 600; color: var(--fgColor-muted);">Dải cả ngày (quá 3)</span>
+<div style="width: 150px; display: flex; flex-direction: column; gap: 2px; padding: 4px 2px; background: var(--bgColor-muted);">
+<button type="button" class="df-allday" style="--cal: #eb670f; --tint: {{pn.orangeTint}};"><span class="df-ell">Sinh nhật mẹ</span></button>
+<button type="button" class="df-allday" style="--cal: #006edb; --tint: {{pn.blueTint}};"><span class="df-ell">Hạn nộp báo cáo</span></button>
+<button type="button" class="df-allday" style="--cal: #b88700; --tint: {{pn.yellowTint}};"><span class="df-ell">Giải chạy 5 km</span></button>
+<button type="button" style="appearance: none; border: 0; background: transparent; padding: 0 6px; text-align: left; font: inherit; font-size: 12px; font-weight: 600; line-height: 18px; color: var(--fgColor-accent); cursor: pointer;">+2 sự kiện</button>
+</div>
+</div>
+</div>
+</div>
+</sc-for>
+</div>
+</section>
+
+<section style="display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; align-items: start;">
+<div style="display: flex; flex-direction: column; gap: 12px;">
+<h2 style="margin: 0; padding: 0 8px; font-size: 16px; font-weight: 600;">3. Token theo thành phần</h2>
+<table class="df-ptable">
+<thead><tr><th scope="col" style="width: 150px;">Thành phần</th><th scope="col">Token / giá trị</th></tr></thead>
+<tbody>
+<sc-for list="{{tokens}}" as="t" hint-placeholder-count="16">
+<tr><th scope="row" style="font-weight: 600;">{{t.part}}</th><td>{{t.value}}</td></tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px;">
+<h2 style="margin: 0; padding: 0 8px; font-size: 16px; font-weight: 600;">4. Tương phản chữ trên chip (WCAG AA 4.5:1)</h2>
+<table class="df-ptable df-num">
+<thead><tr><th scope="col">Màu lịch</th><th scope="col">Light chính</th><th scope="col">Light phụ</th><th scope="col">Dark chính</th><th scope="col">Dark phụ</th><th scope="col">Nền đặc + chữ trắng</th></tr></thead>
+<tbody>
+<sc-for list="{{contrast}}" as="k" hint-placeholder-count="6">
+<tr><th scope="row" style="font-weight: 600;"><span style="display: inline-flex; align-items: center; gap: 6px;"><span class="df-dot" style="background: {{k.color}};"></span>{{k.name}}</span></th><td>{{k.l1}}</td><td>{{k.l2}}</td><td>{{k.d1}}</td><td>{{k.d2}}</td><td style="color: {{k.solidColor}}; font-weight: 600;">{{k.solid}}</td></tr>
+</sc-for>
+</tbody>
+</table>
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; background: var(--bgColor-muted); border-radius: var(--borderRadius-medium); font-size: 14px;">
+<p style="margin: 0;"><strong>Chip đang chọn:</strong> giữ nền pha alpha, thêm viền focus 2px. Nền đặc + chữ trắng chỉ đạt 3.2–3.3:1 với vàng, xanh lá, cam, xám nên bị loại.</p>
+<p style="margin: 0;"><strong>Hover:</strong> thêm viền trong 1px màu lịch, không tăng alpha nền. Tăng lên 24% (light) / 32% (dark) làm chữ phụ rơi xuống 4.0–4.4:1.</p>
+<p style="margin: 0;"><strong>Form:</strong> chọn Dialog 480px. Panel phải 360px chỉ còn 7 cột rộng ~51px ở cửa sổ 960px, quá hẹp để đọc chip.</p>
+</div>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2080}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const COLORS = [
+      { name: 'Blue', color: '#006edb' }, { name: 'Green', color: '#30a147' }, { name: 'Orange', color: '#eb670f' },
+      { name: 'Purple', color: '#894ceb' }, { name: 'Yellow', color: '#b88700' }, { name: 'Gray', color: '#808fa3' }
+    ];
+    const mk = (theme) => {
+      const dark = theme === 'dark';
+      const t = dark ? '3d' : '29', s = '1a', l = dark ? '99' : '80';
+      return {
+        theme, label: dark ? 'Dark' : 'Light',
+        blueTint: '#006edb' + t, greenTint: '#30a147' + t, purpleTint: '#894ceb' + t, orangeTint: '#eb670f' + t, yellowTint: '#b88700' + t,
+        greenStripe: '#30a147' + s,
+        rows: COLORS.map((c) => ({
+          name: c.name, color: c.color, tint: c.color + t, line: c.color + l,
+          cells: [
+            { single: true, drag: false, cls: 'df-chip k-tall' },
+            { single: true, drag: false, cls: 'df-chip k-tall is-hover' },
+            { single: true, drag: false, cls: 'df-chip k-tall is-sel' },
+            { single: false, drag: true, cls: '' },
+            { single: true, drag: false, cls: 'df-chip k-tall is-off' }
+          ]
+        }))
+      };
+    };
+    const tokens = [
+      { part: 'Chip · nền', value: 'bgColor-default, phủ màu lịch alpha 16% (light, hex+29) / 24% (dark, hex+3d)' },
+      { part: 'Chip · thanh trái', value: 'Màu lịch đặc, rộng 3px, bo trái borderRadius-medium' },
+      { part: 'Chip · tiêu đề', value: 'fgColor-default · 12px / 15px · weight 600 (body-small semibold)' },
+      { part: 'Chip · giờ, địa điểm', value: 'fgColor-muted · 12px / 15px · tabular-nums' },
+      { part: 'Chip · hình', value: 'borderRadius-medium; khe 1px dưới mỗi chip; 2px giữa cột chồng nhau' },
+      { part: 'Chip · hover', value: 'Viền trong 1px màu lịch alpha 50% (light) / 60% (dark); nền giữ nguyên' },
+      { part: 'Chip · chọn, focus', value: 'Outline 2px focus-outlineColor, offset 1px; z trên chip khác' },
+      { part: 'Chip · đang kéo', value: 'Gốc opacity 40%; bản xem trước + shadow-floating-small; nhãn giờ bgColor-emphasis / fgColor-onEmphasis' },
+      { part: 'Chip · lịch ẩn', value: 'Nền bgColor-neutral-muted; thanh và chữ fgColor-disabled' },
+      { part: 'Chip · nội dung', value: '≥ 45 phút: tiêu đề + giờ (+ địa điểm từ 60 phút) · 30 phút: tiêu đề + giờ bắt đầu cùng dòng · 15 phút: tiêu đề, line-height 11px, cắt “…”' },
+      { part: 'Travel band', value: 'Sọc 135°: 4px màu lịch alpha 10% (hex+1a) / 4px trong suốt trên bgColor-default; nhãn 12px fgColor-muted + Octicon clock 12' },
+      { part: 'Travel cảnh báo', value: 'bgColor-attention-muted, viền 1px nét đứt borderColor-attention-emphasis, chữ fgColor-attention 600 + Octicon alert; tooltip bgColor-emphasis' },
+      { part: 'Đường bây giờ', value: '2px bgColor-accent-emphasis + chấm tròn 10px; chỉ ở cột hôm nay; vẽ trên chip' },
+      { part: 'Vùng kéo tạo', value: 'bgColor-accent-muted + viền 1px borderColor-accent-emphasis; nhãn fgColor-accent 600' },
+      { part: 'Lưới', value: 'Giờ: borderColor-default 1px · 30 phút: borderColor-muted nét đứt · ngoài 08–18: bgColor-inset · cột: borderColor-muted' },
+      { part: 'Kích thước', value: '1 giờ = 48px · snap 15 phút = 12px · cột nhãn giờ 56px · sidebar 240px · header 56px · hàng thứ 48px' },
+      { part: 'Hôm nay', value: 'Số ngày trong badge 24px bgColor-accent-emphasis / fgColor-onEmphasis; chữ thứ fgColor-accent' }
+    ];
+    const contrast = [
+      ['Blue', '#006edb', 12.6, 4.9, 13.8, 5.2, 4.9], ['Green', '#30a147', 13.3, 5.1, 12.5, 4.7, 3.3],
+      ['Orange', '#eb670f', 13.2, 5.1, 12.7, 4.8, 3.2], ['Purple', '#894ceb', 12.7, 4.9, 13.8, 5.2, 4.9],
+      ['Yellow', '#b88700', 13.4, 5.2, 12.5, 4.7, 3.2], ['Gray', '#808fa3', 13.5, 5.2, 12.4, 4.6, 3.3]
+    ].map((r) => ({
+      name: r[0], color: r[1], l1: r[2].toFixed(1), l2: r[3].toFixed(1), d1: r[4].toFixed(1), d2: r[5].toFixed(1),
+      solid: r[6].toFixed(1) + (r[6] < 4.5 ? ' · không đạt' : ''), solidColor: r[6] < 4.5 ? 'var(--fgColor-danger)' : 'var(--fgColor-default)'
+    }));
+    return { panels: [mk('light'), mk('dark')], tokens, contrast, twelve: 12 };
+  }
+}
+</script>
+</body>
+</html>

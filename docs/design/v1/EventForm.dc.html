@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Form tạo / sửa event</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/primer/tokens.css">
+<link rel="stylesheet" href="ds/primer/components/bundle.css">
+<link rel="stylesheet" href="dayflow.css">
+<script src="ds/primer/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="pr-BaseStyles df-root {{frameCls}} {{v.menuCls}}" data-theme="{{theme}}" role="dialog" aria-modal="true" aria-labelledby="ef-title" style="font-family: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', var(--font-sans); font-size: 14px; line-height: 1.5; color: var(--fgColor-default);">
+<div class="df-dlg-head">
+<h2 id="ef-title" class="df-dlg-title">{{v.heading}}</h2>
+<x-import component-from-global-scope="Primer.IconButton" icon="x" variant="invisible" aria-label="Đóng"></x-import>
+</div>
+<div class="df-dlg-body" style="flex: 1; min-height: 0;">
+<sc-if value="{{v.banner}}" hint-placeholder-val="{{false}}">
+<x-import component-from-global-scope="Primer.Banner" variant="info" title="Bạn đang sửa một lần trong chuỗi lặp" description="Thay đổi chỉ áp dụng cho lần Thứ Năm 10/12. Các lần khác giữ nguyên."></x-import>
+</sc-if>
+
+<div class="df-field">
+<label class="df-label" for="ef-name">Tiêu đề</label>
+<x-import component-from-global-scope="Primer.TextInput" id="ef-name" size="large" block="{{yes}}" default-value="{{v.title}}" placeholder="Thêm tiêu đề" class="{{v.titleCls}}"></x-import>
+</div>
+
+<fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0;">
+<legend class="df-label" style="padding: 0; margin-bottom: 4px;">Thời gian</legend>
+<div style="display: grid; grid-template-columns: 64px minmax(0, 1fr) 88px; gap: 8px; align-items: center;">
+<label for="ef-sd" style="font-size: 14px; color: var(--fgColor-muted);">Bắt đầu</label>
+<x-import component-from-global-scope="Primer.TextInput" id="ef-sd" leading-visual="calendar" block="{{yes}}" default-value="{{v.sd}}"></x-import>
+<x-import component-from-global-scope="Primer.TextInput" id="ef-st" aria-label="Giờ bắt đầu" block="{{yes}}" default-value="{{v.st}}" class="df-num"></x-import>
+<label for="ef-ed" style="font-size: 14px; color: var(--fgColor-muted);">Kết thúc</label>
+<x-import component-from-global-scope="Primer.TextInput" id="ef-ed" leading-visual="calendar" block="{{yes}}" default-value="{{v.sd}}"></x-import>
+<x-import component-from-global-scope="Primer.TextInput" id="ef-et" aria-label="Giờ kết thúc" block="{{yes}}" default-value="{{v.et}}" validation-status="{{v.endStatus}}" class="df-num"></x-import>
+</div>
+<sc-if value="{{v.err}}" hint-placeholder-val="{{false}}">
+<div class="df-error" style="padding-left: 72px;"><x-import component-from-global-scope="Primer.Octicon" icon="x-circle" size="{{twelve}}"></x-import><span>Giờ kết thúc phải sau giờ bắt đầu (14:00).</span></div>
+</sc-if>
+<label style="display: inline-flex; align-items: center; gap: 8px; width: fit-content; font-size: 14px;"><span class="df-checkwrap"><input type="checkbox" class="df-check"></span>Cả ngày</label>
+</fieldset>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start;">
+<div class="df-field">
+<label class="df-label" for="ef-cal">Lịch</label>
+<button type="button" id="ef-cal" class="df-select" aria-haspopup="listbox"><span class="df-dot" style="background: {{v.calColor}};"></span><span class="df-sel-text df-ell">{{v.calName}}</span><x-import component-from-global-scope="Primer.Octicon" icon="triangle-down" color="var(--fgColor-muted)"></x-import></button>
+</div>
+<div class="df-field" style="position: relative;">
+<label class="df-label" for="ef-trv">Thời gian di chuyển</label>
+<button type="button" id="ef-trv" class="df-select {{v.trvCls}}" aria-haspopup="listbox" aria-expanded="{{v.menu}}"><x-import component-from-global-scope="Primer.Octicon" icon="clock" color="var(--fgColor-muted)"></x-import><span class="df-sel-text df-ell">{{v.travel}}</span><x-import component-from-global-scope="Primer.Octicon" icon="triangle-down" color="var(--fgColor-muted)"></x-import></button>
+<sc-if value="{{v.custom}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; align-items: center; gap: 8px; margin-top: 4px;">
+<x-import component-from-global-scope="Primer.TextInput" aria-label="Số phút di chuyển" default-value="45" trailing-visual="phút" class="df-num df-focus" style="width: 112px;"></x-import>
+</div>
+</sc-if>
+<sc-if value="{{v.depart}}" hint-placeholder-val="{{true}}">
+<span class="df-caption df-num"><x-import component-from-global-scope="Primer.Octicon" icon="arrow-up-right" size="{{twelve}}"></x-import>{{v.depart}}</span>
+</sc-if>
+<sc-if value="{{v.menu}}" hint-placeholder-val="{{false}}">
+<div class="df-menu" style="top: 62px; left: 0; width: 220px;">
+<ul role="listbox" aria-label="Thời gian di chuyển">
+<sc-for list="{{travelOpts}}" as="o" hint-placeholder-count="8">
+<sc-if value="{{o.sep}}" hint-placeholder-val="{{false}}"><li class="df-mi-sep" role="separator"></li></sc-if>
+<li role="option" aria-selected="{{o.on}}"><button type="button" class="{{o.cls}}"><span class="df-mi-check"><sc-if value="{{o.on}}" hint-placeholder-val="{{false}}"><x-import component-from-global-scope="Primer.Octicon" icon="check"></x-import></sc-if></span><span>{{o.label}}</span></button></li>
+</sc-for>
+</ul>
+</div>
+</sc-if>
+</div>
+</div>
+
+<div class="df-field">
+<label class="df-label" for="ef-loc">Địa điểm</label>
+<x-import component-from-global-scope="Primer.TextInput" id="ef-loc" block="{{yes}}" default-value="{{v.loc}}" placeholder="Thêm địa điểm"></x-import>
+</div>
+
+<div class="df-field" style="max-width: calc(50% - 4px);">
+<label class="df-label" for="ef-rem">Nhắc nhở</label>
+<button type="button" id="ef-rem" class="df-select" aria-haspopup="listbox"><x-import component-from-global-scope="Primer.Octicon" icon="bell" color="var(--fgColor-muted)"></x-import><span class="df-sel-text df-ell">{{v.reminder}}</span><x-import component-from-global-scope="Primer.Octicon" icon="triangle-down" color="var(--fgColor-muted)"></x-import></button>
+</div>
+
+<div class="df-field">
+<label class="df-label" for="ef-note">Ghi chú</label>
+<textarea id="ef-note" class="df-textarea" rows="3" placeholder="Thêm ghi chú" defaultValue="{{v.note}}"></textarea>
+</div>
+</div>
+
+<div class="df-dlg-foot">
+<sc-if value="{{v.canDelete}}" hint-placeholder-val="{{false}}">
+<x-import component-from-global-scope="Primer.Button" variant="invisible" leading-visual="trash">{{v.deleteLabel}}</x-import>
+</sc-if>
+<div style="flex: 1;"></div>
+<x-import component-from-global-scope="Primer.Button">Huỷ</x-import>
+<sc-if value="{{v.saving}}" hint-placeholder-val="{{false}}">
+<button type="button" class="pr-Button-ButtonBase" data-variant="primary" data-size="medium" disabled="{{yes}}" aria-busy="true"><span class="pr-Button-ButtonContent" data-component="buttonContent" data-align="center"><span class="pr-Button-Visual pr-Button-VisualWrap" data-component="leadingVisual"><svg class="df-spin" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-opacity="0.35" stroke-width="2"></circle><path d="M14.5 8A6.5 6.5 0 0 0 8 1.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></span><span class="pr-Button-Label" data-component="text">Đang lưu…</span></span></button>
+</sc-if>
+<sc-if value="{{v.notSaving}}" hint-placeholder-val="{{true}}">
+<x-import component-from-global-scope="Primer.Button" variant="primary" disabled="{{v.saveDisabled}}">Lưu</x-import>
+</sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"mode":{"editor":"enum","options":["create","edit","recurring","error","saving","travelMenu","travelCustom"],"default":"create"},"frame":{"editor":"enum","options":["dialog","panel"],"default":"dialog"},"$preview":{"width":480,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    const mode = this.props.mode ?? 'create';
+    const frame = this.props.frame ?? 'dialog';
+    const base = {
+      heading: 'Tạo event', title: '', titleCls: 'df-focus', sd: 'Th 6, 11/12/2026', st: '10:00', et: '11:30', endStatus: undefined,
+      err: false, calName: 'Công việc', calColor: '#006edb', travel: 'Không', trvCls: '', depart: '', custom: false, menu: false,
+      loc: '', reminder: '15 phút trước', note: '', canDelete: false, deleteLabel: 'Xoá', banner: false, saving: false, saveDisabled: false
+    };
+    const edit = Object.assign({}, base, {
+      heading: 'Sửa event', title: 'Khám răng', titleCls: '', sd: 'Th 3, 8/12/2026', st: '14:00', et: '15:30',
+      calName: 'Cá nhân', calColor: '#30a147', travel: '30 phút', depart: 'Xuất phát lúc 13:30',
+      loc: 'Nha khoa ABC', note: 'Mang theo phim X-quang lần trước.', canDelete: true
+    });
+    let v = base;
+    if (mode === 'edit') v = edit;
+    if (mode === 'recurring') v = Object.assign({}, edit, { title: 'Chạy bộ', sd: 'Th 5, 10/12/2026', st: '06:00', et: '06:45', travel: 'Không', depart: '', loc: 'Công viên', reminder: 'Lúc bắt đầu', note: '', banner: true, deleteLabel: 'Xoá lần này' });
+    if (mode === 'error') v = Object.assign({}, edit, { et: '13:30', endStatus: 'error', err: true, saveDisabled: true });
+    if (mode === 'saving') v = Object.assign({}, edit, { saving: true });
+    if (mode === 'travelMenu') v = Object.assign({}, edit, { menu: true, trvCls: 'is-open', depart: '' });
+    if (mode === 'travelCustom') v = Object.assign({}, edit, { travel: 'Tuỳ chỉnh…', custom: true, depart: 'Xuất phát lúc 13:15' });
+    v.notSaving = !v.saving;
+    v.menuCls = v.menu ? 'df-menu-open' : '';
+    const labels = ['Không', '5 phút', '15 phút', '30 phút', '1 giờ', '1 giờ 30', '2 giờ', 'Tuỳ chỉnh…'];
+    const travelOpts = labels.map((l, i) => ({ label: l, on: l === '30 phút', sep: i === 7, cls: l === '30 phút' ? 'df-mi is-active' : 'df-mi' }));
+    return { theme, v, travelOpts, frameCls: frame === 'panel' ? 'df-frame-panel' : 'df-frame-dialog', yes: true, twelve: 12 };
+  }
+}
+</script>
+</body>
+</html>
