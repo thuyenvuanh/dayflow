@@ -108,10 +108,13 @@ impl CalDavClient {
                     result.resources.push(res);
                 }
                 Ok(None) => {}
-                Err(e) => result.skipped.push(SkippedResource {
-                    href,
-                    reason: e.to_string(),
-                }),
+                Err(e) => {
+                    tracing::warn!(href = %href.path(), reason = %e, "skipping unusable resource");
+                    result.skipped.push(SkippedResource {
+                        href,
+                        reason: e.to_string(),
+                    });
+                }
             }
         }
         Ok(result)
