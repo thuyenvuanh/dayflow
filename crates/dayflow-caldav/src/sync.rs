@@ -1,0 +1,644 @@
+//! DAV-3: refresh logic as a pure state machine.
+//!
+//! [`SyncState`] never touches the network. The caller feeds it results
+//! (`on_discovered`, `on_calendars`, `on_events`, `on_error`) and view changes
+//! and executes the [`SyncAction`]s it returns: the `probe` example today, the
+//! iced app later.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::time::Duration;
+
+use chrono::{DateTime, Utc};
+use dayflow_core::{Calendar, EventResource};
+use url::Url;
+
+use crate::{Discovery, Error, ErrorKind, TimeRange};
+
+/// Periodic refresh interval (owner decision; not configurable yet).
+pub const REFRESH_INTERVAL: Duration = Duration::from_secs(5 * 60);
+/// The visible range is widened by this many days when fetching, because the
+/// server compares floating and all-day events in its own time zone.
+pub const RANGE_MARGIN_DAYS: i64 = 1;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SyncStatus {
+    /// No server or no password (set by the caller).
+    NotConfigured,
+    Connecting,
+    Loading,
+    Synced {
+        at: DateTime<Utc>,
+    },
+    Offline {
+        last_sync: Option<DateTime<Utc>>,
+        error: String,
+    },
+    /// Automatic refresh is stopped until the user retries or changes credentials.
+    AuthFailed,
+    ConfigError(String),
+    ServerError(String),
+}
+
+/// Work the caller must do next.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SyncAction {
+    /// `CalDavClient::discover`, then call `on_discovered`.
+    Discover,
+    /// `CalDavClient::list_calendars(home)`, then call `on_calendars`.
+    ListCalendars,
+    /// `CalDavClient::fetch_events(calendar, range)`, then call `on_events`.
+    /// Echo `generation` back.
+    Fetch {
+        calendar: Url,
+        range: TimeRange,
+        generation: u64,
+    },
+}
+
+#[derive(Debug, Default)]
+struct CalendarCache {
+    ctag: Option<String>,
+    /// Ranges loaded under `ctag`.
+    covered: Vec<TimeRange>,
+    /// Keyed by href.
+    resources: BTreeMap<Url, EventResource>,
+    /// The server's ctag changed: contents are replaced by the next successful
+    /// fetch. Until then the old data stays visible (offline-friendly).
+    stale: bool,
+}
+
+impl CalendarCache {
+    fn needs(&self, range: &TimeRange) -> bool {
+        self.stale || !self.covered.iter().any(|c| c.contains(range))
+    }
+}
+
+#[derive(Debug)]
+pub struct SyncState {
+    pub status: SyncStatus,
+    pub calendars: Vec<Calendar>,
+    pub last_sync: Option<DateTime<Utc>>,
+    cache: HashMap<Url, CalendarCache>,
+    generation: u64,
+    /// The range the user is looking at (not widened).
+    view: TimeRange,
+    pending: HashSet<Url>,
+    round_error: Option<(ErrorKind, String)>,
+    auth_blocked: bool,
+}
+
+fn severity(kind: ErrorKind) -> u8 {
+    match kind {
+        ErrorKind::Auth => 3,
+        ErrorKind::Config => 2,
+        ErrorKind::Server => 1,
+        ErrorKind::Offline => 0,
+    }
+}
+
+impl SyncState {
+    pub fn new(view: TimeRange) -> Self {
+        Self {
+            status: SyncStatus::NotConfigured,
+            calendars: Vec::new(),
+            last_sync: None,
+            cache: HashMap::new(),
+            generation: 0,
+            view,
+            pending: HashSet::new(),
+            round_error: None,
+            auth_blocked: false,
+        }
+    }
+
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// All cached resources of all calendars. Layout code filters by time.
+    pub fn resources(&self) -> impl Iterator<Item = &EventResource> {
+        self.cache.values().flat_map(|c| c.resources.values())
+    }
+
+    pub fn resource_count(&self, calendar: &Url) -> usize {
+        self.cache.get(calendar).map_or(0, |c| c.resources.len())
+    }
+
+    /// Config and password are available: connect.
+    pub fn start(&mut self) -> Vec<SyncAction> {
+        self.auth_blocked = false;
+        self.status = SyncStatus::Connecting;
+        vec![SyncAction::Discover]
+    }
+
+    pub fn set_not_configured(&mut self) {
+        self.status = SyncStatus::NotConfigured;
+    }
+
+    /// The password or server changed: forget the auth block and reconnect.
+    pub fn credentials_changed(&mut self) -> Vec<SyncAction> {
+        self.start()
+    }
+
+    /// The user navigated to another range. Only calendars whose cache does not
+    /// already cover the (widened) range are fetched.
+    pub fn set_view(&mut self, view: TimeRange) -> Vec<SyncAction> {
+        self.view = view;
+        if self.auth_blocked {
+            return Vec::new();
+        }
+        let targets: Vec<Url> = self
+            .calendars
+            .iter()
+            .filter(|c| self.needs_fetch(&c.url))
+            .map(|c| c.url.clone())
+            .collect();
+        if targets.is_empty() {
+            return Vec::new();
+        }
+        self.begin_round(targets)
+    }
+
+    /// Manual refresh (`manual = true`) or the periodic tick.
+    pub fn refresh(&mut self, manual: bool) -> Vec<SyncAction> {
+        if self.auth_blocked {
+            if !manual {
+                return Vec::new();
+            }
+            self.auth_blocked = false;
+        }
+        if self.calendars.is_empty() && self.last_sync.is_none() {
+            // Never connected successfully: start from discovery.
+            self.status = SyncStatus::Connecting;
+            return vec![SyncAction::Discover];
+        }
+        vec![SyncAction::ListCalendars]
+    }
+
+    pub fn on_discovered(&mut self, discovery: Discovery, now: DateTime<Utc>) -> Vec<SyncAction> {
+        self.on_calendars(discovery.calendars, now)
+    }
+
+    /// Result of discovery or of a periodic `list_calendars`.
+    pub fn on_calendars(&mut self, listed: Vec<Calendar>, now: DateTime<Utc>) -> Vec<SyncAction> {
+        // Calendars that disappeared leave the cache; new ones get an empty cache.
+        let keep: HashSet<&Url> = listed.iter().map(|c| &c.url).collect();
+        self.cache.retain(|url, _| keep.contains(url));
+        let wanted = self.view.widened(RANGE_MARGIN_DAYS);
+        let mut targets = Vec::new();
+        for cal in &listed {
+            let entry = self.cache.entry(cal.url.clone()).or_default();
+            // A missing ctag is treated as "always changed".
+            if cal.ctag.is_none() || cal.ctag != entry.ctag {
+                entry.stale = true;
+            }
+            if entry.needs(&wanted) {
+                targets.push(cal.url.clone());
+            }
+        }
+        self.calendars = listed;
+        if targets.is_empty() {
+            self.pending.clear();
+            self.round_error = None;
+            self.last_sync = Some(now);
+            self.status = SyncStatus::Synced { at: now };
+            return Vec::new();
+        }
+        self.begin_round(targets)
+    }
+
+    /// Result of a `Fetch` action. Results of an older generation are dropped.
+    pub fn on_events(
+        &mut self,
+        calendar: &Url,
+        range: TimeRange,
+        generation: u64,
+        resources: Vec<EventResource>,
+        now: DateTime<Utc>,
+    ) {
+        if generation != self.generation {
+            return;
+        }
+        let ctag = self
+            .calendars
+            .iter()
+            .find(|c| &c.url == calendar)
+            .and_then(|c| c.ctag.clone());
+        let Some(entry) = self.cache.get_mut(calendar) else {
+            return;
+        };
+        if entry.stale {
+            entry.resources.clear();
+            entry.covered.clear();
+            entry.stale = false;
+        }
+        entry.ctag = ctag;
+        entry.covered.push(range);
+        for r in resources {
+            entry.resources.insert(r.href.clone(), r);
+        }
+        self.pending.remove(calendar);
+        self.finish_round_if_done(now);
+    }
+
+    /// An action failed. `calendar` is `Some` for a failed `Fetch`.
+    pub fn on_error(
+        &mut self,
+        calendar: Option<&Url>,
+        generation: u64,
+        error: &Error,
+        now: DateTime<Utc>,
+    ) {
+        let kind = error.kind();
+        let message = error.to_string();
+        if kind == ErrorKind::Auth {
+            self.auth_blocked = true;
+        }
+        match calendar {
+            Some(url) => {
+                if generation != self.generation {
+                    return;
+                }
+                self.pending.remove(url);
+                let worse = self
+                    .round_error
+                    .as_ref()
+                    .is_none_or(|(k, _)| severity(kind) > severity(*k));
+                if worse {
+                    self.round_error = Some((kind, message));
+                }
+                self.finish_round_if_done(now);
+            }
+            None => {
+                self.pending.clear();
+                self.round_error = None;
+                self.status = self.status_for(kind, message);
+            }
+        }
+    }
+
+    fn status_for(&self, kind: ErrorKind, message: String) -> SyncStatus {
+        match kind {
+            ErrorKind::Auth => SyncStatus::AuthFailed,
+            ErrorKind::Offline => SyncStatus::Offline {
+                last_sync: self.last_sync,
+                error: message,
+            },
+            ErrorKind::Config => SyncStatus::ConfigError(message),
+            ErrorKind::Server => SyncStatus::ServerError(message),
+        }
+    }
+
+    fn needs_fetch(&self, calendar: &Url) -> bool {
+        let wanted = self.view.widened(RANGE_MARGIN_DAYS);
+        self.cache.get(calendar).is_none_or(|c| c.needs(&wanted))
+    }
+
+    fn begin_round(&mut self, targets: Vec<Url>) -> Vec<SyncAction> {
+        self.generation += 1;
+        self.pending = targets.iter().cloned().collect();
+        self.round_error = None;
+        self.status = SyncStatus::Loading;
+        let range = self.view.widened(RANGE_MARGIN_DAYS);
+        targets
+            .into_iter()
+            .map(|calendar| SyncAction::Fetch {
+                calendar,
+                range,
+                generation: self.generation,
+            })
+            .collect()
+    }
+
+    fn finish_round_if_done(&mut self, now: DateTime<Utc>) {
+        if !self.pending.is_empty() {
+            return;
+        }
+        match self.round_error.take() {
+            Some((kind, message)) => self.status = self.status_for(kind, message),
+            None => {
+                self.last_sync = Some(now);
+                self.status = SyncStatus::Synced { at: now };
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::TimeZone;
+
+    use super::*;
+
+    const SIMPLE: &str = include_str!("../../dayflow-ical/tests/fixtures/apple-simple.ics");
+
+    fn day(d: u32) -> DateTime<Utc> {
+        Utc.with_ymd_and_hms(2026, 12, d, 0, 0, 0).unwrap()
+    }
+
+    fn week() -> TimeRange {
+        TimeRange::new(day(7), day(14))
+    }
+
+    fn cal(name: &str, ctag: Option<&str>) -> Calendar {
+        Calendar {
+            url: Url::parse(&format!("https://cal.example.com/alice/{name}/")).unwrap(),
+            display_name: name.into(),
+            color: None,
+            ctag: ctag.map(str::to_owned),
+        }
+    }
+
+    fn res(c: &Calendar, file: &str) -> EventResource {
+        dayflow_ical::parse_resource(
+            SIMPLE,
+            c.url.clone(),
+            c.url.join(file).unwrap(),
+            Some("\"e\"".into()),
+        )
+        .unwrap()
+        .unwrap()
+    }
+
+    fn fetches(actions: &[SyncAction]) -> Vec<(Url, TimeRange, u64)> {
+        actions
+            .iter()
+            .filter_map(|a| match a {
+                SyncAction::Fetch {
+                    calendar,
+                    range,
+                    generation,
+                } => Some((calendar.clone(), *range, *generation)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Runs the fetch actions to completion, one event file per calendar.
+    fn complete(s: &mut SyncState, actions: &[SyncAction], now: DateTime<Utc>) {
+        for (url, range, generation) in fetches(actions) {
+            let c = s.calendars.iter().find(|c| c.url == url).unwrap().clone();
+            s.on_events(&url, range, generation, vec![res(&c, "a.ics")], now);
+        }
+    }
+
+    fn synced(ctags: [Option<&str>; 2]) -> (SyncState, Vec<Calendar>) {
+        let cals = vec![cal("work", ctags[0]), cal("home", ctags[1])];
+        let mut s = SyncState::new(week());
+        assert_eq!(s.start(), [SyncAction::Discover]);
+        let acts = s.on_calendars(cals.clone(), day(1));
+        complete(&mut s, &acts, day(1));
+        assert_eq!(s.status, SyncStatus::Synced { at: day(1) });
+        (s, cals)
+    }
+
+    #[test]
+    fn start_and_first_load() {
+        let mut s = SyncState::new(week());
+        assert_eq!(s.status, SyncStatus::NotConfigured);
+        assert_eq!(s.start(), [SyncAction::Discover]);
+        assert_eq!(s.status, SyncStatus::Connecting);
+
+        let cals = vec![cal("work", Some("1")), cal("home", Some("1"))];
+        let acts = s.on_calendars(cals, day(1));
+        assert_eq!(s.status, SyncStatus::Loading);
+        let f = fetches(&acts);
+        assert_eq!(f.len(), 2);
+        assert!(
+            f.iter().all(|(_, r, _)| *r == week().widened(1)),
+            "widened by one day"
+        );
+        complete(&mut s, &acts, day(1));
+        assert_eq!(s.resources().count(), 2);
+    }
+
+    #[test]
+    fn view_change_inside_covered_range_makes_no_request() {
+        let (mut s, _) = synced([Some("1"), Some("1")]);
+        // Covered: Dec 6..15. Shift by one day: widened Dec 7..16 is not inside, shift by 0 is.
+        assert!(s.set_view(TimeRange::new(day(7), day(14))).is_empty());
+        assert!(s.set_view(TimeRange::new(day(8), day(13))).is_empty());
+        let acts = s.set_view(TimeRange::new(day(14), day(21)));
+        assert_eq!(fetches(&acts).len(), 2);
+        assert_eq!(s.status, SyncStatus::Loading);
+        complete(&mut s, &acts, day(2));
+        // Both ranges are now cached: going back is free.
+        assert!(s.set_view(week()).is_empty());
+        assert_eq!(s.status, SyncStatus::Synced { at: day(2) });
+    }
+
+    #[test]
+    fn unchanged_ctag_is_skipped() {
+        let (mut s, cals) = synced([Some("1"), Some("1")]);
+        assert_eq!(s.refresh(false), [SyncAction::ListCalendars]);
+        let acts = s.on_calendars(cals, day(2));
+        assert!(acts.is_empty());
+        assert_eq!(s.status, SyncStatus::Synced { at: day(2) });
+    }
+
+    #[test]
+    fn changed_ctag_reloads_only_that_calendar_and_replaces_its_data() {
+        let (mut s, mut cals) = synced([Some("1"), Some("1")]);
+        cals[0].ctag = Some("2".into());
+        let acts = s.on_calendars(cals.clone(), day(2));
+        let f = fetches(&acts);
+        assert_eq!(f.len(), 1);
+        assert_eq!(f[0].0, cals[0].url);
+        // Old data stays visible until the reload lands.
+        assert_eq!(s.resource_count(&cals[0].url), 1);
+        let (url, range, generation) = f[0].clone();
+        s.on_events(
+            &url,
+            range,
+            generation,
+            vec![res(&cals[0], "b.ics")],
+            day(2),
+        );
+        assert_eq!(s.resource_count(&cals[0].url), 1, "replaced, not merged");
+        assert!(
+            s.resources()
+                .any(|r| r.href.path().ends_with("/work/b.ics"))
+        );
+        assert!(
+            !s.resources()
+                .any(|r| r.href.path().ends_with("/work/a.ics"))
+        );
+        assert_eq!(
+            s.resource_count(&cals[1].url),
+            1,
+            "other calendar untouched"
+        );
+    }
+
+    #[test]
+    fn missing_ctag_always_reloads() {
+        let (mut s, cals) = synced([None, Some("1")]);
+        let acts = s.on_calendars(cals.clone(), day(2));
+        let f = fetches(&acts);
+        assert_eq!(f.len(), 1);
+        assert_eq!(f[0].0, cals[0].url);
+    }
+
+    #[test]
+    fn new_and_removed_calendars() {
+        let (mut s, mut cals) = synced([Some("1"), Some("1")]);
+        let removed = cals.remove(1);
+        cals.push(cal("new", Some("1")));
+        let acts = s.on_calendars(cals.clone(), day(2));
+        let f = fetches(&acts);
+        assert_eq!(f.len(), 1);
+        assert_eq!(f[0].0, cals[1].url);
+        assert_eq!(s.calendars.len(), 2);
+        assert_eq!(s.resource_count(&removed.url), 0);
+        assert!(!s.resources().any(|r| r.calendar == removed.url));
+    }
+
+    #[test]
+    fn late_result_of_an_older_generation_is_dropped() {
+        let mut s = SyncState::new(week());
+        s.start();
+        let cals = vec![cal("work", Some("1"))];
+        let old = s.on_calendars(cals.clone(), day(1));
+        let (url, range, old_gen) = fetches(&old)[0].clone();
+        // The user navigates before the first fetch returns.
+        let new = s.set_view(TimeRange::new(day(14), day(21)));
+        let (_, new_range, new_gen) = fetches(&new)[0].clone();
+        assert!(new_gen > old_gen);
+        s.on_events(
+            &url,
+            range,
+            old_gen,
+            vec![res(&cals[0], "late.ics")],
+            day(1),
+        );
+        assert_eq!(s.resources().count(), 0);
+        assert_eq!(s.status, SyncStatus::Loading);
+        s.on_events(
+            &url,
+            new_range,
+            new_gen,
+            vec![res(&cals[0], "ok.ics")],
+            day(1),
+        );
+        assert_eq!(s.resources().count(), 1);
+        assert_eq!(s.status, SyncStatus::Synced { at: day(1) });
+    }
+
+    #[test]
+    fn offline_keeps_data_and_retries_on_next_tick() {
+        let (mut s, _) = synced([Some("1"), Some("1")]);
+        s.refresh(false);
+        s.on_error(None, s.generation(), &Error::Network("down".into()), day(2));
+        assert!(matches!(
+            &s.status,
+            SyncStatus::Offline { last_sync: Some(t), error } if *t == day(1) && error.contains("down")
+        ));
+        assert_eq!(s.calendars.len(), 2);
+        assert_eq!(s.resources().count(), 2);
+        assert_eq!(
+            s.refresh(false),
+            [SyncAction::ListCalendars],
+            "periodic keeps trying"
+        );
+    }
+
+    #[test]
+    fn auth_failure_stops_periodic_refresh_until_manual_or_new_credentials() {
+        let (mut s, _) = synced([Some("1"), Some("1")]);
+        s.refresh(false);
+        s.on_error(None, s.generation(), &Error::Unauthorized, day(2));
+        assert_eq!(s.status, SyncStatus::AuthFailed);
+        assert_eq!(s.resources().count(), 2, "data kept");
+        assert!(s.refresh(false).is_empty(), "periodic tick stops");
+        assert!(s.set_view(TimeRange::new(day(21), day(28))).is_empty());
+        assert_eq!(
+            s.refresh(true),
+            [SyncAction::ListCalendars],
+            "manual retry runs"
+        );
+
+        s.on_error(None, s.generation(), &Error::Unauthorized, day(3));
+        assert!(s.refresh(false).is_empty());
+        assert_eq!(s.credentials_changed(), [SyncAction::Discover]);
+        assert_eq!(s.status, SyncStatus::Connecting);
+        assert_eq!(s.refresh(false), [SyncAction::ListCalendars]);
+    }
+
+    #[test]
+    fn config_and_server_errors_keep_data_and_keep_trying() {
+        let (mut s, _) = synced([Some("1"), Some("1")]);
+        s.on_error(None, s.generation(), &Error::NotCalDav("x".into()), day(2));
+        assert!(matches!(s.status, SyncStatus::ConfigError(_)));
+        assert_eq!(s.refresh(false), [SyncAction::ListCalendars]);
+        s.on_error(None, s.generation(), &Error::Server { status: 500 }, day(3));
+        assert!(matches!(s.status, SyncStatus::ServerError(_)));
+        assert_eq!(s.resources().count(), 2);
+        assert_eq!(s.refresh(false), [SyncAction::ListCalendars]);
+    }
+
+    #[test]
+    fn one_calendar_fails_the_other_succeeds() {
+        let (mut s, mut cals) = synced([Some("1"), Some("1")]);
+        cals[0].ctag = Some("2".into());
+        cals[1].ctag = Some("2".into());
+        let acts = s.on_calendars(cals.clone(), day(2));
+        let f = fetches(&acts);
+        assert_eq!(f.len(), 2);
+        let generation = f[0].2;
+        s.on_events(
+            &cals[1].url,
+            f[1].1,
+            generation,
+            vec![res(&cals[1], "b.ics")],
+            day(2),
+        );
+        assert_eq!(
+            s.status,
+            SyncStatus::Loading,
+            "still waiting for the other one"
+        );
+        s.on_error(Some(&cals[0].url), generation, &Error::Timeout, day(2));
+        assert!(matches!(s.status, SyncStatus::Offline { .. }));
+        assert_eq!(
+            s.resource_count(&cals[0].url),
+            1,
+            "failed calendar keeps old data"
+        );
+        assert!(
+            s.resources()
+                .any(|r| r.href.path().ends_with("/home/b.ics"))
+        );
+    }
+
+    #[test]
+    fn worst_error_wins() {
+        let (mut s, mut cals) = synced([Some("1"), Some("1")]);
+        cals[0].ctag = Some("2".into());
+        cals[1].ctag = Some("2".into());
+        let acts = s.on_calendars(cals.clone(), day(2));
+        let generation = fetches(&acts)[0].2;
+        s.on_error(Some(&cals[0].url), generation, &Error::Timeout, day(2));
+        s.on_error(
+            Some(&cals[1].url),
+            generation,
+            &Error::Server { status: 503 },
+            day(2),
+        );
+        assert!(matches!(s.status, SyncStatus::ServerError(_)));
+    }
+
+    #[test]
+    fn refresh_before_any_successful_connection_rediscovers() {
+        let mut s = SyncState::new(week());
+        s.start();
+        s.on_error(None, s.generation(), &Error::Network("down".into()), day(1));
+        assert!(matches!(
+            s.status,
+            SyncStatus::Offline {
+                last_sync: None,
+                ..
+            }
+        ));
+        assert_eq!(s.refresh(false), [SyncAction::Discover]);
+    }
+}
