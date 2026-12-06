@@ -324,11 +324,16 @@ pub fn account_key(server: &ServerConfig) -> String; // "<username>@<host>"
 - Khởi tạo store một lần ở `main` (`keyring_core::set_default_store`) chỉ
   trên Windows. Non-Windows (Linux dev, CI fmt): `MemoryStore`.
 - **Fallback dev**: chỉ khi `cfg(debug_assertions)`, nếu store không có mật
-  khẩu thì đọc biến môi trường `DAYFLOW_PASSWORD`. Nhờ vậy owner chạy thử với
-  server thật trước khi có màn hình thiết lập (CFG-1). Bản release không đọc
-  env.
-- `set` và `delete` chưa có UI gọi (CFG-1 sẽ gọi); có unit test với
-  `MemoryStore`; ghi thật trên Windows qua cờ `dayflow --save-password` (mục 9).
+  khẩu thì đọc biến môi trường `DAYFLOW_PASSWORD` và **chỉ dùng trong bộ nhớ,
+  không bao giờ ghi vào store**. Nhờ vậy owner chạy thử với server thật trước
+  khi có màn hình thiết lập (CFG-1). Bản release không đọc env.
+- **Không có đường nào ghi mật khẩu thật** trong PRP này (owner chốt
+  2026-12-06). `set`/`delete` chưa có UI gọi; lưu mật khẩu thật là việc của
+  màn hình thiết lập (CFG-1, `week-view`).
+- Test `OsStore` thật bằng **mật khẩu giả**: test `#[cfg(windows)]` dùng
+  service riêng `Dayflow-test-<pid>` (không đụng mục `Dayflow` thật), chạy
+  set → get → delete → get (`None`), luôn dọn mục dù test lỗi (guard `Drop`).
+  Chạy trên CI `windows-latest`.
 - `SecretError` không chứa mật khẩu. `SecretError` → status `NotConfigured` +
   log `warn`.
 
@@ -358,11 +363,6 @@ resource bị bỏ qua kèm lý do. Không in nội dung event. Mật khẩu ch�
 không nhận qua tham số (tránh lưu vào lịch sử shell). Dùng để owner kiểm tra
 với server thật trên Windows mà không đưa URL vào repo.
 
-Ghi mật khẩu thật vào Credential Manager trước khi có CFG-1: `probe` thuộc
-crate caldav nên không dùng được `secrets` của app. Vì vậy bản **debug** của
-`dayflow` nhận cờ `--save-password`: đọc mật khẩu từ `DAYFLOW_PASSWORD`, ghi vào
-store với `account_key` của config, rồi thoát. Xoá cờ này khi CFG-1 có màn hình
-thiết lập.
 
 ## Các bước triển khai
 
@@ -372,7 +372,8 @@ Mỗi bước một commit; chạy `cargo fmt`, `cargo clippy --workspace --all-
 1. **OPS-2**: `logging.rs` trong app (file + stderr, filter, `redact_url`);
    test `redact_url`.
 2. **CFG-2**: `secrets.rs`, `SecretStore`, `OsStore` (Windows), `MemoryStore`,
-   fallback env bản debug, cờ `--save-password`; unit test.
+   fallback env bản debug (chỉ đọc, không lưu); unit test + test Windows
+   với mật khẩu giả.
 3. **caldav nền**: `error.rs`, `http.rs` (HTTPS-only, redirect thủ công,
    timeout), `xml.rs` parse multistatus; unit test với fixture XML và
    `wiremock`.
@@ -403,7 +404,8 @@ Dùng skill `engineering:testing-strategy` khi viết test. Ba tầng:
 | Discovery (`wiremock`) | Gốc domain → well-known → principal → home; nhập thẳng URL principal; thiếu `calendar-home-set` → `NotCalDav` |
 | Fetch (`wiremock`) | 3 resource, 1 hỏng → 2 `resources` + 1 `skipped`; resource chỉ `VTODO` bị bỏ không vào `skipped`; ETag giữ dấu nháy |
 | `sync.rs` | Mỗi dòng của bảng mục 6 |
-| `secrets.rs` | `MemoryStore` set/get/delete; `account_key`; delete khi không có = Ok |
+| `secrets.rs` | `MemoryStore` set/get/delete; `account_key`; delete khi không có = Ok; fallback env không gọi `set` |
+| `secrets.rs` (chỉ Windows) | `OsStore` với service test và mật khẩu giả: set → get → delete → get `None`; mục test được dọn |
 
 ### Tích hợp với Radicale local (OPS-1)
 
@@ -435,14 +437,14 @@ Dùng skill `engineering:testing-strategy` khi viết test. Ba tầng:
 1. `set DAYFLOW_PASSWORD=...` rồi `cargo run -p dayflow-caldav --example probe
    -- <url thật> <user>`: thấy đủ lịch (trừ lịch công việc), màu khớp iPhone,
    số event tuần này hợp lý.
-2. `cargo run -- --save-password`, mở Credential Manager thấy mục `Dayflow`.
-3. `cargo run`: sidebar hiện lịch + "Đã đồng bộ lúc …"; sửa một event trên
+2. Vẫn với `DAYFLOW_PASSWORD`, `cargo run`: sidebar hiện lịch + "Đã đồng bộ lúc …"; sửa một event trên
    iPhone, bấm "Làm mới": log ghi chỉ lịch đó được tải lại.
-4. Tắt Wi-Fi, bấm "Làm mới": "Mất kết nối…", danh sách lịch vẫn còn.
-5. Đổi mật khẩu sai trong Credential Manager, mở lại: "Sai tên đăng nhập hoặc
+3. Tắt Wi-Fi, bấm "Làm mới": "Mất kết nối…", danh sách lịch vẫn còn.
+4. Đặt `DAYFLOW_PASSWORD` sai, mở lại: "Sai tên đăng nhập hoặc
    mật khẩu", không crash, log không chứa mật khẩu.
-6. Mở file log trong `%LOCALAPPDATA%\Dayflow\data\logs`: không có tiêu đề event,
+5. Mở file log trong `%LOCALAPPDATA%\Dayflow\data\logs`: không có tiêu đề event,
    không có mật khẩu.
+6. Credential Manager không có mục `Dayflow` nào do bản debug tạo ra.
 
 ## Tiêu chí hoàn thành
 
@@ -450,8 +452,8 @@ Dùng skill `engineering:testing-strategy` khi viết test. Ba tầng:
 - [ ] Event lặp có master trước khoảng xem vẫn được tải (test Radicale).
 - [ ] Refresh bỏ qua lịch có ctag không đổi (unit + log thủ công).
 - [ ] Mất mạng giữ dữ liệu, sai mật khẩu báo rõ và dừng tự làm mới.
-- [ ] Mật khẩu nằm trong Credential Manager; không xuất hiện trong log, lỗi,
-      `Debug` (PRD R1).
+- [ ] Đọc mật khẩu từ Credential Manager chạy được (test Windows với mật khẩu
+      giả); mật khẩu không xuất hiện trong log, lỗi, `Debug` (PRD R1).
 - [ ] Job CI `radicale` xanh; clippy + test Windows xanh.
 - [ ] Không có URL server thật hay dữ liệu thật trong repo.
 - [ ] `docs/DESIGN.md` D2/D3 và `CLAUDE.md` cập nhật.
