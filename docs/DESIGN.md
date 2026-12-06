@@ -47,13 +47,39 @@ Dùng `reqwest` + XML (PROPFIND, REPORT calendar-query, PUT/DELETE với
 `If-Match` ETag) thay vì crate CalDAV có sẵn (ít được bảo trì). Parse/ghi
 iCalendar bằng crate `icalendar` (dự kiến).
 
+### D4. Design system: GitHub Primer (2026-12-06)
+
+Owner chọn [GitHub Primer](https://primer.style) làm design system và tự vẽ
+mockup trong Claude Design theo `docs/design-brief.md`.
+
+- **Token**: dùng functional tokens của `@primer/primitives` (bản tham chiếu
+  11.10.0), theme `light` và `dark`. Tên hằng trong `ui/style.rs` bám tên token
+  Primer (vd. `fgColor-muted` → `FG_MUTED`) để đối chiếu dễ. Thay theme
+  "Dayflow Light" / accent `#4F6BED` của skeleton.
+- **Có cả light và dark ngay từ đầu** ở mức token, nên P1 dark mode chỉ còn là
+  nút chuyển.
+- **Chuyển sang desktop**: title bar gốc Windows; font Segoe UI Variable (có
+  trong font stack của Primer) thay vì nhúng Mona Sans; icon Octicons (MIT)
+  dạng SVG; component Primer (`ActionList`, `SegmentedControl`, `Dialog`,
+  `Banner`, `Blankslate`…) là tham chiếu hình ảnh, sẽ dựng lại bằng widget
+  iced.
+- **Màu lịch** lấy từ server (`calendar-color`), không ép về palette Primer.
+  Chip dùng thanh màu đặc + nền màu pha alpha + chữ `fgColor-default` để chạy
+  với mọi màu. Primer display colors chỉ dùng làm màu mặc định khi lịch không
+  có màu.
+
+Hệ quả: một số component Primer (date picker, overlay) phải tự viết trong iced
+(đã biết từ D1). License: `@primer/primitives` và Octicons đều MIT.
+
 ## UI
 
-- Bố cục: sidebar trái (tài khoản, danh sách lịch) + vùng chính (header điều
-  hướng + view lịch).
-- Theme sáng "Dayflow Light", accent `#4F6BED`; toàn bộ màu ở `ui/style.rs`.
-- Tuần bắt đầu thứ Hai, nhãn tiếng Việt (T2..CN).
+- Bố cục: sidebar trái 240px (tài khoản, danh sách lịch, trạng thái sync) +
+  vùng chính (header điều hướng, Ngày | Tuần, lưới giờ). Không có month view.
+- Giao diện theo D4; spec màn hình và trạng thái ở `docs/design-brief.md`.
+  Mockup chốt sẽ nằm ở `docs/images/design/`.
+- Tuần bắt đầu thứ Hai, nhãn tiếng Việt (T2..CN), giờ 24h.
+- Lưới giờ: 1 giờ = 48px, snap 15 phút = 12px.
 
 ![Skeleton](images/skeleton-month-view.png)
 
-_TBD_: mockup chi tiết cho event chip, form tạo/sửa, dark mode.
+_Ảnh trên là skeleton cũ (lưới tháng, theme cũ), sẽ thay bằng mockup Primer._

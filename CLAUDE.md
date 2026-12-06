@@ -9,7 +9,8 @@ Dayflow reads and updates that calendar from a PC with a polished UI.
 - The repo is the single source of truth. Record decisions in files
   (`docs/`, `PRPs/`), not only in chat. Commit before handing off.
 - Product scope lives in `docs/PRD.md`; architecture and UI decisions in
-  `docs/DESIGN.md`; the PRD split into engineering features (IDs like
+  `docs/DESIGN.md` (UI follows GitHub Primer, screen brief in
+  `docs/design-brief.md`); the PRD split into engineering features (IDs like
   `ICS-3`, deps, milestones) in `docs/FEATURES.md`.
 - Every feature starts as a plan in `PRPs/<feature>.md` (see `PRPs/README.md`),
   written from PRD + DESIGN and reviewed by the owner **before** implementation.
