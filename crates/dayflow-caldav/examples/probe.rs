@@ -26,7 +26,6 @@ fn current_week() -> TimeRange {
 struct Probe {
     client: CalDavClient,
     state: SyncState,
-    home: Option<Url>,
 }
 
 impl Probe {
@@ -42,17 +41,13 @@ impl Probe {
                         Ok(d) => {
                             println!("principal:     {}", redact_url(&d.principal));
                             println!("calendar home: {}", redact_url(&d.calendar_home));
-                            self.home = Some(d.calendar_home.clone());
                             let listed = d.calendars.clone();
                             queue.extend(self.state.on_discovered(d, generation, now));
                             self.report_skips(&listed, &queue);
                         }
                         Err(e) => self.state.on_error(None, generation, &e, now),
                     },
-                    SyncAction::ListCalendars { generation } => {
-                        let Some(home) = self.home.clone() else {
-                            continue;
-                        };
+                    SyncAction::ListCalendars { generation, home } => {
                         match self.client.list_calendars(&home).await {
                             Ok(listed) => {
                                 let acts = self.state.on_calendars(listed.clone(), generation, now);
@@ -153,7 +148,6 @@ async fn main() {
     let mut probe = Probe {
         client,
         state: SyncState::new(current_week()),
-        home: None,
     };
     let first = probe.state.start();
     probe.run(first).await;

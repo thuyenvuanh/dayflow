@@ -45,9 +45,9 @@ pub enum SyncAction {
     /// `CalDavClient::discover`, then call `on_discovered` (or `on_error` with
     /// `calendar: None`). Echo `generation` back.
     Discover { generation: u64 },
-    /// `CalDavClient::list_calendars(home)`, then call `on_calendars` (or
+    /// `CalDavClient::list_calendars(&home)`, then call `on_calendars` (or
     /// `on_error` with `calendar: None`). Echo `generation` back.
-    ListCalendars { generation: u64 },
+    ListCalendars { generation: u64, home: Url },
     /// `CalDavClient::fetch_events(calendar, range)`, then call `on_events`.
     /// Echo `generation` back.
     Fetch {
@@ -80,6 +80,7 @@ pub struct SyncState {
     pub status: SyncStatus,
     pub calendars: Vec<Calendar>,
     pub last_sync: Option<DateTime<Utc>>,
+    home: Option<Url>,
     cache: HashMap<Url, CalendarCache>,
     generation: u64,
     /// Bumped by every `start`/`refresh`; identifies the latest discovery or
@@ -107,6 +108,7 @@ impl SyncState {
             status: SyncStatus::NotConfigured,
             calendars: Vec::new(),
             last_sync: None,
+            home: None,
             cache: HashMap::new(),
             generation: 0,
             list_generation: 0,
@@ -115,6 +117,11 @@ impl SyncState {
             round_error: None,
             auth_blocked: false,
         }
+    }
+
+    /// Calendar home found by discovery, once known.
+    pub fn calendar_home(&self) -> Option<&Url> {
+        self.home.as_ref()
     }
 
     /// Generation of the latest fetch round.
@@ -185,14 +192,14 @@ impl SyncState {
             }
             self.auth_blocked = false;
         }
-        if self.calendars.is_empty() && self.last_sync.is_none() {
-            // Never connected successfully: start from discovery.
+        let Some(home) = self.home.clone() else {
+            // Discovery never succeeded: start from there.
             self.status = SyncStatus::Connecting;
             let generation = self.next_list_generation();
             return vec![SyncAction::Discover { generation }];
-        }
+        };
         let generation = self.next_list_generation();
-        vec![SyncAction::ListCalendars { generation }]
+        vec![SyncAction::ListCalendars { generation, home }]
     }
 
     pub fn on_discovered(
@@ -201,6 +208,10 @@ impl SyncState {
         generation: u64,
         now: DateTime<Utc>,
     ) -> Vec<SyncAction> {
+        if generation != self.list_generation {
+            return Vec::new();
+        }
+        self.home = Some(discovery.calendar_home);
         self.on_calendars(discovery.calendars, generation, now)
     }
 
@@ -398,6 +409,15 @@ mod tests {
         .unwrap()
     }
 
+    fn discovery(cals: &[Calendar]) -> Discovery {
+        let home = Url::parse("https://cal.example.com/alice/").unwrap();
+        Discovery {
+            principal: home.clone(),
+            calendar_home: home,
+            calendars: cals.to_vec(),
+        }
+    }
+
     fn fetches(actions: &[SyncAction]) -> Vec<(Url, TimeRange, u64)> {
         actions
             .iter()
@@ -424,7 +444,7 @@ mod tests {
         let cals = vec![cal("work", ctags[0]), cal("home", ctags[1])];
         let mut s = SyncState::new(week());
         assert!(matches!(s.start()[..], [SyncAction::Discover { .. }]));
-        let acts = s.on_calendars(cals.clone(), s.list_generation(), day(1));
+        let acts = s.on_discovered(discovery(&cals), s.list_generation(), day(1));
         complete(&mut s, &acts, day(1));
         assert_eq!(s.status, SyncStatus::Synced { at: day(1) });
         (s, cals)
@@ -737,5 +757,39 @@ mod tests {
             SyncStatus::Synced { at: day(3) },
             "stale error ignored"
         );
+    }
+
+    #[test]
+    fn refresh_carries_the_discovered_home() {
+        let (mut s, _) = synced([Some("1"), Some("1")]);
+        let home = s
+            .calendar_home()
+            .cloned()
+            .expect("home stored by discovery");
+        assert_eq!(
+            s.refresh(false),
+            [SyncAction::ListCalendars {
+                generation: s.list_generation(),
+                home
+            }]
+        );
+    }
+
+    #[test]
+    fn older_ok_newer_failed_ends_offline_without_the_older_sync_time() {
+        let (mut s, cals) = synced([Some("1"), Some("1")]);
+        s.refresh(false);
+        let older = s.list_generation();
+        s.refresh(false);
+        let newer = s.list_generation();
+        // The older request succeeds late: ignored, so it does not count as a sync.
+        assert!(s.on_calendars(cals, older, day(3)).is_empty());
+        s.on_error(None, newer, &Error::Network("down".into()), day(4));
+        assert!(matches!(
+            &s.status,
+            SyncStatus::Offline { last_sync: Some(t), .. } if *t == day(1)
+        ));
+        assert_eq!(s.last_sync, Some(day(1)));
+        assert_eq!(s.resources().count(), 2, "data kept");
     }
 }
