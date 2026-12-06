@@ -8,10 +8,12 @@ use std::time::Duration;
 
 use url::Url;
 
+mod discover;
 mod error;
 mod http;
 mod xml;
 
+pub use discover::Discovery;
 pub use error::{Error, ErrorKind, Result};
 
 /// Credentials for HTTP Basic auth. Kept in memory only.
