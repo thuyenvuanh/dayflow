@@ -7,7 +7,11 @@
 //! ```
 
 use chrono::{TimeZone, Utc};
-use dayflow_caldav::{CalDavClient, Credentials, Error, TimeRange};
+use dayflow_caldav::{
+    CalDavClient, Credentials, Error, ErrorKind, NewEvent, SaveCtx, SaveError, SaveOp, TimeRange,
+};
+use dayflow_core::EventResource;
+use dayflow_core::change::{EventChange, Target, Timing};
 use url::Url;
 
 fn base() -> Url {
@@ -58,7 +62,7 @@ async fn discover_lists_event_calendars_only() {
         .collect();
     assert_eq!(
         names,
-        ["Personal", "Work"],
+        ["Personal", "Read only", "Scratch", "Work"],
         "the VTODO-only calendar is hidden"
     );
     let work = d
@@ -158,4 +162,419 @@ END:VEVENT\r\nEND:VCALENDAR\r\n";
         .basic_auth("test", Some("test"))
         .send()
         .await;
+}
+
+// ===================================================================
+// safe-write (PRP): create / edit / delete / move against a real server.
+// Every test works in the `Scratch` calendar with its own UID and cleans up.
+// ===================================================================
+
+use std::collections::BTreeSet;
+
+use chrono_tz::Asia::Ho_Chi_Minh;
+
+fn ctx() -> SaveCtx {
+    SaveCtx {
+        now: Utc::now(),
+        local_tz: Ho_Chi_Minh,
+    }
+}
+
+fn utc(y: i32, m: u32, d: u32, h: u32, mi: u32) -> chrono::DateTime<Utc> {
+    Utc.with_ymd_and_hms(y, m, d, h, mi, 0).unwrap()
+}
+
+fn new_event(summary: &str) -> NewEvent {
+    NewEvent {
+        summary: summary.into(),
+        location: Some("Room 1".into()),
+        description: None,
+        timing: Timing::Timed {
+            start: utc(2027, 3, 1, 2, 0),
+            end: utc(2027, 3, 1, 3, 0),
+        },
+        travel: None,
+        reminder: Some(chrono::TimeDelta::minutes(15)),
+    }
+}
+
+/// Creates an event through the save flow and returns the server's copy.
+async fn create_in(c: &CalDavClient, cal: &Url, summary: &str) -> EventResource {
+    c.save_op(
+        None,
+        &SaveOp::Create {
+            calendar: cal.clone(),
+            event: new_event(summary),
+        },
+        &ctx(),
+    )
+    .await
+    .expect("create")
+    .fresh
+    .expect("read back")
+}
+
+async fn cleanup(c: &CalDavClient, r: &EventResource) {
+    // Best effort: the resource may already be gone or moved.
+    let fresh = c.get(&r.href).await;
+    if let Ok(f) = fresh {
+        let _ = c.delete(&r.href, f.etag.as_deref()).await;
+    }
+}
+
+fn retitle(s: &str) -> SaveOp {
+    SaveOp::Edit {
+        target: Target::Master,
+        change: EventChange {
+            summary: Some(s.into()),
+            ..Default::default()
+        },
+    }
+}
+
+/// Unfolded content lines of an `.ics` body, as a set (Radicale reorders lines).
+fn line_set(body: &str) -> BTreeSet<String> {
+    let mut out: Vec<String> = Vec::new();
+    for l in body.split('\n') {
+        let l = l.strip_suffix('\r').unwrap_or(l);
+        if let Some(cont) = l.strip_prefix(' ')
+            && let Some(last) = out.last_mut()
+        {
+            last.push_str(cont);
+        } else if !l.is_empty() {
+            out.push(l.to_owned());
+        }
+    }
+    out.into_iter().collect()
+}
+
+#[tokio::test]
+#[ignore]
+async fn create_reads_back_and_a_second_create_with_the_same_name_conflicts() {
+    let c = client();
+    let scratch = calendar("Scratch").await;
+    let r = create_in(&c, &scratch.url, "created by test").await;
+    assert_eq!(r.master.as_ref().unwrap().summary, "created by test");
+    assert!(r.etag.is_some());
+
+    let name = r
+        .href
+        .path_segments()
+        .unwrap()
+        .next_back()
+        .unwrap()
+        .to_owned();
+    let again = c.create(&scratch.url, &name, &r.raw).await.unwrap_err();
+    assert!(matches!(again, Error::Conflict), "{again}");
+    cleanup(&c, &r).await;
+}
+
+#[tokio::test]
+#[ignore]
+async fn edit_conflict_and_delete_rules_follow_the_etag() {
+    let c = client();
+    let scratch = calendar("Scratch").await;
+    let v1 = create_in(&c, &scratch.url, "v1").await;
+
+    // Right ETag: written, and the server hands out a new one.
+    let v2 = c
+        .save_op(Some(&v1), &retitle("v2"), &ctx())
+        .await
+        .expect("edit")
+        .fresh
+        .expect("fresh");
+    assert_eq!(v2.master.as_ref().unwrap().summary, "v2");
+    assert_ne!(v2.etag, v1.etag);
+
+    // Stale ETag (the phone edited meanwhile): conflict with the server's copy, nothing written.
+    let err = c
+        .save_op(Some(&v1), &retitle("from the old copy"), &ctx())
+        .await
+        .unwrap_err();
+    let SaveError::Conflict { fresh: Some(fresh) } = err else {
+        panic!("expected conflict, got {err:?}");
+    };
+    assert_eq!(fresh.master.as_ref().unwrap().summary, "v2");
+    assert_eq!(fresh.etag, v2.etag);
+
+    // Stale delete: conflict too.
+    let err = c
+        .save_op(Some(&v1), &SaveOp::Delete, &ctx())
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, SaveError::Conflict { fresh: Some(_) }),
+        "{err:?}"
+    );
+    assert!(c.get(&v1.href).await.is_ok(), "still there");
+
+    // Current ETag deletes; deleting again counts as done.
+    c.save_op(Some(&v2), &SaveOp::Delete, &ctx())
+        .await
+        .expect("delete");
+    assert!(matches!(
+        c.get(&v1.href).await.unwrap_err(),
+        Error::NotFound { .. }
+    ));
+    c.delete(&v1.href, v2.etag.as_deref())
+        .await
+        .expect("already gone is ok");
+
+    // An edit of an event deleted elsewhere: conflict without a server copy.
+    let err = c
+        .save_op(Some(&v2), &retitle("x"), &ctx())
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, SaveError::Conflict { fresh: None }),
+        "{err:?}"
+    );
+}
+
+#[tokio::test]
+#[ignore]
+async fn radicale_rewrites_the_file_but_every_line_survives() {
+    // ICS-4: patch an Apple-style event, PUT, GET: compare as sets of unfolded lines.
+    let c = client();
+    let scratch = calendar("Scratch").await;
+    let fixture = include_str!("../../dayflow-ical/tests/fixtures/apple-full.ics")
+        .replace("44444444-5555-4666-8777-888888888888", "rt-apple-full-0001");
+    let ok = c
+        .create(&scratch.url, "rt-apple-full-0001.ics", &fixture)
+        .await
+        .expect("seed");
+    let seeded = c.get(&ok.href).await.expect("get");
+    let cur = dayflow_ical::parse_resource(
+        &seeded.body,
+        scratch.url.clone(),
+        ok.href.clone(),
+        seeded.etag,
+    )
+    .unwrap()
+    .unwrap();
+
+    let saved = c
+        .save_op(Some(&cur), &retitle("Retitled by Dayflow"), &ctx())
+        .await
+        .expect("edit");
+    let fresh = saved.fresh.expect("fresh");
+
+    let (before, after) = (line_set(&seeded.body), line_set(&fresh.raw));
+    let changed = ["SUMMARY:", "SEQUENCE:", "DTSTAMP:", "LAST-MODIFIED:"];
+    for line in &before {
+        if changed.iter().any(|p| line.starts_with(p)) {
+            continue;
+        }
+        assert!(after.contains(line), "line lost in the round trip: {line}");
+    }
+    for want in ["SUMMARY:Retitled by Dayflow", "SEQUENCE:3"] {
+        assert!(after.contains(want), "missing {want}");
+    }
+    cleanup(&c, &fresh).await;
+}
+
+#[tokio::test]
+#[ignore]
+async fn editing_and_deleting_one_occurrence_leaves_the_others() {
+    use dayflow_core::EventTime;
+    use dayflow_core::TzRef;
+    use dayflow_core::recur::expand;
+
+    let c = client();
+    let scratch = calendar("Scratch").await;
+    let fixture = include_str!("../../dayflow-ical/tests/fixtures/apple-recurring.ics")
+        .replace("11111111-2222-4333-8444-555555555555", "rt-series-0001");
+    let ok = c
+        .create(&scratch.url, "rt-series-0001.ics", &fixture)
+        .await
+        .expect("seed");
+    let seeded = c.get(&ok.href).await.expect("get");
+    let cur = dayflow_ical::parse_resource(
+        &seeded.body,
+        scratch.url.clone(),
+        ok.href.clone(),
+        seeded.etag,
+    )
+    .unwrap()
+    .unwrap();
+
+    let rid = |day: u32| EventTime::Zoned {
+        local: chrono::NaiveDate::from_ymd_opt(2026, 9, day)
+            .and_then(|d| d.and_hms_opt(9, 0, 0))
+            .unwrap(),
+        tzid: "Asia/Ho_Chi_Minh".into(),
+        tz: TzRef::Iana(Ho_Chi_Minh),
+    };
+    // Week of 2026-09-14: Mon 14 is EXDATE'd, Tue 15 is the moved override, Wed 16 / Thu 17 / Fri 18 are plain.
+    let week = (utc(2026, 9, 13, 17, 0), utc(2026, 9, 19, 17, 0));
+    let starts = |r: &EventResource| {
+        let mut v: Vec<_> = expand(r, week, &Ho_Chi_Minh)
+            .occurrences
+            .iter()
+            .filter_map(|o| o.start.to_utc(&Ho_Chi_Minh))
+            .collect();
+        v.sort();
+        v
+    };
+    assert_eq!(
+        starts(&cur),
+        [
+            utc(2026, 9, 15, 3, 0),
+            utc(2026, 9, 16, 2, 0),
+            utc(2026, 9, 17, 2, 0),
+            utc(2026, 9, 18, 2, 0)
+        ]
+    );
+
+    // Move Wednesday 16 to 14:00.
+    let moved = c
+        .save_op(
+            Some(&cur),
+            &SaveOp::Edit {
+                target: Target::Occurrence(rid(16)),
+                change: EventChange {
+                    timing: Some(Timing::Timed {
+                        start: utc(2026, 9, 16, 7, 0),
+                        end: utc(2026, 9, 16, 7, 30),
+                    }),
+                    ..Default::default()
+                },
+            },
+            &ctx(),
+        )
+        .await
+        .expect("edit occurrence")
+        .fresh
+        .expect("fresh");
+    // Tue 15 is the existing moved override (10:00 local), Wed 16 now at 14:00 local, Thu/Fri untouched.
+    assert_eq!(
+        starts(&moved),
+        [
+            utc(2026, 9, 15, 3, 0),
+            utc(2026, 9, 16, 7, 0),
+            utc(2026, 9, 17, 2, 0),
+            utc(2026, 9, 18, 2, 0)
+        ]
+    );
+    let master = moved.master.as_ref().unwrap();
+    assert_eq!(master.rrule, cur.master.as_ref().unwrap().rrule);
+    assert_eq!(master.exdates.len(), 5, "master untouched");
+
+    // Delete Thursday 17.
+    let gone = c
+        .save_op(Some(&moved), &SaveOp::DeleteOccurrence(rid(17)), &ctx())
+        .await
+        .expect("delete occurrence")
+        .fresh
+        .expect("fresh");
+    assert_eq!(
+        starts(&gone),
+        [
+            utc(2026, 9, 15, 3, 0),
+            utc(2026, 9, 16, 7, 0),
+            utc(2026, 9, 18, 2, 0)
+        ]
+    );
+    assert_eq!(gone.master.as_ref().unwrap().exdates.len(), 6);
+    cleanup(&c, &gone).await;
+}
+
+#[tokio::test]
+#[ignore]
+async fn move_to_another_calendar_and_stale_etag_conflict() {
+    let c = client();
+    let (scratch, personal) = (calendar("Scratch").await, calendar("Personal").await);
+    let r = create_in(&c, &scratch.url, "to move").await;
+
+    // Stale ETag: refused before anything moves.
+    let err = c
+        .move_to(&r.href, Some("\"stale\""), &personal.url)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, Error::Conflict), "{err}");
+    assert!(c.get(&r.href).await.is_ok(), "still in Scratch");
+
+    let saved = c
+        .save_op(
+            Some(&r),
+            &SaveOp::Move {
+                dest: personal.url.clone(),
+            },
+            &ctx(),
+        )
+        .await
+        .expect("move");
+    let moved = saved.fresh.expect("fresh");
+    assert!(moved.href.as_str().starts_with(personal.url.as_str()));
+    assert!(matches!(
+        c.get(&r.href).await.unwrap_err(),
+        Error::NotFound { .. }
+    ));
+    cleanup(&c, &moved).await;
+}
+
+/// Why `move_to` checks the ETag itself: Radicale 3.9.3 accepts a `MOVE` whose
+/// `If-Match` does not match. If this starts failing, Radicale fixed it and the
+/// extra `GET` in `move_to` can go.
+#[tokio::test]
+#[ignore]
+async fn radicale_ignores_if_match_on_move() {
+    let c = client();
+    let (scratch, personal) = (calendar("Scratch").await, calendar("Personal").await);
+    let r = create_in(&c, &scratch.url, "move probe").await;
+    let dest = personal
+        .url
+        .join(r.href.path_segments().unwrap().next_back().unwrap())
+        .unwrap();
+
+    let resp = reqwest::Client::new()
+        .request(
+            reqwest::Method::from_bytes(b"MOVE").unwrap(),
+            r.href.clone(),
+        )
+        .basic_auth("test", Some("test"))
+        .header("Destination", dest.as_str())
+        .header("Overwrite", "F")
+        .header("If-Match", "\"definitely-not-the-etag\"")
+        .send()
+        .await
+        .unwrap();
+    eprintln!("MOVE with a wrong If-Match: HTTP {}", resp.status());
+    assert!(
+        resp.status().is_success(),
+        "Radicale now honours If-Match on MOVE (HTTP {}): simplify move_to",
+        resp.status()
+    );
+    let moved = dayflow_core::EventResource { href: dest, ..r };
+    cleanup(&c, &moved).await;
+}
+
+#[tokio::test]
+#[ignore]
+async fn write_to_a_read_only_calendar_is_forbidden_not_an_auth_failure() {
+    let c = client();
+    let ro = calendar("Read only").await;
+    let err = c
+        .save_op(
+            None,
+            &SaveOp::Create {
+                calendar: ro.url.clone(),
+                event: new_event("nope"),
+            },
+            &ctx(),
+        )
+        .await
+        .unwrap_err();
+    let SaveError::Dav(e) = &err else {
+        panic!("expected a DAV error, got {err:?}");
+    };
+    assert!(matches!(e, Error::Forbidden), "{e}");
+    assert_eq!(e.kind(), ErrorKind::Rejected, "must not read as Auth");
+
+    // Reading still works, so the calendar does not look broken.
+    let r = c
+        .fetch_events(&ro.url, range((2026, 9, 28), (2026, 10, 5)))
+        .await
+        .unwrap();
+    assert!(!r.resources.is_empty() || r.skipped.is_empty());
 }

@@ -13,6 +13,7 @@ chrono-tz.workspace = true
 dayflow-core.workspace = true
 thiserror.workspace = true
 url.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

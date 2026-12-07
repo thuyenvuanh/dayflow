@@ -47,10 +47,24 @@ put() { # calendar fixture [unique-uid]
     -H 'Content-Type: text/calendar; charset=utf-8' --data-binary "@$file" >/dev/null
 }
 
+# Rights: the owner `test` may write everywhere except in the `readonly`
+# calendar, which backs the "403 is not an auth failure" test. The user `seed`
+# (not used by the tests) fills it, since Radicale reads this file only at start.
+write_rights() {
+  {
+    printf '[seed]\nuser: seed\ncollection: test(/.*)?\npermissions: RrWw\n\n'
+    printf '[root]\nuser: .+\ncollection:\npermissions: R\n\n'
+    printf '[principal]\nuser: .+\ncollection: {user}\npermissions: RW\n\n'
+    printf '[readonly]\nuser: .+\ncollection: {user}/readonly\npermissions: r\n\n'
+    printf '[calendars]\nuser: .+\ncollection: {user}/[^/]+\npermissions: rw\n'
+  } > "$WORK/rights"
+}
+
 start() {
   stop
   rm -rf "$WORK"; mkdir -p "$WORK/data"
-  echo "test:test" > "$WORK/users"
+  printf "test:test\nseed:seed\n" > "$WORK/users"
+  write_rights
   local bin="radicale"
   if ! command -v radicale >/dev/null; then
     python3 -m venv "$WORK/venv"
@@ -60,7 +74,8 @@ start() {
   "$bin" --server-hosts "127.0.0.1:$PORT" \
     --storage-filesystem-folder "$WORK/data" \
     --auth-type htpasswd --auth-htpasswd-filename "$WORK/users" \
-    --auth-htpasswd-encryption plain >"$WORK/radicale.log" 2>&1 &
+    --auth-htpasswd-encryption plain \
+    --rights-type from_file --rights-file "$WORK/rights" >"$WORK/radicale.log" 2>&1 &
   echo $! > "$WORK/pid"
   for _ in $(seq 50); do
     curl -s -o /dev/null -u "$AUTH" "$BASE/" && break
@@ -70,11 +85,14 @@ start() {
   mkcal work "Work" "#0969DAFF" '<C:comp name="VEVENT"/>'
   mkcal personal "Personal" "#1A7F37FF" '<C:comp name="VEVENT"/>'
   mkcal todos "Todos" "" '<C:comp name="VTODO"/>'
+  mkcal scratch "Scratch" "" '<C:comp name="VEVENT"/>'
   put work apple-recurring.ics
   put work apple-simple.ics
   put work all-day.ics aaaaaaaa-0000-4000-8000-000000000001
   put personal floating.ics aaaaaaaa-0000-4000-8000-000000000002
   put personal duration.ics aaaaaaaa-0000-4000-8000-000000000003
+  AUTH="seed:seed" mkcal readonly "Read only" "" '<C:comp name="VEVENT"/>'
+  AUTH="seed:seed" put readonly apple-simple.ics aaaaaaaa-0000-4000-8000-000000000004
   echo "export DAYFLOW_TEST_RADICALE_URL=$BASE/"
 }
 

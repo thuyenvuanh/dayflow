@@ -255,6 +255,16 @@ danger, `trash`). "Nhân bản" (`copy`, gợi ý `Ctrl D`) thêm ở
 
 1. Hàm thuần: parse giờ, parse/định dạng ngày, lưới tháng, validate, dựng
    `EventChange`/`NewEvent` từ form + test.
+   Kèm 2 việc hoãn từ review `safe-write` (PR #24):
+   - **Alarm hỏng**: `VALARM` có `ACTION` khác `NONE` mà không map được
+     (thiếu/hỏng `TRIGGER`) hiện bị bỏ qua, nên form mở ô nhắc nhở và đặt
+     nhắc nhở sẽ thêm alarm thứ hai. Sửa: `EventData` đếm số alarm thấy được
+     bị bỏ qua; `reminder_state` trả `Locked(Unsupported)` khi số đó > 0, và
+     `patch_reminder` trả `EditError::UnsupportedAlarm` (cùng kiểm tra).
+   - **`VTIMEZONE` cho zone có DST**: thêm một `STANDARD` mở đầu
+     (`DTSTART:19700101T000000`, `TZOFFSETFROM` = `TZOFFSETTO` = offset trước
+     lần đổi giờ đầu tiên) để giờ trước lần đổi đó có offset xác định. Zone của
+     owner (`Asia/Ho_Chi_Minh`) không bị ảnh hưởng.
 2. `time_field`, `date_field` (popover lịch tháng) + kit bổ sung nếu cần.
 3. Form: bố cục, mở/đóng, Tab order, Ctrl+Enter/Esc; TRV-2.
 4. `write_driver` + `PendingWrites` trong app; nút Tạo, Sửa, Xoá.
@@ -276,7 +286,9 @@ danger, `trash`). "Nhân bản" (`copy`, gợi ý `Ctrl D`) thêm ở
   giữ thời lượng; cả ngày → `Timing::AllDay { first, last }` đúng; travel
   preset/tuỳ chỉnh/không; nhắc nhở; form không đổi gì → change rỗng.
 - Form từ `EventData`: travel 45 phút → Tuỳ chỉnh 45; nhiều alarm → `Locked`;
-  alarm `PT9H` của event cả ngày, `RELATED=END`, tuyệt đối → `Locked`.
+  alarm `PT9H` của event cả ngày, `RELATED=END`, tuyệt đối → `Locked`;
+  alarm hỏng (`TRIGGER` không đọc được) → `Locked`, ghi nhắc nhở → `UnsupportedAlarm`.
+- `VTIMEZONE` của `Europe/Berlin`: có `STANDARD` mở đầu, giờ 01/01 năm trước có offset `+0100`.
 - Focus (E2): mở popover ngày trong Dialog rồi `Esc`/chọn ngày → focus về ô
   ngày; đóng Dialog → focus về nút đã mở nó (`FocusChain::open_dialog` xếp chồng).
 - `conflict_rows` → hàng hiển thị (ô khác nhau đánh dấu).

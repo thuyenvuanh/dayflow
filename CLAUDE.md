@@ -33,8 +33,8 @@ Dayflow reads and updates that calendar from a PC with a polished UI.
 ```
 crates/
   dayflow-core/    domain model (Calendar, Event) + AppConfig. No IO beyond config file.
-  dayflow-ical/    lossless iCalendar tree (byte-identical round trip) + mapping to core model.
-  dayflow-caldav/  CalDAV client (PROPFIND/REPORT/PUT). Depends on core; will use ical.
+  dayflow-ical/    lossless iCalendar tree (byte-identical round trip) + mapping to core model + patch writer (edit.rs), new_event/duplicate (create.rs), VTIMEZONE.
+  dayflow-caldav/  CalDAV client (PROPFIND/REPORT, PUT/DELETE/MOVE with If-Match, save flow). Depends on core + ical.
   dayflow-app/     iced desktop app, binary `dayflow`. app.rs = state/update, ui/ = views, ui/kit/ = Primer UI kit.
 docs/              PRD.md, DESIGN.md, FEATURES.md, images/
 PRPs/              feature plans
@@ -67,6 +67,8 @@ eval "$(scripts/radicale-test.sh start)"    # installs Radicale 3.9.3 in a venv,
 cargo test -p dayflow-caldav --test radicale -- --ignored --nocapture --test-threads=1
 scripts/radicale-test.sh stop
 ```
+
+Edit one event on a scratch calendar (`--dry-run` prints the changed lines): `DAYFLOW_PASSWORD=... cargo run -p dayflow-caldav --example edit -- <url> <user> <href> --summary ... [--dry-run]`.
 
 Probe a real server (never commit its URL): `DAYFLOW_PASSWORD=... cargo run -p
 dayflow-caldav --example probe -- <url> <user> [--watch <seconds>]`.
@@ -130,4 +132,12 @@ set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug
 - 2026-12-07: PRP `safe-write` re-checked against the week-view code (section
   "Cập nhật sau week-view", U1-U9; new question Q5).
 - 2026-12-07: PRP `safe-write` approved (Q1-Q5 defaults).
-- Next: implement `safe-write` (PR A offline, PR B CalDAV).
+- 2026-12-07: PRP `safe-write` implemented (M3 data layer, no UI): `core::change`
+  (EventChange/diff/conflict_rows), `core::pending` (PendingWrites, WriteQueue),
+  `ical::edit` (lossless patch, REC-2/3), `ical::create` (new_event/duplicate),
+  `ical::vtimezone`, `caldav::write`/`save` (If-Match everywhere, `412` ->
+  Conflict, `403` -> Forbidden not Auth), `SyncState::upsert/remove` + tombstones,
+  example `edit`, 12 Radicale write tests, ADR D7. Finding: Radicale 3.9.3 ignores
+  `If-Match` on `MOVE` (`move_to` checks the ETag itself). Pending owner: manual
+  checklist on a scratch calendar, spike S3 (Windows zone name), `DAYFLOW_REAL_ICS` run.
+- Next: `event-form` (wires `prepare`/`save_op`, `PendingWrites::overlay`, conflict dialog).

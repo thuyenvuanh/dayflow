@@ -1,6 +1,6 @@
 # PRP: Safe write (ghi an toàn, không mất dữ liệu)
 
-Status: approved 2026-12-07 (owner chốt Q1–Q5 theo đề xuất). Đã rà lại theo code `week-view` (PR #22) ngày 2026-12-07, xem "Cập nhật sau week-view"
+Status: implemented 2026-12-07, chờ owner chạy checklist thủ công trên lịch thử (owner chốt Q1–Q5 theo đề xuất). Đã rà lại theo code `week-view` (PR #22) ngày 2026-12-07, xem "Cập nhật sau week-view"
 PRD ref: R3 (tạo/sửa/xoá: phần dữ liệu), R7 (sửa/xoá một lần), R8 (giữ nguyên dữ liệu lạ, ETag); mục tiêu 3 "không mất dữ liệu"
 Features: ICS-3, ICS-4, ICS-5, DAV-4, DAV-5, CORE-2, REC-2, REC-3
 Milestone: M3 (Sửa an toàn). Cỡ: ~3 tuần (cộng từ FEATURES: 13–17 ngày), 2 PR:
@@ -494,3 +494,58 @@ và dời giờ trong bộ nhớ, kiểm diff dòng như bảng trên. Owner ch�
 | Q3 | **Owner chốt**: bỏ "index theo ngày" khỏi CORE-2 cho tới khi đo thấy chậm? | Bỏ, ghi lại trong FEATURES |
 | Q4 | **Owner chốt**: `SEQUENCE` tăng với **mọi** thay đổi (đơn giản, theo FEATURES) hay chỉ khi đổi giờ (đúng RFC hơn)? | Mọi thay đổi; không hại vì owner không dùng mời họp |
 | Q5 | **Owner chốt** (mới, U6): khi app không xác định được múi giờ PC (`LocalZone.fallback`, đang hiện `UTC`), có cho tạo event / đổi giờ không? | Không: khoá tạo và đổi giờ, vẫn cho sửa tiêu đề/địa điểm/ghi chú; banner gợi ý đặt `[ui] timezone`. Phần UI làm ở `event-form` |
+
+## Kết quả triển khai (2026-12-07)
+
+Đã làm đủ PR A (bước 0–4) và PR B (bước 5–10) trên một branch. Test: workspace
+xanh, clippy `-D warnings`, fmt; 12 test Radicale (`--ignored`) xanh trên
+Radicale 3.9.3 local; ví dụ `edit` chạy thật (tạo → sửa + dời + travel → xoá) với Radicale.
+
+**Phát hiện khi chạy thật**
+
+- **Radicale 3.9.3 bỏ qua `If-Match` trên `MOVE`**: `MOVE` với ETag sai vẫn trả
+  `201`. `MOVE` chạy được nên Q2 giữ nguyên (không khoá ô Lịch), nhưng
+  `move_to` tự `GET` kiểm ETag trước khi gửi `MOVE`. Hậu quả của khe hở giữa
+  `GET` và `MOVE` chỉ là chuyển bản mới hơn sang lịch khác, không ghi đè gì.
+  Test `radicale_ignores_if_match_on_move` ghi lại hành vi này và sẽ đỏ nếu
+  Radicale sửa, lúc đó bỏ được `GET` thừa.
+- Radicale ghi lại file khi `PUT`: `GET` không trả đúng byte đã gửi; test ICS-4
+  so theo **tập** dòng đã unfold (mọi `X-*`, `VALARM`, `VTIMEZONE` còn đủ).
+- File `rights` của Radicale đọc **một lần lúc khởi động** và dùng khoá
+  `permissions` (số nhiều). Lịch chỉ đọc `readonly` được nạp bằng user `seed`
+  (không dùng trong test) vì user `test` bị khoá ghi ở đó.
+
+**Lệch nhỏ so với plan (đã cập nhật ở các mục trên nếu liên quan)**
+
+| Plan | Thực tế | Lý do |
+|---|---|---|
+| `conflict_rows(mine, base, fresh)` | thêm tham số `local_tz` | định dạng giờ cho dialog |
+| `PendingWrites::commit(op, fresh)` | `commit(op) -> bool` | app tự `upsert`/`remove` vào `SyncState`; thêm `WriteQueue<T>` (một lần ghi mỗi href, hàng đợi 1) |
+| `save(client, current, op, ctx)` | `prepare(current, &op, &ctx) -> Prepared` (thuần) + `CalDavClient::save(&Prepared)` + `save_op(current, &op, &ctx)` (gộp, `GET` lại khi thiếu ETag) | app cần `Prepared.after` cho lớp chờ trước khi gửi |
+| `SaveOp::Create { calendar, resource: NewResource }` | `Create { calendar, event: NewEvent }`, thêm `Duplicate { calendar, from, timing }` | app không dùng `dayflow-ical` (U1); `duplicate` phục vụ INT-4/5, PLAN-2 |
+| `WriteCtx` (ical) | caldav có `SaveCtx { now, local_tz }` | cùng lý do |
+| `Error::Rejected` cho tên file lạ | `Rejected { status: 400 }` khi file name ngoài `[A-Za-z0-9._-]` | không cho tên file thoát khỏi collection |
+| — | `NoEtag` kiểm ở `update`/`delete`/`move_to` (nhận `Option<&str>`) | không có đường nào gửi ghi không điều kiện |
+| — | `send_write` từ chối URL khác origin của server | không gửi credentials sang host lạ |
+
+**Giới hạn đã biết (để `event-form` / `planning-interactions` xử lý)**
+
+- `apply_change` với `Target::Master` trên chuỗi lặp sửa cả `DTSTART` của chuỗi
+  ("sửa tất cả các lần" nằm ngoài phạm vi): UI không được đưa ra lựa chọn đó,
+  chỉ `Occurrence`.
+- `EventChange::diff` chỉ nhận form khi ô nhắc nhở không bị khoá
+  (`reminder_state` trả `Locked`); form dùng hàm này để khoá ô.
+- Spike S3 (tên múi giờ Windows) **chưa chạy**: phải chạy trước checklist thủ
+  công `edit --create` trên máy owner (`--tz` cho phép ép zone khi thử).
+- Chưa nối `PendingWrites::overlay` vào `display::build` (việc của `event-form`, U7).
+
+**Việc còn lại cho owner**: checklist "Thủ công" trên lịch thử; chạy
+`DAYFLOW_REAL_ICS=<thư mục> cargo test -p dayflow-ical --test edit -- --ignored`
+với `Work.ics` đã export.
+
+### Review PR #24 (follow-ups)
+
+- M1 fixed: when the read-back `GET` fails, `Saved.fresh` is the sent copy with `etag: None` (next `save_op` re-reads the ETag).
+- M2 fixed: `Target::Master` on a series with `RRULE`/`RDATE` -> `EditError::WholeSeries`.
+- `MOVE` `412` -> `Rejected { status: 412 }` (destination already has the file); `Prepared.source_calendar` is `pub`; `Unauthorized` message mentions 403 on reads.
+- Deferred to `event-form`: unparseable `VALARM` should lock the reminder (`Locked(Unsupported)`; needs a skipped-alarm count in `EventData`); `VTIMEZONE` leading `STANDARD` observance for DST zones.

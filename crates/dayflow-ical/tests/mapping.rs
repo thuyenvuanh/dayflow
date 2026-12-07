@@ -254,3 +254,18 @@ fn overrides_only_resource_has_no_master() {
     assert_eq!(r.overrides.len(), 1);
     assert_eq!(r.single_occurrence(), None);
 }
+
+#[test]
+fn range_this_and_future_is_flagged() {
+    let r = must("range-future");
+    assert!(!r.master.as_ref().expect("master").range_this_and_future);
+    assert_eq!(r.overrides.len(), 1);
+    assert!(r.overrides[0].range_this_and_future);
+    // Other fixtures never set it.
+    assert!(
+        !must("apple-recurring")
+            .overrides
+            .iter()
+            .any(|o| o.range_this_and_future)
+    );
+}

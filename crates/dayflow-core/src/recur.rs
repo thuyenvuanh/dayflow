@@ -32,6 +32,13 @@ pub fn expand(
     local_tz: &Tz,
 ) -> Expansion {
     let mut out = Expansion::default();
+    if res.overrides.iter().any(|o| o.range_this_and_future) {
+        out.warnings.push(format!(
+            "{} has a RANGE=THISANDFUTURE override: shown as a single-occurrence change, \
+             later occurrences are not adjusted",
+            res.uid
+        ));
+    }
     let Some(master) = &res.master else {
         // Overrides only: show each as a plain event.
         for (i, ov) in res.overrides.iter().enumerate() {

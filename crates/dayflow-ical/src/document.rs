@@ -84,6 +84,30 @@ impl Component {
         }
     }
 
+    /// A new, empty component whose `BEGIN`/`END` lines use `le`.
+    pub(crate) fn build(name: &str, le: LineEnding) -> Self {
+        let line = |kw: &str| {
+            let mut v = format!("{kw}:{name}").into_bytes();
+            v.extend_from_slice(le.as_bytes());
+            v
+        };
+        Self {
+            name: name.to_ascii_uppercase(),
+            begin_raw: line("BEGIN"),
+            children: Vec::new(),
+            end_raw: line("END"),
+        }
+    }
+
+    /// Append a property after the existing children.
+    pub(crate) fn push_property(&mut self, prop: Property) {
+        self.children.push(Node::Property(prop));
+    }
+
+    pub(crate) fn push_component(&mut self, c: Component) {
+        self.children.push(Node::Component(c));
+    }
+
     pub fn nodes(&self) -> &[Node] {
         &self.children
     }
@@ -200,6 +224,21 @@ impl Property {
     pub fn set_value(&mut self, value: String) {
         self.value = value;
         self.raw = None;
+    }
+
+    /// Drop a parameter; the line is rebuilt when it was present.
+    pub fn remove_param(&mut self, name: &str) {
+        let before = self.params.len();
+        self.params.retain(|p| !p.name.eq_ignore_ascii_case(name));
+        if self.params.len() != before {
+            self.raw = None;
+        }
+    }
+
+    /// Builder form of [`Property::set_param`].
+    pub(crate) fn with_param(mut self, name: &str, value: &str) -> Self {
+        self.set_param(name, value);
+        self
     }
 
     pub fn set_param(&mut self, name: &str, value: &str) {

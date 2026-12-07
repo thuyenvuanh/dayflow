@@ -101,6 +101,26 @@ pub fn map_resource(
     }))
 }
 
+/// Parse one date/date-time property (with its `TZID` resolved against `calendar`).
+pub(crate) fn time_of(prop: &Property, calendar: &Component) -> Option<EventTime> {
+    let mut ctx = Ctx {
+        calendar,
+        warnings: Vec::new(),
+        unresolved: Vec::new(),
+    };
+    ctx.time(prop, prop.value())
+}
+
+/// Map one `VALARM`; `None` when it is incomplete or unparseable.
+pub(crate) fn alarm_of(a: &Component) -> Option<Alarm> {
+    let mut ctx = Ctx {
+        calendar: a,
+        warnings: Vec::new(),
+        unresolved: Vec::new(),
+    };
+    ctx.alarm(a)
+}
+
 struct Ctx<'a> {
     calendar: &'a Component,
     warnings: Vec<String>,
@@ -188,6 +208,10 @@ impl Ctx<'_> {
             .time(start_prop, start_prop.value())
             .ok_or_else(|| MapError::InvalidDtStart(start_prop.value().to_owned()))?;
         let recurrence_id = self.time_prop(ev, "RECURRENCE-ID");
+        let range_this_and_future = ev.property("RECURRENCE-ID").is_some_and(|p| {
+            p.param("RANGE")
+                .is_some_and(|r| r.eq_ignore_ascii_case("THISANDFUTURE"))
+        });
         let (end, end_source) = self.end(ev, &start);
 
         let text = |name: &str| ev.property(name).map(|p| unescape_text(p.value()));
@@ -210,6 +234,7 @@ impl Ctx<'_> {
 
         Ok(EventData {
             recurrence_id,
+            range_this_and_future,
             summary: text("SUMMARY").unwrap_or_default(),
             description: text("DESCRIPTION"),
             location: text("LOCATION"),
