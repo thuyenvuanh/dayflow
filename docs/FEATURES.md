@@ -174,7 +174,7 @@ M3 lẫn M4, nên ICS-0 nên làm đầu tiên, song song với DAV-1. KIT khôn
 thuộc dữ liệu nên làm song song được với ICS và DAV, nhưng phải xong trước
 `week-view`.
 
-Đề xuất PRP (mỗi PRP = 1 PR, cỡ ~1 tuần), theo thứ tự làm. `ui-kit` đứng
+Đề xuất PRP (mỗi PRP 1–2 PR; cỡ thực tế ghi trong từng PRP, từ ~2 đến ~3,5 tuần), theo thứ tự làm. `ui-kit` đứng
 trước `week-view` (owner đồng ý 2026-12-06). Màn hình thiết lập (CFG-1) chuyển
 sang `week-view` vì cần control của KIT:
 
@@ -188,6 +188,12 @@ sang `week-view` vì cần control của KIT:
 | `event-form` | UI-6, UI-7, UI-8, OPS-3 | M3 |
 | `planning-interactions` | INT-1..INT-6, TRV-2, TRV-3 | M4 |
 | `plan-mode` | PLAN-1..PLAN-4 | M5 |
+
+Trạng thái PRP (2026-12-07): `ics-lossless`, `caldav-read`, `ui-kit` xong;
+`week-view`, `safe-write`, `event-form`, `planning-interactions`, `plan-mode`
+đã viết (draft, chờ owner duyệt, mỗi PRP có mục câu hỏi cần chốt). Đề xuất
+trong `event-form` Q1: chuyển TRV-2 sang `event-form` vì form trong design đã
+có trường travel time. P1-NOTIF, P1-DARK, OPS-4 chưa thuộc PRP nào.
 
 ## Quyết định của owner
 
