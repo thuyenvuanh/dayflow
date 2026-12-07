@@ -166,6 +166,25 @@ pub struct Occurrence {
     pub start: EventTime,
     pub end: EventTime,
     pub is_override: bool,
+    /// Index into `EventResource::overrides` for an override; `None` = master data.
+    pub override_index: Option<usize>,
+}
+
+/// Stable identity of one displayed occurrence: selection, popover, drag & drop.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OccKey {
+    pub href: Url,
+    /// `None` for a non-recurring event.
+    pub recurrence_id: Option<EventTime>,
+}
+
+impl Occurrence {
+    pub fn key(&self) -> OccKey {
+        OccKey {
+            href: self.href.clone(),
+            recurrence_id: self.recurrence_id.clone(),
+        }
+    }
 }
 
 impl EventResource {
@@ -188,7 +207,16 @@ impl EventResource {
             start: m.start.clone(),
             end: m.end.clone(),
             is_override: false,
+            override_index: None,
         })
+    }
+
+    /// The `EventData` an occurrence displays (override or master).
+    pub fn data_of(&self, occ: &Occurrence) -> Option<&EventData> {
+        match occ.override_index {
+            Some(i) => self.overrides.get(i),
+            None => self.master.as_ref(),
+        }
     }
 }
 

@@ -1,0 +1,319 @@
+//! Canvas drawing for the week/day grid. Colors come from the kit tokens only.
+
+use chrono::{Datelike, NaiveDate, Timelike};
+use iced::advanced::text::{self as adv, Paragraph as _};
+use iced::widget::canvas::{self, Frame, LineDash, Path, Stroke};
+use iced::{Color, Pixels, Point, Rectangle, Size, alignment};
+
+use crate::display::DisplayEvent;
+use crate::ui::kit::calendar::CalendarPaint;
+use crate::ui::kit::metrics::{RADIUS_SMALL, alpha, grid as g};
+use crate::ui::kit::tokens::Tokens;
+use crate::ui::kit::typography;
+use dayflow_core::duration::format_duration_vi;
+use iced::font::Weight;
+
+pub const WEEKDAYS: [&str; 7] = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+
+type Para = <iced::Renderer as adv::Renderer>::Paragraph;
+
+fn font(bold: bool) -> iced::Font {
+    if bold {
+        typography::font(Weight::Semibold)
+    } else {
+        typography::default_font()
+    }
+}
+
+/// Width of `s` as the renderer would lay it out (spike S1, option a).
+pub fn measure(s: &str, size: f32, bold: bool) -> f32 {
+    Para::with_text(adv::Text {
+        content: s,
+        bounds: Size::INFINITE,
+        size: Pixels(size),
+        line_height: adv::LineHeight::Absolute(Pixels(g::CHIP_LINE)),
+        font: font(bold),
+        align_x: adv::Alignment::Left,
+        align_y: alignment::Vertical::Top,
+        shaping: adv::Shaping::Advanced,
+        wrapping: adv::Wrapping::None,
+    })
+    .min_width()
+}
+
+/// `s` cut to `max_w` with a trailing "…".
+pub fn fit(s: &str, max_w: f32, size: f32, bold: bool) -> String {
+    if max_w <= 0.0 {
+        return String::new();
+    }
+    if measure(s, size, bold) <= max_w {
+        return s.to_owned();
+    }
+    let chars: Vec<char> = s.chars().collect();
+    let (mut lo, mut hi) = (0usize, chars.len());
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        let cand: String = chars[..mid].iter().collect::<String>() + "…";
+        if measure(&cand, size, bold) <= max_w {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    if lo == 0 {
+        return "…".into();
+    }
+    chars[..lo].iter().collect::<String>() + "…"
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn text(
+    frame: &mut Frame,
+    content: &str,
+    at: Point,
+    color: Color,
+    size: f32,
+    bold: bool,
+    max_w: f32,
+    align: iced::Alignment,
+) {
+    let shown = fit(content, max_w, size, bold);
+    if shown.is_empty() {
+        return;
+    }
+    frame.fill_text(canvas::Text {
+        content: shown,
+        position: at,
+        color,
+        size: Pixels(size),
+        line_height: adv::LineHeight::Absolute(Pixels(g::CHIP_LINE)),
+        font: font(bold),
+        align_x: match align {
+            iced::Alignment::End => adv::Alignment::Right,
+            iced::Alignment::Center => adv::Alignment::Center,
+            iced::Alignment::Start => adv::Alignment::Left,
+        },
+        align_y: alignment::Vertical::Top,
+        shaping: adv::Shaping::Advanced,
+        ..canvas::Text::default()
+    });
+}
+
+pub fn hhmm(t: chrono::NaiveDateTime) -> String {
+    format!("{:02}:{:02}", t.hour(), t.minute())
+}
+
+pub fn weekday_label(d: NaiveDate) -> &'static str {
+    WEEKDAYS[d.weekday().num_days_from_monday() as usize]
+}
+
+/// "09:00 – 10:30", with "(T7)" after an end on another day.
+pub fn time_range_label(e: &DisplayEvent) -> String {
+    let end_day = if e.end.time() == chrono::NaiveTime::MIN {
+        e.end.date() - chrono::Days::new(1)
+    } else {
+        e.end.date()
+    };
+    let suffix = if end_day != e.start.date() {
+        format!(" ({})", weekday_label(end_day))
+    } else {
+        String::new()
+    };
+    format!("{} – {}{}", hhmm(e.start), hhmm(e.end), suffix)
+}
+
+/// Hour lines, 30-minute dashes and the off-hours tint.
+pub fn background(frame: &mut Frame, t: &Tokens, width: f32, ndays: usize, day_w: f32) {
+    let height = g::HOUR_HEIGHT * 24.0;
+    // Outside working hours.
+    for (from, to) in [(0, g::WORK_START_HOUR), (g::WORK_END_HOUR, 24)] {
+        frame.fill_rectangle(
+            Point::new(g::TIME_COLUMN, f32::from(from) * g::HOUR_HEIGHT),
+            Size::new(
+                width - g::TIME_COLUMN,
+                f32::from(to - from) * g::HOUR_HEIGHT,
+            ),
+            t.bg_inset,
+        );
+    }
+    for h in 0..24u16 {
+        let y = f32::from(h) * g::HOUR_HEIGHT;
+        if h > 0 {
+            frame.stroke(
+                &Path::line(Point::new(g::TIME_COLUMN, y), Point::new(width, y)),
+                Stroke::default()
+                    .with_color(t.border_default)
+                    .with_width(1.0),
+            );
+            text(
+                frame,
+                &format!("{h:02}:00"),
+                Point::new(g::TIME_COLUMN - g::CHIP_PAD_X, y - g::CHIP_LINE / 2.0),
+                t.fg_muted,
+                g::HOUR_LABEL_TEXT,
+                false,
+                g::TIME_COLUMN,
+                iced::Alignment::End,
+            );
+        }
+        let half = y + g::HOUR_HEIGHT / 2.0;
+        frame.stroke(
+            &Path::line(Point::new(g::TIME_COLUMN, half), Point::new(width, half)),
+            Stroke {
+                line_dash: LineDash {
+                    segments: &[g::DASH, g::DASH],
+                    offset: 0,
+                },
+                ..Stroke::default().with_color(t.border_muted).with_width(1.0)
+            },
+        );
+    }
+    for i in 0..=ndays {
+        let x = g::TIME_COLUMN + day_w * i as f32;
+        frame.stroke(
+            &Path::line(Point::new(x, 0.0), Point::new(x, height)),
+            Stroke::default().with_color(t.border_muted).with_width(1.0),
+        );
+    }
+}
+
+fn round(r: Rectangle) -> Path {
+    Path::rounded_rectangle(r.position(), r.size(), RADIUS_SMALL.into())
+}
+
+/// Striped travel strip with its duration label.
+pub fn travel(frame: &mut Frame, t: &Tokens, p: &CalendarPaint, r: Rectangle, e: &DisplayEvent) {
+    let _ = t;
+    frame.fill(&round(r), p.stripe);
+    frame.with_clip(r, |f| {
+        let step = g::DASH * 4.0;
+        let mut x = r.x - r.height;
+        while x < r.x + r.width {
+            f.stroke(
+                &Path::line(Point::new(x, r.y + r.height), Point::new(x + r.height, r.y)),
+                Stroke::default().with_color(p.stripe).with_width(2.0),
+            );
+            x += step;
+        }
+    });
+    if let Some(d) = e.data.travel_time {
+        let label = format_duration_vi(d);
+        let c = alpha(p.bar, 1.0);
+        text(
+            frame,
+            &label,
+            Point::new(
+                r.x + g::CHIP_PAD_X,
+                r.y + (r.height - g::CHIP_LINE).max(0.0) / 2.0,
+            ),
+            c,
+            g::CHIP_TEXT,
+            false,
+            r.width - g::CHIP_PAD_X * 2.0,
+            iced::Alignment::Start,
+        );
+    }
+}
+
+/// Chip: color bar, tint, then text by available height (see PRP "Spec").
+pub fn chip(
+    frame: &mut Frame,
+    t: &Tokens,
+    p: &CalendarPaint,
+    r: Rectangle,
+    e: &DisplayEvent,
+    detailed: bool,
+) {
+    frame.fill(&round(r), p.tint);
+    frame.fill_rectangle(r.position(), Size::new(g::CHIP_BAR, r.height), p.bar);
+    let x = r.x + g::CHIP_BAR + g::CHIP_PAD_X - 3.0;
+    let w = r.width - (x - r.x) - 4.0;
+    let mut y = r.y + g::CHIP_PAD_Y;
+    let minutes = r.height / g::HOUR_HEIGHT * 60.0;
+    let title = if e.data.summary.is_empty() {
+        "(Không tiêu đề)"
+    } else {
+        &e.data.summary
+    };
+    frame.with_clip(r, |f| {
+        let line = |f: &mut Frame, s: &str, c: Color, bold: bool, y: f32| {
+            text(
+                f,
+                s,
+                Point::new(x, y),
+                c,
+                g::CHIP_TEXT,
+                bold,
+                w,
+                iced::Alignment::Start,
+            );
+        };
+        if minutes >= 44.0 {
+            line(f, title, t.fg_default, true, y);
+            y += g::CHIP_LINE;
+            line(f, &time_range_label(e), t.fg_muted, false, y);
+            y += g::CHIP_LINE;
+            let room = |y: f32| y + g::CHIP_LINE <= r.y + r.height;
+            if minutes >= 59.0
+                && let Some(loc) = e.data.location.as_deref().and_then(|l| l.lines().next())
+                && room(y)
+            {
+                line(f, loc, t.fg_muted, false, y);
+                y += g::CHIP_LINE;
+            }
+            if detailed
+                && let Some(note) = e.data.description.as_deref().and_then(|l| l.lines().next())
+                && room(y)
+            {
+                line(f, note, t.fg_muted, false, y);
+            }
+        } else if minutes >= 29.0 {
+            let start = hhmm(e.start);
+            let tw = measure(&start, g::CHIP_TEXT, false) + g::CHIP_PAD_X;
+            let shown = fit(title, w - tw, g::CHIP_TEXT, true);
+            let used = measure(&shown, g::CHIP_TEXT, true);
+            line(f, &shown, t.fg_default, true, y);
+            line_at(f, &start, x + used + g::CHIP_PAD_X, y, t.fg_muted, w - used);
+        } else {
+            line(f, title, t.fg_default, true, y);
+        }
+    });
+}
+
+fn line_at(f: &mut Frame, s: &str, x: f32, y: f32, c: Color, w: f32) {
+    text(
+        f,
+        s,
+        Point::new(x, y),
+        c,
+        g::CHIP_TEXT,
+        false,
+        w,
+        iced::Alignment::Start,
+    );
+}
+
+/// Hover outline (1px, calendar color) and selection ring (2px).
+pub fn outline(frame: &mut Frame, r: Rectangle, color: Color, width: f32) {
+    frame.stroke(
+        &Path::rounded_rectangle(
+            Point::new(r.x + width / 2.0, r.y + width / 2.0),
+            Size::new(r.width - width, r.height - width),
+            RADIUS_SMALL.into(),
+        ),
+        Stroke::default().with_color(color).with_width(width),
+    );
+}
+
+/// "Now" line: 2px accent line over today's column and an 8px dot at its left.
+pub fn now_line(frame: &mut Frame, t: &Tokens, x0: f32, x1: f32, y: f32) {
+    frame.fill_rectangle(
+        Point::new(x0, y - g::NOW_LINE / 2.0),
+        Size::new(x1 - x0, g::NOW_LINE),
+        t.bg_accent_emphasis,
+    );
+    frame.fill(
+        &Path::circle(Point::new(x0, y), g::NOW_DOT / 2.0),
+        t.bg_accent_emphasis,
+    );
+}

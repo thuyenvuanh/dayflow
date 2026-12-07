@@ -12,6 +12,8 @@ use super::typography::body;
 
 pub enum Leading {
     Checkbox(bool),
+    /// Checkbox followed by a 10px calendar dot (sidebar, setup).
+    CheckboxDot(bool, Color),
     /// 10px calendar dot.
     Dot(Color),
     Icon(Icon),
@@ -25,6 +27,8 @@ pub struct Item<'a, M> {
     pub trailing: Option<Element<'a, M>>,
     pub selected: bool,
     pub disabled: bool,
+    /// Label drawn in the disabled color but still clickable (hidden calendars).
+    pub dimmed: bool,
     pub focused: bool,
     pub on_press: Option<M>,
 }
@@ -36,6 +40,7 @@ pub fn item<'a, M>(label: impl Into<String>) -> Item<'a, M> {
         trailing: None,
         selected: false,
         disabled: false,
+        dimmed: false,
         focused: false,
         on_press: None,
     }
@@ -52,6 +57,10 @@ impl<'a, M> Item<'a, M> {
     }
     pub fn selected(mut self, s: bool) -> Self {
         self.selected = s;
+        self
+    }
+    pub fn dimmed(mut self, d: bool) -> Self {
+        self.dimmed = d;
         self
     }
     pub fn disabled(mut self, d: bool) -> Self {
@@ -71,10 +80,26 @@ impl<'a, M> Item<'a, M> {
 impl<'a, M: Clone + 'a> From<Item<'a, M>> for Element<'a, M> {
     fn from(it: Item<'a, M>) -> Self {
         let disabled = it.disabled;
+        let dimmed = it.dimmed || it.disabled;
         let selected = it.selected;
         let mut r = row![].spacing(8).align_y(iced::Center);
         match it.leading {
             Some(Leading::Checkbox(c)) => r = r.push(check_box(c, disabled)),
+            Some(Leading::CheckboxDot(c, color)) => {
+                r = r.push(check_box(c, disabled)).push(
+                    container(space())
+                        .width(10)
+                        .height(10)
+                        .style(move |_: &Theme| container::Style {
+                            background: Some(Background::Color(color)),
+                            border: Border {
+                                radius: 5.0.into(),
+                                ..Border::default()
+                            },
+                            ..container::Style::default()
+                        }),
+                )
+            }
             Some(Leading::Dot(color)) => {
                 r = r.push(
                     container(space())
@@ -108,7 +133,7 @@ impl<'a, M: Clone + 'a> From<Item<'a, M>> for Element<'a, M> {
             body(it.label)
                 .width(Length::Fill)
                 .style(move |theme: &Theme| iced::widget::text::Style {
-                    color: Some(if disabled {
+                    color: Some(if dimmed {
                         tokens(theme).fg_disabled
                     } else {
                         tokens(theme).fg_default

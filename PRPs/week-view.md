@@ -1,6 +1,6 @@
 # PRP: Week view (khung app, thiết lập, đọc lịch)
 
-Status: approved (owner duyệt 2026-12-07, chốt Q1–Q5 theo đề xuất)
+Status: implemented 2026-12-07 (chờ owner kiểm tra trên Windows, xem "Kết quả triển khai"); trước đó approved (chốt Q1–Q5 theo đề xuất)
 PRD ref: R1 (kết nối, bật/tắt lịch), R2 (view ngày/tuần), R6 (đọc travel time), R7 (hiển thị chuỗi lặp); trường hợp biên mục 4
 Features: CORE-3, UI-1, UI-2, UI-3, UI-4, UI-5, CFG-1, CFG-3, REC-1, TRV-1; nối `SyncState` (DAV-3) và mật khẩu (CFG-2) vào app
 Milestone: M2 (Đọc). Cỡ: ~3,5 tuần (cộng từ FEATURES: 16–18 ngày; không cắt phạm vi), tách 2 PR (A ~1,5 tuần, B ~2 tuần, xem "Các bước").
@@ -474,3 +474,37 @@ README).
 | Q3 | **Đã chốt**: cuộn khi mở: luôn 08:00, hay 1 giờ trước "bây giờ" khi mở sau 17:00 (hợp nghi thức buổi tối)? | Theo giờ như đề xuất |
 | Q4 | **Đã chốt**: dải cả ngày quá 3 hàng: bấm "+N" để mở rộng dải (chi tiết ở mục 6) | Bấm mở rộng dải |
 | Q5 | **Đã chốt**: lịch tắt ở Setup có ghi vào `hidden_calendars` không, hay Setup chỉ để xem danh sách? | Có ghi (đỡ một bước sau đó) |
+
+## Kết quả triển khai (2026-12-07)
+
+**Spike**
+- **S2 (`rrule`)**: đạt. `rrule` 0.14 với `DTSTART` giả UTC (giờ treo tường) cho kết quả đúng qua DST Berlin (cả gap và giờ lặp), `BYDAY=-1SU`, `BYSETPOS`, `COUNT`, `UNTIL` (UTC/date/floating). Chuỗi daily từ 2015 mở rộng trong một lần gọi, không chạm giới hạn 5000. `UNTIL` dạng UTC được quy về giờ treo tường của zone event trước khi đưa vào `rrule`.
+- **S1 (chữ trong canvas)**: chọn phương án (a): `Program` cài cho `iced::Renderer` cụ thể, đo bằng `Paragraph::with_text(...).min_width()` rồi cắt nhị phân + "…" (`ui/grid/paint.rs::fit`). Nằm trong `canvas::Cache` nên chỉ đo khi dữ liệu đổi.
+- **S3 (tên zone Windows)**: **chưa chạy** (cần máy owner). Đã có `[ui] timezone` ghi đè và fallback `UTC` hiện ở ô góc lưới.
+
+**Lệch so với PRP**
+- `recur::expand` trả `Expansion { occurrences, warnings }` (không đẩy warning vào `resource.warnings` vì resource bất biến). `Occurrence` thêm `override_index`; `EventResource::data_of` lấy `EventData` của lần đó.
+- `RANGE=THISANDFUTURE` không được mô hình lưu nên không có cảnh báo riêng; override chỉ thay đúng lần mà nó trỏ tới (như PRP quy định).
+- `RDATE;VALUE=PERIOD` vẫn bị mapper bỏ qua (quyết định cũ của `dayflow-ical`).
+- `layout` làm việc trên `NaiveDateTime` giờ PC (không cần `Tz`), khoá là chỉ số vào danh sách `DisplayEvent`; `OccKey` ở `dayflow-core::model`.
+- Setup chỉ gọi `discover()` (đã trả danh sách lịch), không gọi thêm `list_calendars`.
+- Dải travel chỉ có nhãn chữ ("1 giờ"), chưa có icon `clock`; chip lặp chưa có icon `sync` (canvas không vẽ SVG; cần glyph/Path riêng).
+- Sidebar: ô lịch chưa nằm trong Tab order (id `FocusChain` là `&'static str`); Tab đi qua gear → ‹ → Hôm nay → › → Ngày → Tuần → Làm mới.
+- Dark mode chưa có công tắc trong app (`Mode::Light` cố định), nên chưa có ảnh dark. Một vài hằng số nhỏ (độ dày nét 1–2px, bán kính 3px) còn nằm trong `ui/grid/`; chuyển vào `kit::metrics::grid` khi dọn.
+- Nút "Tạo" tắt, tooltip "Có ở bản sau" (Q2).
+
+**Phát hiện khi chạy thật (iced 0.14)**: đổi hình cây widget (có/không overlay, có/không popover) làm mất vị trí cuộn của `scrollable`; vì vậy `stack` luôn có đúng hai con. `canvas` trong `scrollable` nhận `bounds` chưa tính offset cuộn nên neo popover phải trừ `scroll_y` (`on_scroll`).
+
+**Đã kiểm**: `cargo test --workspace`, clippy `-D warnings`, fmt; chạy với Radicale local trên Linux (Xvfb): Setup, tuần, ngày, chip chồng nhau, travel, qua nửa đêm, cả ngày nhiều ngày, chuỗi lặp, popover, cuộn ban đầu. Ảnh: `docs/images/week-view/`.
+
+**Còn lại (owner trên Windows)**: toàn bộ checklist "Thủ công", S3, 960×640 và scale 125/150%, so với iPhone.
+
+### Sau review PR #22
+
+- Chuỗi lặp rất cũ: `rule_set` dùng `after(lower)`, không còn cắt theo `MAX_OCCURRENCES` từ DTSTART; RDATE khác múi giờ DTSTART được quy về wall-clock của DTSTART.
+- Setup mở từ nút ⚙ giữ danh sách lịch ẩn (`initial_hidden`) và giữ nguyên `MainState` (`suspended`); Huỷ khôi phục tuần đang xem rồi `refresh`.
+- Popover: `opaque` chặn click xuyên xuống; cuộn lưới sẽ đóng popover.
+- Phím tắt `t/d/w` chỉ khi không có Ctrl/Alt; so khớp không phân biệt hoa/thường.
+- Dải cả-ngày khi mở rộng giới hạn 40% chiều cao cửa sổ (tối thiểu 3 hàng), phần dư nằm sau "+N".
+- `dayflow-ical` chỉ còn là dev-dependency của app.
+- Spacing/icon: thêm `SPACE_HALF`, `kit::icon::tinted`; không còn `Color::BLACK`/px literal ngoài `kit/` ở shell, setup, event_popover.

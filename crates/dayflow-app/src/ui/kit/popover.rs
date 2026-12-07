@@ -1,6 +1,6 @@
 //! Popover placed by a pure function from an anchor rectangle.
 
-use iced::widget::{container, pin, stack};
+use iced::widget::{container, opaque, pin, stack};
 use iced::{Element, Length, Padding, Point, Rectangle, Size};
 
 use super::dialog::overlay_style;
@@ -45,7 +45,8 @@ pub fn popover<'a, M: 'a>(
         .width(Length::Fixed(size.width))
         .padding(Padding::from(12.0))
         .style(overlay_style);
-    stack![base.into(), pin(card).position(at)].into()
+    // `opaque` stops clicks on the card from reaching the widgets underneath.
+    stack![base.into(), pin(opaque(card)).position(at)].into()
 }
 
 #[cfg(test)]

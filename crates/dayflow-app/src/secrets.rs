@@ -1,15 +1,15 @@
-// Wired into the app by CFG-1 (week-view).
-#![allow(dead_code)]
-
 //! Password storage. The password lives in Windows Credential Manager under
 //! service `Dayflow`, account `username@host`; it is never written to the
 //! config file or to logs.
 
+#[cfg(any(test, not(windows)))]
 use std::collections::HashMap;
+#[cfg(any(test, not(windows)))]
 use std::sync::Mutex;
 
 use dayflow_core::ServerConfig;
 
+#[cfg(windows)]
 const SERVICE: &str = "Dayflow";
 
 /// Error from a secret store. Never contains the password.
@@ -34,17 +34,20 @@ pub fn account_key(server: &ServerConfig) -> String {
 }
 
 /// In-memory store for tests and non-Windows dev builds.
+#[cfg(any(test, not(windows)))]
 #[derive(Default)]
 pub struct MemoryStore {
     map: Mutex<HashMap<String, String>>,
 }
 
+#[cfg(any(test, not(windows)))]
 impl MemoryStore {
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, String>> {
         self.map.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
+#[cfg(any(test, not(windows)))]
 impl SecretStore for MemoryStore {
     fn get(&self, account: &str) -> Result<Option<String>, SecretError> {
         Ok(self.lock().get(account).cloned())
