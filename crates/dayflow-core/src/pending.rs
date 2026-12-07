@@ -211,7 +211,7 @@ mod tests {
 
     #[test]
     fn commit_drops_the_layer() {
-        let base = vec![res("a", "old")];
+        let base = [res("a", "old")];
         let mut p = PendingWrites::default();
         let op = p.next_op();
         p.begin(op, Some(&base[0]), Some(res("a", "new")));
@@ -237,7 +237,7 @@ mod tests {
 
     #[test]
     fn move_hides_the_old_href_and_shows_the_new_one() {
-        let base = vec![res("a", "ev")];
+        let base = [res("a", "ev")];
         let mut p = PendingWrites::default();
         let op = p.next_op();
         p.begin(op, Some(&base[0]), Some(res("moved", "ev")));

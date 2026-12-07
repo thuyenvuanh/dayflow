@@ -535,6 +535,10 @@ pub fn describe_error(e: &Error, host: &str) -> Failure {
             true,
         ),
         Error::Server { status } => banner(format!("Server trả lỗi (HTTP {status})."), None, true),
+        // Write-side errors cannot come out of discovery; handled by `event-form`.
+        Error::Conflict | Error::Forbidden | Error::Rejected { .. } | Error::NoEtag => {
+            banner("Server từ chối thao tác.".into(), None, false)
+        }
         Error::Xml(_) => banner(
             "Server trả lỗi".into(),
             Some("Phản hồi của server không đọc được.".into()),

@@ -76,7 +76,7 @@
 | ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
 |---|---|---|---|---|---|
 | CORE-1 | Mở rộng model: tách `Event` (resource, ETag) và `Occurrence` (lần hiển thị, có `recurrence_id`); giữ TZID gốc thay vì chỉ UTC; thêm travel time, alarms, calendar id | R2, R6, R7 | – | S | M2 |
-| CORE-2 | Store trong bộ nhớ: index theo ngày, cập nhật lạc quan + hoàn tác khi ghi lỗi. Thiết kế để sau thêm cache đĩa (P2) | R3, biên | CORE-1 | M | M3 |
+| CORE-2 | Store trong bộ nhớ: ~~index theo ngày~~ (bỏ, dựng lại < 1 ms với vài trăm event; thêm khi đo thấy chậm), cập nhật lạc quan + hoàn tác khi ghi lỗi. Thiết kế để sau thêm cache đĩa (P2) | R3, biên | CORE-1 | M | M3 |
 | CORE-3 | Layout engine (thuần, test được): xếp cột cho event chồng nhau, tách dải cả ngày, event qua nửa đêm, tính cả dải travel time | R2, R6 | CORE-1 | M | M2 |
 
 ## KIT: UI kit (Primer trên iced)

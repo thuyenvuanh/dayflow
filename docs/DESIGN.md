@@ -158,6 +158,34 @@ thành `border`), nhạt hơn design một chút. iced 0.14 không cho nút nh�
 bàn phím: kit cấp `FocusChain` (thuần) + vẽ ring từ cờ `focused`, mỗi màn hình
 khai báo thứ tự Tab và nối phím trong `app`.
 
+### D7. Ghi an toàn: patch thay vì regenerate, ETag bắt buộc (2026-12-07)
+
+**Bối cảnh.** Radicale dùng chung với iPhone; mất `X-APPLE-*`, `VALARM` hay
+một thay đổi từ máy khác là lỗi nặng nhất của app (PRD mục tiêu 3). Radicale
+3.9.3 còn ghi lại file khi `PUT` (đổi thứ tự dòng) và bỏ qua `If-Match` trên `MOVE`.
+
+**Quyết định.**
+
+1. **Patch trên cây lossless, không sinh lại `.ics`.** `EventChange` chỉ chứa
+   trường đã đổi (`diff` so theo instant); `apply_change` chỉ đụng dòng của trường
+   đó cộng `SEQUENCE`/`DTSTAMP`/`LAST-MODIFIED`. Thao tác nguyên tử trên bản sao.
+   Việc không hỗ trợ được thì từ chối thay vì đoán (`RANGE=THISANDFUTURE`, alarm
+   dương/`RELATED=END`/nhiều alarm).
+2. **Không có ghi không điều kiện.** `PUT` sửa, `DELETE`, `MOVE` đều cần ETag
+   (`Error::NoEtag` nếu thiếu); tạo mới dùng `If-None-Match: *`. `412` thành
+   `Conflict` kèm bản server, **không bao giờ tự ghi lại**. Sau `PUT` luôn `GET`
+   lại để lấy bản chuẩn hoá và ETag mới.
+3. **Đường ghi có map status riêng** (`send_write`): `403` là "lịch chỉ đọc"
+   (`Rejected`), không phải sai mật khẩu (`Auth` dừng tự làm mới); `401` mới là
+   `Auth`.
+4. **Lớp ghi đang chờ** đè lên cache (`PendingWrites`), và `SyncState` có
+   `upsert`/`remove` kèm guard theo generation: fetch cùng generation bắt đầu
+   trước lần ghi không ghi đè hay hồi sinh (tombstone).
+
+**Đánh đổi.** Mỗi lần lưu tốn thêm một `GET`. `move_to` tự kiểm ETag bằng `GET`
+vì Radicale bỏ qua `If-Match` (khe hở nhỏ, chỉ chuyển bản mới hơn, không ghi đè).
+Nhắc nhở của event có nhiều alarm hoặc alarm lạ bị khoá thay vì sửa nửa vời.
+
 ## UI
 
 - Bố cục: sidebar trái 240px (tài khoản, danh sách lịch, trạng thái sync) +
