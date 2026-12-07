@@ -3,7 +3,7 @@
 Status: draft (chờ owner duyệt)
 PRD ref: R3 (tạo/sửa/xoá), R6 (chọn travel time), R7 (sửa/xoá một lần), R8 (xung đột); trường hợp biên "xung đột ETag", "lưu thất bại"
 Features: UI-6, UI-7, UI-8, OPS-3; đề xuất kéo TRV-2 từ `planning-interactions` sang đây (Q1); UI của DAV-5
-Milestone: M3 (Sửa an toàn). Cỡ: ~1 tuần, 1 PR. Cần `safe-write` xong trước.
+Milestone: M3 (Sửa an toàn). Cỡ: ~2 tuần (FEATURES: 8–10 ngày + dialog xung đột + TRV-2), 1 PR. Cần `safe-write` xong trước.
 
 ## Mục tiêu
 
@@ -115,7 +115,7 @@ phải: "Huỷ", "Lưu" (primary). Sửa: footer trái nút invisible danger `tr
 | Lịch | Select có chấm màu (mục 4) | Một lần trong chuỗi: tắt (luôn cùng lịch với chuỗi) |
 | Thời gian di chuyển | Select icon `clock` (mục 5) | |
 | Địa điểm | TextInput "Thêm địa điểm" | |
-| Nhắc nhở | Select icon `bell`: Không, Lúc bắt đầu, 5 / 15 / 30 phút trước, 1 giờ trước, 1 ngày trước | Event có > 1 nhắc nhở thấy được → Select tắt, nhãn "Nhiều nhắc nhở (sửa trên iPhone)" |
+| Nhắc nhở | Select icon `bell`: Không, Lúc bắt đầu, 5 / 15 / 30 phút trước, 1 giờ trước, 1 ngày trước. **Cả ngày**: chỉ Không, Lúc bắt đầu (00:00), 1 ngày trước | `ReminderChoice::Locked` (Select tắt) khi event có > 1 nhắc nhở thấy được ("Nhiều nhắc nhở, sửa trên iPhone") hoặc nhắc nhở kiểu Dayflow không hỗ trợ: trigger dương như `PT9H` (event cả ngày của Apple), `RELATED=END`, giờ tuyệt đối ("Nhắc nhở đặt trên iPhone, sửa trên iPhone"). Khoá thì không ghi gì vào alarm (safe-write mục 3) |
 | Ghi chú | Textarea "Thêm ghi chú", cao tối thiểu 72 | |
 
 - **Đổi giờ bắt đầu giữ nguyên thời lượng** (kết thúc dời theo), giống
@@ -136,8 +136,11 @@ phải: "Huỷ", "Lưu" (primary). Sửa: footer trái nút invisible danger `tr
 `ActionMenu` mở dưới nút: mỗi mục chấm màu 10px + tên lịch, mục đang chọn có
 `check` ở đầu; chỉ liệt kê lịch không ẩn **và** server cho ghi (lịch chỉ đọc
 như "Ngày lễ" nếu có `current-user-privilege-set` không có `write`: không có
-dữ liệu này hiện tại, nên ở M3 liệt kê mọi lịch, ghi lỗi `403` thành thông báo
-"Lịch này chỉ đọc"). Đổi lịch khi sửa → `SaveOp::Move` (safe-write Q2).
+dữ liệu này hiện tại, nên ở M3 liệt kê mọi lịch, `403` khi ghi là `Error::Forbidden` (đường ghi riêng, safe-write mục 5) và
+hiện "Lịch này chỉ đọc", **không** chuyển sync sang lỗi đăng nhập). Tuỳ chọn
+(E1, không bắt buộc ở M3): đọc `current-user-privilege-set` ngay ở discovery
+để ẩn lịch chỉ đọc khỏi menu từ đầu. Đổi lịch khi sửa → `SaveOp::Move` nếu test
+`MOVE` của safe-write đạt; không thì ô Lịch tắt khi sửa (safe-write Q2).
 
 ### 5. TRV-2: travel time
 
@@ -186,11 +189,16 @@ Theo `TRV-2 · menu travel time.png`, `TRV-2 · tuỳ chỉnh.png`.
      dấu lịch stale nếu `fresh = None`), đóng form, chọn event vừa lưu.
    - `Err(Conflict { fresh })` → `pending.rollback`, `sync.upsert(fresh)`, mở
      dialog xung đột (mục 8); form giữ nguyên dữ liệu owner nhập.
+   - `Err(Dav(Forbidden))` → rollback; form mở, banner "Lịch này chỉ đọc. Chọn
+     lịch khác." (sync không đổi trạng thái).
    - `Err(Dav(kind Offline/Server/…))` → `pending.rollback`; form vẫn mở với
      Banner critical "Không lưu được: {lý do ngắn}" + nút "Thử lại".
    - `Err(Dav(Auth))` → rollback, đóng form? Không: giữ form, banner "Server từ
      chối mật khẩu"; sync chuyển `AuthFailed`.
-   - `Err(Edit(MultipleAlarms | OccurrenceGone))` → như xung đột (tải bản mới).
+   - `Err(Edit(MultipleAlarms | UnsupportedAlarm | OccurrenceGone))` → như xung
+     đột (tải bản mới); không xảy ra nếu form khoá đúng.
+   - `Err(Edit(UnsupportedRange))` → banner "Chuỗi này được sửa theo kiểu 'các
+     lần sau' trên iPhone, hãy sửa trên iPhone."; form mở, không ghi.
 3. Banner nổi "Không lưu được. Đã hoàn tác." + "Thử lại" (`Lưu thất bại.png`)
    dùng cho thao tác **không có form** (xoá từ popover; kéo thả ở PRP sau).
 
@@ -267,7 +275,10 @@ danger, `trash`). "Nhân bản" (`copy`, gợi ý `Ctrl D`) thêm ở
 - Form → `EventChange`: chỉ đổi tiêu đề → change chỉ có `summary`; đổi giờ BĐ
   giữ thời lượng; cả ngày → `Timing::AllDay { first, last }` đúng; travel
   preset/tuỳ chỉnh/không; nhắc nhở; form không đổi gì → change rỗng.
-- Form từ `EventData`: travel 45 phút → Tuỳ chỉnh 45; nhiều alarm → `Locked`.
+- Form từ `EventData`: travel 45 phút → Tuỳ chỉnh 45; nhiều alarm → `Locked`;
+  alarm `PT9H` của event cả ngày, `RELATED=END`, tuyệt đối → `Locked`.
+- Focus (E2): mở popover ngày trong Dialog rồi `Esc`/chọn ngày → focus về ô
+  ngày; đóng Dialog → focus về nút đã mở nó (`FocusChain::open_dialog` xếp chồng).
 - `conflict_rows` → hàng hiển thị (ô khác nhau đánh dấu).
 - `write_driver` với `save` giả: OK → commit + upsert; Conflict → rollback + mở
   dialog; lỗi mạng → rollback + banner; form không đóng khi lỗi.

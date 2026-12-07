@@ -3,7 +3,7 @@
 Status: draft (chờ owner duyệt)
 PRD ref: R1 (kết nối, bật/tắt lịch), R2 (view ngày/tuần), R6 (đọc travel time), R7 (hiển thị chuỗi lặp); trường hợp biên mục 4
 Features: CORE-3, UI-1, UI-2, UI-3, UI-4, UI-5, CFG-1, CFG-3, REC-1, TRV-1; nối `SyncState` (DAV-3) và mật khẩu (CFG-2) vào app
-Milestone: M2 (Đọc). Cỡ: ~1,5–2 tuần, nên tách 2 PR (xem "Các bước").
+Milestone: M2 (Đọc). Cỡ: ~3,5 tuần (cộng từ FEATURES: 16–18 ngày; không cắt phạm vi), tách 2 PR (A ~1,5 tuần, B ~2 tuần, xem "Các bước").
 
 ## Mục tiêu
 
@@ -167,6 +167,9 @@ Theo `CFG-1 · *.png`. Card 480px giữa cửa sổ, nền `bgColor-muted`.
 - **Làm mới**: `iced::time::every(REFRESH_INTERVAL)` → `sync.refresh(false)`,
   chỉ đăng ký khi `Screen::Main` và status không phải `AuthFailed`. Nút
   `sync` ở header và "Thử lại" ở banner → `sync.refresh(true)`.
+- **Lịch ẩn vẫn được tải** (vẫn `Fetch`, giữ ctag), chỉ không đưa vào
+  `occurrences`/layout. Bật lại là hiện ngay, không cần request. Danh sách lịch
+  ẩn không ảnh hưởng `SyncState`.
 - Sau mỗi thay đổi của sync, của khoảng xem hoặc lịch ẩn: dựng lại
   `occurrences` + `layout` (REC-1 + CORE-3) và `grid_cache.clear()`. Vài trăm
   event, dựng lại toàn bộ dưới 1 ms; không cần index riêng ở M2 (CORE-2 thêm sau).
@@ -197,7 +200,9 @@ pub fn expand(res: &EventResource, range: (DateTime<Utc>, DateTime<Utc>), local_
      zone với DTSTART), so ngày cho cả ngày.
   3. Lần có override cùng `RECURRENCE-ID` (so instant) → thay bằng override
      (giờ của override, `is_override = true`). Override `STATUS:CANCELLED` →
-     bỏ lần đó.
+     bỏ lần đó. Override có `RECURRENCE-ID;RANGE=THISANDFUTURE` (iPhone sửa
+     "các lần sau"): chỉ thay đúng lần đó, ghi warning; không áp cho các lần
+     sau (hiếm; `safe-write` cũng không cho sửa chuỗi kiểu này).
   4. Override có `RECURRENCE-ID` ngoài khoảng xem nhưng giờ mới **trong**
      khoảng → vẫn hiện (event bị dời vào tuần này).
   5. Thời lượng mỗi lần = `end - start` của master (tính theo giờ treo tường
@@ -289,8 +294,11 @@ chip, đường "bây giờ". Hover, click, (sau này) kéo thả đều xử l�
   Thử: (a) đo chữ bằng `Paragraph` của renderer rồi cắt + "…"; (b) chỉ
   `frame.with_clip` theo chip (cắt cứng). Chọn (a) nếu đo được trong
   `Program::draw`; không thì (b) và ghi lệch design vào PRP.
-- **Cache**: `canvas::Cache` cho lớp nền + chip (xoá khi data, theme, hover,
-  chọn đổi); đường "bây giờ" vẽ ngoài cache. Không vẽ lại mỗi frame.
+- **Lớp vẽ (tách ngay từ đầu)**: (1) `canvas::Cache` cho nền + chip + dải
+  travel, chỉ xoá khi dữ liệu, khoảng xem, lịch ẩn, theme hoặc kích thước đổi;
+  (2) lớp **không cache** vẽ mỗi lần `draw`: viền hover, focus ring của chip
+  chọn, đường "bây giờ", và sau này bóng kéo thả (`planning-interactions`).
+  Hover/chọn đổi **không** xoá cache, nên không phải refactor khi thêm kéo thả.
 - **Kích thước**: 1 giờ = 48px, cột giờ 56px, nhãn giờ 12px muted căn phải;
   đường giờ `borderColor-default`, đường 30 phút `borderColor-muted` nét đứt;
   giờ ngoài 08–18 nền `bgColor-inset` (theo design). Tất cả giá trị lấy từ
@@ -355,6 +363,11 @@ Câu "Tạo và sửa event tạm khoá…" của design chỉ thêm khi đã c�
 ### 12. Múi giờ PC (`localtz.rs`)
 
 Crate `iana-time-zone` (trả tên IANA trên Windows) → `chrono_tz::Tz::from_str`.
+**Spike S3**: trên Windows tên trả về theo bảng CLDR, nên "SE Asia Standard
+Time" có thể ra `Asia/Bangkok` thay vì `Asia/Ho_Chi_Minh`. Hiển thị không sai
+(cùng offset) nhưng event mới sẽ ghi `TZID=Asia/Bangkok` (`safe-write` ICS-5).
+In tên zone trên máy owner, ghi vào PRP; nếu owner muốn `Asia/Ho_Chi_Minh`, thêm
+cấu hình `[ui] timezone = "Asia/Ho_Chi_Minh"` ghi đè (không cần bảng ánh xạ chung).
 Không parse được → `UTC` + log `warn` + header ghi "UTC" để owner thấy. Đọc một
 lần lúc khởi động (đổi múi giờ khi app đang chạy: khởi động lại; ghi trong
 README).
@@ -369,7 +382,8 @@ README).
 **PR A (dữ liệu + thiết lập, ~1 tuần)**
 
 1. Spike S2 (`rrule` với giờ treo tường, 2 giờ): mở rộng 3 chuỗi trong fixture
-   `apple-recurring.ics` qua DST Berlin; ghi kết quả vào PRP.
+   `apple-recurring.ics` qua DST Berlin; ghi kết quả vào PRP. Spike S3 (tên
+   zone trên máy owner).
 2. REC-1 `recur.rs` + test.
 3. CORE-3 `layout.rs` + test.
 4. `localtz.rs`, `UiState` (CFG-3) trong `AppConfig` + test đọc file cũ.
@@ -448,7 +462,7 @@ README).
 | R1 | Crate `rrule` không nhận DTSTART naive/UTC giả như mong muốn, hoặc lệch RFC ở ca hiếm | Spike S2 trước. Dự phòng: tự viết cho tập con owner thật sự có (`DAILY`/`WEEKLY` + `BYDAY`, `INTERVAL`, `COUNT`, `UNTIL`); rule khác hiện DTSTART + warning |
 | R2 | Chữ trong canvas không cắt "…" được | Spike S1; dự phòng cắt cứng theo chip |
 | R3 | Hiệu năng canvas khi nhiều chip + hover | Cache, chỉ xoá khi đổi; đo với tuần dày nhất của owner |
-| R4 | `iana-time-zone` trả tên Windows không có trong `chrono-tz` | Fallback UTC + header hiện "UTC" để phát hiện sớm |
+| R4 | `iana-time-zone` trả tên không có trong `chrono-tz`, hoặc tên khác zone owner quen (`Asia/Bangkok`) | Fallback UTC + header hiện "UTC"; spike S3; cấu hình ghi đè `[ui] timezone` |
 | Q1 | **Owner chốt**: chia 2 PR (A dữ liệu + setup, B giao diện) hay 1 PR? | 2 PR, review dễ hơn |
 | Q2 | **Owner chốt**: nút "Tạo" ở M2: hiện nhưng tắt (tooltip "Có ở bản sau") hay ẩn tới `event-form`? | Hiện nhưng tắt, để layout header không đổi |
 | Q3 | **Owner chốt**: cuộn khi mở: luôn 08:00, hay 1 giờ trước "bây giờ" khi mở sau 17:00 (hợp nghi thức buổi tối)? | Theo giờ như đề xuất |

@@ -174,7 +174,7 @@ M3 lẫn M4, nên ICS-0 nên làm đầu tiên, song song với DAV-1. KIT khôn
 thuộc dữ liệu nên làm song song được với ICS và DAV, nhưng phải xong trước
 `week-view`.
 
-Đề xuất PRP (mỗi PRP = 1 PR, cỡ ~1 tuần), theo thứ tự làm. `ui-kit` đứng
+Đề xuất PRP (mỗi PRP 1–2 PR; cỡ thực tế ghi trong từng PRP, từ ~2 đến ~3,5 tuần), theo thứ tự làm. `ui-kit` đứng
 trước `week-view` (owner đồng ý 2026-12-06). Màn hình thiết lập (CFG-1) chuyển
 sang `week-view` vì cần control của KIT:
 

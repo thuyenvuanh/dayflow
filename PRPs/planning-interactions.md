@@ -3,7 +3,7 @@
 Status: draft (chờ owner duyệt)
 PRD ref: R3 (click-kéo tạo nhanh), R4 (kéo thả), R5 (nhân bản), R6 (cảnh báo travel chồng); user story 1–4
 Features: INT-1, INT-2, INT-3, INT-4, INT-5, INT-6, TRV-3 (TRV-2 chuyển sang `event-form` nếu owner đồng ý, xem `event-form` Q1; nếu không thì làm ở đây theo mục 5 của PRP đó)
-Milestone: M4 (Lên kế hoạch). Cỡ: ~1–1,5 tuần, 1 PR. Cần `event-form` xong trước.
+Milestone: M4 (Lên kế hoạch). Cỡ: ~2,5 tuần (FEATURES: 12–13 ngày, không cắt phạm vi), 1 PR. Cần `event-form` xong trước.
 
 ## Mục tiêu
 
@@ -94,7 +94,7 @@ enum Effect { None, Select(OccKey), Deselect, OpenPopover(OccKey),
   | `Esc` | Đóng popover, rồi bỏ chọn |
   | `N` | Form tạo: giờ = giờ tròn 15 phút kế tiếp của ngày đang chọn/hôm nay |
   | `Ctrl+D` | INT-4 |
-  | `Tab` / `Shift+Tab` khi lưới có focus | Chọn event kế tiếp/trước theo thời gian (Q3) |
+  | `Tab` / `Shift+Tab` khi lưới có focus | Chọn event kế tiếp/trước theo thời gian (Q3). **Không bẫy bàn phím**: ở event cuối, `Tab` thoát lưới sang điểm dừng kế tiếp của `FocusChain` (vòng về sidebar); ở event đầu, `Shift+Tab` thoát về điểm dừng trước (nút Làm mới). Lưới không có event chọn → `Tab` đi qua như một điểm dừng thường. `Esc` bỏ chọn rồi `Tab` cũng đi tiếp |
 
 ### 3. INT-2: kéo dời
 
@@ -210,6 +210,10 @@ enum Effect { None, Select(OccKey), Deselect, OpenPopover(OccKey),
   qua); hai event trước (chọn cái kết thúc muộn); lịch ẩn (bỏ qua); travel qua
   00:00; tự chồng chính mình (bỏ qua).
 - Hit-test mép dưới vs thân chip (chip 15 phút).
+- Phím (P1, P2): `Tab` ở event cuối thoát lưới, `Shift+Tab` ở event đầu thoát
+  ngược; `Delete`/`Backspace`/`Enter`/`N` **không** bị bắt khi focus ở ô nhập
+  (form, Setup) hoặc khi Dialog/menu đang mở; không có event chọn thì
+  `Delete`/`Backspace` không làm gì.
 - `write_driver` lạc quan: thả → hiện ngay; lỗi → về chỗ cũ + notice; xung đột
   → bản server + notice khác.
 

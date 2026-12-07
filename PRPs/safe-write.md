@@ -3,7 +3,10 @@
 Status: draft (chờ owner duyệt)
 PRD ref: R3 (tạo/sửa/xoá: phần dữ liệu), R7 (sửa/xoá một lần), R8 (giữ nguyên dữ liệu lạ, ETag); mục tiêu 3 "không mất dữ liệu"
 Features: ICS-3, ICS-4, ICS-5, DAV-4, DAV-5, CORE-2, REC-2, REC-3
-Milestone: M3 (Sửa an toàn). Cỡ: ~1–1,5 tuần, 1 PR.
+Milestone: M3 (Sửa an toàn). Cỡ: ~3 tuần (cộng từ FEATURES: 13–17 ngày), 2 PR:
+**A** (không mạng: `core::change`, `ical` edit/create/vtimezone, ICS-3/4 offline,
+ICS-5, REC-2/3) rồi **B** (`caldav` write/save, `sync` upsert/remove, CORE-2,
+DAV-4/5, ví dụ `edit`, test Radicale). A review độc lập được.
 
 ## Mục tiêu
 
@@ -97,9 +100,38 @@ pub enum Timing {
 pub enum Target { Master, Occurrence(EventTime) }   // EventTime = RECURRENCE-ID
 ```
 
-`EventChange::diff(before: &EventData, after: &EditableFields)` dựng change
-từ form: trường nào bằng bản gốc thì `None`, nên **không đụng dòng đó**. Đây là
-lý do sửa tiêu đề không làm đổi dòng `DTSTART`.
+`EventChange::diff(before: &EventData, after: &EditableFields, local_tz)` dựng
+change từ form: trường nào bằng bản gốc thì `None`, nên **không đụng dòng
+đó**. Đây là lý do sửa tiêu đề không làm đổi dòng `DTSTART`.
+
+```rust
+/// Giá trị form, đã parse và validate. Giờ theo múi PC, như owner thấy.
+pub struct EditableFields {
+    pub summary: String,
+    pub location: String,          // "" = không có
+    pub description: String,
+    pub when: FormWhen,
+    pub travel: Option<TimeDelta>,
+    pub reminder: Option<TimeDelta>,   // chỉ dùng khi form không khoá ô nhắc nhở
+}
+pub enum FormWhen {
+    Timed { start: NaiveDateTime, end: NaiveDateTime },   // giờ PC
+    AllDay { first: NaiveDate, last: NaiveDate },         // cả hai tính
+}
+```
+
+Quy tắc `diff`:
+
+- **Thời gian so theo instant**, không so chuỗi hay `EventTime`: quy
+  `FormWhen::Timed` về UTC bằng `local_tz` (luật gap/ambiguous như
+  `EventTime::to_utc`), so với `before.start/end.to_utc(local_tz)`. Bằng nhau →
+  `timing = None`, kể cả khi event gốc ghi theo zone khác (vd. `Europe/Berlin`)
+  hoặc dạng `DURATION`. Cả ngày: so `first` với ngày `DTSTART`, `last` với
+  `DTEND − 1 ngày` (DTEND của cả ngày là mở). Đổi kiểu (có giờ ↔ cả ngày) luôn
+  là thay đổi.
+- Chuỗi: so sau khi bỏ khoảng trắng đầu/cuối; `""` và "không có" là một.
+- `reminder`: chỉ so khi event có ≤ 1 alarm **được hỗ trợ** (mục 3) và không
+  có alarm không hỗ trợ; ngược lại `reminder = None` (form đã khoá ô).
 
 ### 3. ICS-3: patch writer (`edit.rs`)
 
@@ -110,11 +142,11 @@ với `WriteCtx { now: DateTime<Utc>, local_tz: Tz }`.
 
 | Trường | Ghi |
 |---|---|
-| `summary`, `location`, `description` | `set_value(escape_text(..))` nếu có dòng; thêm dòng mới nếu chưa có; `Some(None)` → `remove_properties`. Param cũ (vd. `LANGUAGE`) giữ nguyên. Sửa `LOCATION` **không** xoá `X-APPLE-STRUCTURED-LOCATION` (xem R2) |
+| `summary`, `location`, `description` | `set_value(escape_text(..))` nếu có dòng; thêm dòng mới nếu chưa có; `Some(None)` → `remove_properties`. Param cũ (vd. `LANGUAGE`) giữ nguyên. **Khi `location` có trong change** (địa điểm thật sự đổi hoặc bị xoá) → xoá cả `X-APPLE-STRUCTURED-LOCATION`, để iPhone không hiện bản đồ chỗ cũ. Địa điểm không đổi → dòng đó giữ nguyên byte. Đây là mặc định theo Q1; owner chọn khác thì sửa cả dòng này và bảng test |
 | `timing` có giờ → có giờ | Giữ **dạng** của dòng cũ: `TZID=` → ghi giờ địa phương trong zone đó (`TzRef::Iana`/`Fixed`; `Unknown` → theo zone PC, đúng như lúc đọc); `Z` → UTC; floating → giờ PC. `DTEND` hay `DURATION` theo `end_source`; `Implicit` → thêm `DTEND` cùng dạng `DTSTART` |
 | `timing` cả ngày ↔ có giờ | Thay cả param: sang cả ngày → `VALUE=DATE`, bỏ `TZID`; sang có giờ → `TZID=<zone PC>` + thêm `VTIMEZONE` của zone đó nếu file chưa có. `DURATION` cũ được thay bằng `DTEND` |
 | `travel` | Có → `X-APPLE-TRAVEL-DURATION;VALUE=DURATION:PT30M` (định dạng `PT#H#M`, bỏ phần 0) và `X-APPLE-TRAVEL-ADVISORY-BEHAVIOR:DISABLED` (thêm hoặc sửa). `None` → xoá hai dòng đó. Các `X-APPLE-TRAVEL-*` khác giữ nguyên |
-| `reminder` | Chỉ đụng `VALARM` người dùng thấy (`ACTION` ≠ `NONE`). Đang có đúng 1 alarm tương đối từ start → sửa `TRIGGER`; chưa có → thêm `VALARM` (`ACTION:DISPLAY`, `DESCRIPTION:Reminder`, `TRIGGER:-PT15M`, `UID` mới); `None` → xoá các alarm người dùng thấy. Có > 1 alarm người dùng thấy → `EditError::MultipleAlarms` (form khoá trường này). Alarm `ACTION:NONE` của Apple luôn giữ |
+| `reminder` | Chỉ đụng `VALARM` người dùng thấy (`ACTION` ≠ `NONE`). Alarm **được hỗ trợ** = `AlarmTrigger::Relative { from_end: false, offset ≤ 0 }` (n phút trước hoặc đúng lúc bắt đầu). Đang có đúng 1 alarm được hỗ trợ → sửa `TRIGGER`; chưa có alarm nào → thêm `VALARM` (`ACTION:DISPLAY`, `DESCRIPTION:Reminder`, `TRIGGER:-PT15M`, `UID` mới); `None` → xoá alarm được hỗ trợ đó. Có > 1 alarm người dùng thấy → `EditError::MultipleAlarms`; có alarm không được hỗ trợ (trigger dương như `PT9H` của event cả ngày Apple, `RELATED=END`, `Absolute`) → `EditError::UnsupportedAlarm`. Hai lỗi này không bao giờ xảy ra từ form, vì form khoá ô nhắc nhở (`ReminderChoice::Locked`) khi gặp các ca đó. Alarm `ACTION:NONE` của Apple luôn giữ. **Event cả ngày**: offset tính từ 00:00 ngày bắt đầu, nên "1 ngày trước" = 00:00 hôm trước; form chỉ cho Không / Lúc bắt đầu / 1 ngày trước (`event-form` mục 3) |
 | Luôn khi có thay đổi | `SEQUENCE` +1 (thêm `SEQUENCE:1` nếu thiếu); `DTSTAMP` và `LAST-MODIFIED` = `now` UTC (thêm nếu thiếu) |
 
 Dòng được sửa/thêm dùng `LineEnding` của file (CRLF/LF). Dòng thêm mới chèn
@@ -132,6 +164,12 @@ Apple/Thunderbird; vị trí không ảnh hưởng ngữ nghĩa.
    change. Chèn sau `VEVENT` cuối cùng. Master **không đổi** byte nào.
 3. `rid` không phải một lần hợp lệ của chuỗi (lệch sau khi iPhone sửa rule) →
    `EditError::OccurrenceGone` (luồng xung đột xử lý).
+4. Resource có override mang `RECURRENCE-ID;RANGE=THISANDFUTURE` (iPhone sửa
+   "các lần sau"): **đọc được, không ghi**. Mọi sửa/xoá một lần trên chuỗi đó
+   → `EditError::UnsupportedRange`; app hiện "Chuỗi này được sửa theo kiểu
+   'các lần sau' trên iPhone, hãy sửa trên iPhone." REC-1 (week-view) chỉ
+   match theo instant nên cần ghi warning khi gặp `RANGE`, không cố áp cho
+   các lần sau.
 
 **REC-3: xoá một lần** (`delete_occurrence(doc, rid, ctx) -> DeleteOutcome`):
 
@@ -173,6 +211,11 @@ END:VCALENDAR
   (`DTSTART`, `TZOFFSETFROM`, `TZOFFSETTO`, `TZNAME`); zone không có DST (như
   Asia/Ho_Chi_Minh) → một `STANDARD` từ 1970. Không dùng `RRULE` trong
   `VTIMEZONE` cho đơn giản; hợp lệ theo RFC.
+- **Tên zone**: dùng đúng tên `localtz` trả (week-view mục 12). Trên Windows
+  "SE Asia Standard Time" có thể ra `Asia/Bangkok` thay vì `Asia/Ho_Chi_Minh`:
+  cùng offset nên giờ không sai, chỉ khác `TZID`. Spike S3 của `week-view` in
+  tên zone trên máy owner và quyết định có thêm bảng ánh xạ không. Test
+  `VTIMEZONE` chạy cho cả `Asia/Bangkok`, `Asia/Ho_Chi_Minh`, `Europe/Berlin`.
 - `duplicate(source: &Document, from: &Target, timing: Timing, ctx) -> NewResource`
   (cho INT-4/5, PLAN-2): nhân bản component nguồn (master hoặc override, giữ
   byte các dòng như tiêu đề, địa điểm, `X-APPLE-STRUCTURED-LOCATION`, travel,
@@ -193,12 +236,42 @@ END:VCALENDAR
 | `get(href)` | `GET` | `(body, etag)`; `404` → `NotFound` |
 | `move_to(href, etag, dest_calendar)` | `MOVE`, `Destination`, `Overwrite: F`, `If-Match` | đổi lịch của event (Q2) |
 
-- Lỗi mới: `Error::Conflict` (`412`), `Error::NoEtag` (resource không có ETag:
-  **từ chối ghi** thay vì ghi không điều kiện), `Error::Rejected { status }`
-  (`400`/`403`/`409`/`415`, vd. Radicale từ chối file hỏng hoặc trùng UID).
-  `ErrorKind::Conflict` mới cho app phân biệt.
-- Dùng chung `send_dav` (HTTPS only, redirect thủ công) đã có. Không log body,
-  chỉ method + `redact_url` + status.
+**Không dùng được `send_dav` hiện có** (`http.rs`): nó chỉ nhận `207`, luôn gửi
+`Depth` + `Content-Type: application/xml`, và map `403` thành
+`Error::Unauthorized`. Với đường ghi, `PUT` trả `201`/`204`, `DELETE` trả `204`,
+và `403` thường là "lịch chỉ đọc" chứ không phải sai mật khẩu. Nếu đi qua
+`send_dav`, một `PUT` vào lịch chỉ đọc sẽ thành `ErrorKind::Auth` → `SyncState`
+dừng tự làm mới và hiện "Server từ chối mật khẩu". Vì vậy:
+
+- **Tách phần redirect** của `send_dav` thành helper dùng chung
+  (`send_following_redirects(method, url, headers, body)`: HTTPS only, tối đa
+  5 lần, cùng origin), rồi viết **`send_write`** riêng dùng helper đó:
+  không gửi `Depth`; `Content-Type: text/calendar; charset=utf-8` cho `PUT`;
+  đặt `If-Match`/`If-None-Match`; đọc header `ETag`.
+- **Map status của đường ghi** (khác đường đọc):
+
+  | Status | Kết quả | `ErrorKind` |
+  |---|---|---|
+  | `200`, `201`, `204` | Ok | – |
+  | `401` | `Error::Unauthorized` | `Auth` (đúng là sai mật khẩu) |
+  | `403` | `Error::Forbidden` ("Lịch này chỉ đọc") | `Rejected` (mới), **không** `Auth` |
+  | `404` | `NotFound` (riêng `DELETE`: Ok) | `Config` như cũ |
+  | `412` | `Error::Conflict` | `Conflict` (mới) |
+  | `400`, `409`, `415`, `422` | `Error::Rejected { status }` (vd. file hỏng, trùng UID) | `Rejected` |
+  | `5xx` | `Error::Server { status }` | `Server` |
+
+  `SyncState::on_error` không bao giờ nhận lỗi của đường ghi (app xử lý riêng),
+  trừ `401` (app gọi để chuyển `AuthFailed`).
+- Lỗi mới khác: `Error::NoEtag` (resource không có ETag: **từ chối ghi** thay
+  vì ghi không điều kiện).
+- Test wiremock cho **từng dòng** của bảng, cho cả `PUT` và `DELETE`, và
+  redirect giữ `If-Match` + body. Làm ở bước 5, trước `save.rs`.
+- Không log body, chỉ method + `redact_url` + status.
+- **`MOVE` chưa có bằng chứng chạy trên Radicale 3.9.3.** Test Radicale cho
+  `MOVE` (cùng `If-Match`, `Overwrite: F`) là việc **đầu tiên** của PR B. Không
+  chạy → bỏ `move_to`, ô Lịch bị khoá khi sửa (phương án dự phòng ở Q2).
+- (Tuỳ chọn, `event-form` E1) đọc `current-user-privilege-set` ở discovery để
+  biết trước lịch chỉ đọc; không bắt buộc cho M3 vì `403 → Forbidden` đã đủ an toàn.
 
 ### 6. Luồng lưu và DAV-5 (`save.rs`)
 
@@ -216,6 +289,11 @@ pub enum SaveError { Conflict { fresh: Option<EventResource> /* None = đã bị
    `Saved { fresh }`. `GET` lỗi → `Saved { fresh: None }`, app đánh dấu lịch
    cần tải lại; lần sửa sau vẫn an toàn nhờ `If-Match` (sai ETag → `412` →
    luồng xung đột).
+   **Thao tác kế tiếp trên cùng href** (hàng đợi ở mục 7, vd. kéo tiếp) khi
+   bản trong cache không còn dùng được (`fresh = None`, hoặc resource không có
+   ETag): `save()` **`GET` lại trước** rồi mới patch, không gửi với ETag cũ hay
+   báo `NoEtag`. `GET` lại cũng lỗi → thao tác thất bại như lỗi mạng (hoàn tác,
+   báo).
 4. `412` → `get(href)` → `SaveError::Conflict { fresh }`. **Không bao giờ thử
    ghi lại tự động.**
 
@@ -243,9 +321,18 @@ struct Pending { op: u64, before: Option<EventResource>, after: Option<EventReso
   kéo tiếp khi lần trước chưa xong) xếp hàng và chạy sau khi lần đầu xong, dùng
   ETag mới. Hàng đợi tối đa 1 (thao tác mới thay thao tác đang đợi).
 - **`SyncState` thêm `upsert(resource)` / `remove(href)`**, và một refresh
-  khởi động **trước** lần ghi mà về **sau** không được ghi đè bản mới: `SyncState`
-  nhớ `generation` lúc `upsert` cho từng href, kết quả `Fetch` cũ hơn giữ bản
-  đã upsert. Có test.
+  khởi động **trước** lần ghi mà về **sau** không được ghi đè bản mới:
+  - `upsert`: nhớ `generation` hiện tại cho href; kết quả `Fetch` của
+    generation ≤ số đó giữ bản đã upsert.
+  - `remove`: hiện `on_events` chỉ `insert`, nên một `Fetch` cũ sẽ **hồi sinh**
+    event vừa xoá. Thêm **tombstone** theo href (cùng cơ chế generation):
+    `Fetch` cũ trả về href đã có tombstone thì bỏ qua; tombstone hết hiệu lực
+    sau khi một `Fetch` bắt đầu **sau** lần xoá hoàn tất cho lịch đó (khi đó
+    server là nguồn đúng). Cũng áp dụng khi cache bị xoá do `stale`.
+  - Xoá một lần (REC-3) là `upsert` master đã sửa, nên được bảo vệ như sửa.
+  - Test: fetch cũ không ghi đè upsert; fetch cũ không hồi sinh event đã
+    `remove`; fetch cũ không hồi sinh lần đã xoá (REC-3); fetch mới sau khi
+    xoá xong thì dữ liệu server thắng.
 - **Index theo ngày** (FEATURES ghi ở CORE-2): đề xuất bỏ, vì với vài trăm
   event dựng lại toàn bộ dưới 1 ms (đo ở `week-view`). Thêm khi đo thấy chậm
   (Q3).
@@ -271,16 +358,25 @@ khi test xong.
 
 ## Các bước triển khai
 
-1. `change.rs` (core): `EventChange`, `Timing`, `diff`, `conflict_rows` + test.
-2. `edit.rs` ICS-3 cho master (từng trường) + test byte.
-3. REC-2, REC-3 + test.
+**PR A (không mạng, ~1,5 tuần)**
+
+1. `change.rs` (core): `EventChange`, `Timing`, `EditableFields`, `diff`,
+   `conflict_rows` + test.
+2. `edit.rs` ICS-3 cho master (từng trường, alarm được/không được hỗ trợ) + test byte.
+3. REC-2, REC-3 (kể cả `RANGE=THISANDFUTURE` → `UnsupportedRange`) + test.
 4. `vtimezone.rs`, `create.rs` (ICS-5, `duplicate`) + test.
-5. `write.rs` DAV-4 + lỗi mới + test với mock server.
-6. `sync.rs` `upsert`/`remove` + chống ghi đè bởi fetch cũ; `pending.rs` CORE-2.
-7. `save.rs` + test Radicale (ICS-4, DAV-5).
-8. Ví dụ `edit`; owner chạy trên lịch thử, đối chiếu iPhone.
-9. Cập nhật DESIGN (ADR D7 nếu cần: "patch thay vì regenerate, ETag bắt
-   buộc"), `CLAUDE.md` Status, PRP → done.
+
+**PR B (CalDAV, ~1,5 tuần)**
+
+5. Test Radicale cho `MOVE` trước tiên (quyết định giữ hay bỏ `move_to`).
+6. Tách helper redirect, `send_write`, `write.rs` DAV-4 + lỗi mới + test
+   wiremock từng status.
+7. `sync.rs` `upsert`/`remove` + tombstone, chống ghi đè/hồi sinh bởi fetch
+   cũ; `pending.rs` CORE-2.
+8. `save.rs` (kể cả `GET` lại khi thiếu ETag) + test Radicale (ICS-4, DAV-5).
+9. Ví dụ `edit`; owner chạy trên lịch thử, đối chiếu iPhone.
+10. Cập nhật DESIGN (ADR D7 nếu cần: "patch thay vì regenerate, ETag bắt
+    buộc, đường ghi map status riêng"), `CLAUDE.md` Status, PRP → done.
 
 ## Kiểm thử
 
@@ -298,7 +394,9 @@ thay đổi. Kiểm bằng **diff theo dòng**: tập dòng bị đổi đúng b
 | Event `Z`, floating | giữ dạng `Z` / floating |
 | Có giờ → cả ngày và ngược lại | `DTSTART`/`DTEND` đổi param; thêm `VTIMEZONE` khi cần |
 | Thêm/sửa/xoá travel | đúng 2 dòng `X-APPLE-TRAVEL-*` |
-| Nhắc nhở | `TRIGGER` của alarm thật; alarm `ACTION:NONE` không đổi byte |
+| Sửa địa điểm (fixture có `X-APPLE-STRUCTURED-LOCATION`) | `LOCATION` + xoá `X-APPLE-STRUCTURED-LOCATION` (theo Q1) + chung; sửa tiêu đề thì dòng bản đồ giữ nguyên byte |
+| Nhắc nhở | `TRIGGER` của alarm được hỗ trợ; alarm `ACTION:NONE` không đổi byte; alarm `PT9H`/`RELATED=END`/`Absolute` → `UnsupportedAlarm`, file không đổi |
+| Chuỗi có override `RANGE=THISANDFUTURE` | mọi sửa/xoá một lần → `UnsupportedRange`, file không đổi |
 | Ghi chú có xuống dòng, dấu phẩy, tiếng Việt dài | escape đúng, fold không cắt giữa ký tự UTF-8 |
 | REC-2 tạo override | master giữ nguyên byte; override mới có `RECURRENCE-ID` cùng dạng `DTSTART`, không `RRULE`/`EXDATE`, còn `VALARM` và `X-*` |
 | REC-2 sửa override có sẵn | chỉ dòng của override đó đổi |
@@ -309,7 +407,8 @@ Thêm: parse lại output → `map_resource` → các trường khớp change; p
 "áp change ngẫu nhiên rồi parse lại không lỗi, dòng không liên quan không
 đổi"; `new_event`/`duplicate` parse lại đúng, UID mới, không còn `RRULE`,
 `VTIMEZONE` hợp lệ cho Asia/Ho_Chi_Minh và Europe/Berlin (offset đúng hai bên
-lần đổi DST); `PendingWrites` (begin/commit/rollback, op cũ bị bỏ, hàng đợi 1);
+lần đổi DST, cả `Asia/Bangkok`); `diff` (cùng instant nhưng zone khác → không đổi;
+cả ngày `last` tính cả); `PendingWrites` (begin/commit/rollback, op cũ bị bỏ, hàng đợi 1);
 `SyncState` fetch cũ không ghi đè upsert; `conflict_rows`.
 
 ### Tích hợp với Radicale local (OPS-1, `#[ignore]`)
@@ -322,7 +421,8 @@ lần đổi DST); `PendingWrites` (begin/commit/rollback, op cũ bị bỏ, hà
   `VTIMEZONE` còn đủ.
 - REC-2/REC-3 trên chuỗi seed: `REPORT` lại, REC-1 mở rộng ra đúng (một lần
   đổi giờ / biến mất, các lần khác giữ nguyên).
-- `MOVE` sang lịch khác (nếu Q2 chọn có).
+- `MOVE` sang lịch khác, `If-Match` sai → `Conflict` (chạy đầu tiên ở PR B).
+- `PUT` vào lịch chỉ đọc (cấu hình `rights` của Radicale) → `Forbidden`, `SyncState` không chuyển `AuthFailed`.
 
 ### Với file thật của owner (không commit)
 
@@ -350,10 +450,10 @@ và dời giờ trong bộ nhớ, kiểm diff dòng như bảng trên. Owner ch�
 | # | Rủi ro / câu hỏi | Đề xuất |
 |---|---|---|
 | R1 | iPhone hiểu sai override do Dayflow tạo (vd. thiếu dòng nào đó) | Override là bản sao master nên đủ dòng; kiểm thủ công trên iPhone là tiêu chí hoàn thành |
-| R2 | Sửa `LOCATION` mà giữ `X-APPLE-STRUCTURED-LOCATION` cũ: iPhone có thể vẫn hiện bản đồ chỗ cũ | **Owner chốt (Q1)** |
+| R2 | Xoá `X-APPLE-STRUCTURED-LOCATION` khi đổi địa điểm làm mất bản đồ trên iPhone (đổi lại: không hiện bản đồ sai chỗ) | Mặc định theo Q1, chỉ xoá khi địa điểm thật sự đổi |
 | R3 | `VTIMEZONE` tự sinh bị Radicale/iPhone từ chối | Test Radicale; zone owner (không DST) chỉ 1 `STANDARD`, rủi ro thấp |
 | R4 | Radicale không trả ETag sau `PUT` | Luôn `GET` lại sau `PUT` (thêm 1 request, chấp nhận) |
 | Q1 | **Owner chốt**: khi sửa địa điểm, xoá `X-APPLE-STRUCTURED-LOCATION` (mất bản đồ, iPhone chỉ hiện chữ) hay giữ (có thể lệch chữ/bản đồ)? | Xoá khi địa điểm đổi; giữ khi không đổi |
-| Q2 | **Owner chốt**: đổi lịch cho event đã có (chọn lịch khác trong form) dùng `MOVE`, hay khoá ô Lịch khi sửa? Với một lần trong chuỗi luôn khoá | Dùng `MOVE` (Radicale hỗ trợ) cho event thường |
+| Q2 | **Owner chốt**: đổi lịch cho event đã có (chọn lịch khác trong form) dùng `MOVE`, hay khoá ô Lịch khi sửa? Với một lần trong chuỗi luôn khoá | Dùng `MOVE` cho event thường nếu test Radicale (bước 5) chạy; không thì khoá ô Lịch khi sửa |
 | Q3 | **Owner chốt**: bỏ "index theo ngày" khỏi CORE-2 cho tới khi đo thấy chậm? | Bỏ, ghi lại trong FEATURES |
 | Q4 | **Owner chốt**: `SEQUENCE` tăng với **mọi** thay đổi (đơn giản, theo FEATURES) hay chỉ khi đổi giờ (đúng RFC hơn)? | Mọi thay đổi; không hại vì owner không dùng mời họp |
