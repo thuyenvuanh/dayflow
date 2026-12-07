@@ -35,7 +35,7 @@ crates/
   dayflow-core/    domain model (Calendar, Event) + AppConfig. No IO beyond config file.
   dayflow-ical/    lossless iCalendar tree (byte-identical round trip) + mapping to core model.
   dayflow-caldav/  CalDAV client (PROPFIND/REPORT/PUT). Depends on core; will use ical.
-  dayflow-app/     iced desktop app, binary `dayflow`. app.rs = state/update, ui/ = views.
+  dayflow-app/     iced desktop app, binary `dayflow`. app.rs = state/update, ui/ = views, ui/kit/ = Primer UI kit.
 docs/              PRD.md, DESIGN.md, FEATURES.md, images/
 PRPs/              feature plans
 ```
@@ -68,7 +68,8 @@ Probe a real server (never commit its URL): `DAYFLOW_PASSWORD=... cargo run -p
 dayflow-caldav --example probe -- <url> <user> [--watch <seconds>]`.
 
 Running the app on Linux (dev only) needs `libxkbcommon-x11-0`; headless
-screenshots work with `Xvfb :99` + `DISPLAY=:99`.
+screenshots work with `Xvfb :99` + `DISPLAY=:99`. UI kit gallery (debug only):
+`cargo run -- --gallery` (`DAYFLOW_GALLERY_DARK=1`, `_DIALOG=1`, `_MENU=1`).
 
 ## Conventions
 
@@ -80,7 +81,12 @@ screenshots work with `Xvfb :99` + `DISPLAY=:99`.
   invariants with a message.
 - New behaviour comes with unit tests; CalDAV code is tested against a local
   Radicale (`pip install radicale`).
-- Colors and widget styles live in `crates/dayflow-app/src/ui/style.rs`.
+- Colors, type sizes, borders, shadows and control metrics live **only** in
+  `crates/dayflow-app/src/ui/kit/` (Primer tokens, ADR D6). Views compose kit
+  components; no `color!` or control px values outside `kit/`. Token values are
+  generated: `python3 scripts/gen-kit-tokens.py`.
+- Keyboard focus is app-owned (`kit::focus::FocusChain`): each screen lists its
+  Tab order and routes Tab/Enter/Esc; components take a `focused` flag.
 
 ## Status
 
@@ -94,8 +100,11 @@ screenshots work with `Xvfb :99` + `DISPLAY=:99`.
   `fetch_events`, pure `SyncState` refresh logic, `probe` example, Radicale
   tests + CI job, `secrets.rs` (Credential Manager), file logging. No UI; not
   wired into `app.rs` (that is `week-view`).
-- 2026-12-06: PRP `ui-kit` written (`PRPs/ui-kit.md`, draft, awaiting owner
-  review). Design v1 export is in `docs/design/v1/` (tokens in
+- 2026-12-06: Design v1 export is in `docs/design/v1/` (tokens in
   `ds/primer/tokens.json`, component styles in `dayflow.css`).
-- Next: implement `ui-kit` after approval, then PRP `week-view` (order in
-  `docs/FEATURES.md`).
+- 2026-12-06: PRP `ui-kit` implemented (KIT-1..8): `ui/kit/` with light/dark
+  tokens, calendar colors (AA-guaranteed tint), fonts, Octicons, controls,
+  Dialog/Popover/Select/Tooltip/Notice, `FocusChain`, dev gallery. Skeleton moved
+  to the kit; `ui/style.rs` removed. Pending owner check on Windows: S1 font
+  weight/digits, 125-150% scale, keyboard-only pass (see PRP).
+- Next: owner review of `ui-kit`, then PRP `week-view` (order in `docs/FEATURES.md`).

@@ -1,8 +1,9 @@
 use dayflow_core::ServerConfig;
-use iced::widget::{column, container, text};
+use iced::widget::{column, container};
 use iced::{Element, Fill};
 
-use super::style;
+use super::kit::metrics::{self, grid as kit_metrics};
+use super::kit::{surface, typography as ty};
 
 pub fn sidebar<'a, Message: 'a>(server: Option<&ServerConfig>) -> Element<'a, Message> {
     let status = match server {
@@ -12,16 +13,16 @@ pub fn sidebar<'a, Message: 'a>(server: Option<&ServerConfig>) -> Element<'a, Me
 
     container(
         column![
-            text("Dayflow").size(24),
-            text(status).size(13).color(style::MUTED_TEXT),
-            text("Lịch").size(14),
-            text("(chưa có lịch)").size(13).color(style::MUTED_TEXT),
+            ty::title_medium("Dayflow"),
+            ty::small(status).style(surface::muted),
+            ty::body("Lịch"),
+            ty::small("(chưa có lịch)").style(surface::muted),
         ]
-        .spacing(12),
+        .spacing(metrics::SPACE_3),
     )
-    .padding(20)
-    .width(240)
+    .padding(metrics::SPACE_4)
+    .width(kit_metrics::SIDEBAR_WIDTH)
     .height(Fill)
-    .style(style::sidebar_panel)
+    .style(surface::panel)
     .into()
 }

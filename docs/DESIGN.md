@@ -137,6 +137,27 @@ tự viết lớp unescape TEXT, DURATION, DATE-TIME (`value.rs`). Nếu sau nà
 file mà parser tự viết xử lý sai, sửa tại chỗ thay vì phụ thuộc bản phát hành
 của crate ngoài.
 
+### D6. Token và theme: `Theme::custom` + bảng token viết tay (2026-12-06)
+
+**Vấn đề.** Style closure của iced nhận `&Theme`; cần chọn token Primer light/dark
+từ đó, không dùng biến global.
+
+**Quyết định.** `Theme::custom("Dayflow Light" | "Dayflow Dark", palette)` với
+palette dựng từ token (widget iced mặc định cũng đúng màu), và
+`kit::theme::tokens(&Theme)` trả `&LIGHT`/`&DARK` theo
+`extended_palette().is_dark`. Không tự viết kiểu `Theme` (phải cài `Catalog`
+cho mọi widget). `ui/kit/tokens.rs` chỉ giữ ~45 token app dùng, sinh bằng
+`scripts/gen-kit-tokens.py` từ `docs/design/v1/ds/primer/tokens.json`; test
+`export_test` so từng giá trị với file export nên không lệch design âm thầm.
+
+**Quy ước.** Màu, kiểu chữ, kích thước control, viền, shadow chỉ nằm trong
+`crates/dayflow-app/src/ui/kit/`. View khác ghép component của kit.
+
+**Đánh đổi.** Shadow một lớp (lớp lớn nhất của `shadow-floating-small`, lớp viền
+thành `border`), nhạt hơn design một chút. iced 0.14 không cho nút nhận focus
+bàn phím: kit cấp `FocusChain` (thuần) + vẽ ring từ cờ `focused`, mỗi màn hình
+khai báo thứ tự Tab và nối phím trong `app`.
+
 ## UI
 
 - Bố cục: sidebar trái 240px (tài khoản, danh sách lịch, trạng thái sync) +

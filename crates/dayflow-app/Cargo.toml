@@ -27,5 +27,8 @@ tracing-subscriber.workspace = true
 keyring-core = "1"
 windows-native-keyring-store = "1"
 
+[dev-dependencies]
+serde_json = "1"
+
 [lints]
 workspace = true
