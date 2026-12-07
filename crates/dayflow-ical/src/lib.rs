@@ -14,6 +14,7 @@ pub mod value;
 mod vtimezone;
 mod write;
 
+pub use create::{NewEvent, NewResource, duplicate, new_event};
 pub use document::{Component, Document, LineEnding, Node, Param, Property};
 pub use edit::{DeleteOutcome, EditError, WriteCtx, apply_change, delete_occurrence};
 pub use map::{IcalError, MapError, map_resource, parse_resource};

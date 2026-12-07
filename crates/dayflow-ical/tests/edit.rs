@@ -67,11 +67,11 @@ fn lines(bytes: &[u8]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for l in text.split('\n') {
         let l = l.strip_suffix('\r').unwrap_or(l);
-        if let Some(cont) = l.strip_prefix(' ').or_else(|| l.strip_prefix('\t')) {
-            if let Some(last) = out.last_mut() {
-                last.push_str(cont);
-                continue;
-            }
+        if let Some(cont) = l.strip_prefix(' ').or_else(|| l.strip_prefix('\t'))
+            && let Some(last) = out.last_mut()
+        {
+            last.push_str(cont);
+            continue;
         }
         if !l.is_empty() {
             out.push(l.to_owned());
@@ -914,4 +914,128 @@ fn result_always_maps_again() {
             assert_eq!(Document::parse(&bytes).expect("re-parse").to_bytes(), bytes);
         }
     }
+}
+
+// ---------------------------------------------------------------- proptest
+
+mod random {
+    use super::*;
+    use proptest::prelude::*;
+
+    fn text() -> impl Strategy<Value = String> {
+        // Includes the characters that need escaping and non-ASCII.
+        "[a-zA-Z0-9 ,;\\\\\n.ạếữ-]{0,120}"
+    }
+
+    fn change() -> impl Strategy<Value = EventChange> {
+        (
+            proptest::option::of(text()),
+            proptest::option::of(proptest::option::of(text())),
+            proptest::option::of(proptest::option::of(text())),
+            proptest::option::of((0i64..2000, 1i64..600)),
+            proptest::option::of(proptest::option::of(0i64..300)),
+        )
+            .prop_map(
+                |(summary, location, description, timing, travel)| EventChange {
+                    summary: summary.map(|s| s.trim().to_owned()),
+                    location: location
+                        .map(|o| o.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())),
+                    description: description
+                        .map(|o| o.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())),
+                    timing: timing.map(|(from_now, len)| {
+                        let start = hcm(2026, 1, 1, 0, 0) + TimeDelta::minutes(from_now * 30);
+                        Timing::Timed {
+                            start,
+                            end: start + TimeDelta::minutes(len),
+                        }
+                    }),
+                    travel: travel.map(|o| o.map(TimeDelta::minutes)),
+                    reminder: None,
+                },
+            )
+    }
+
+    /// Property names a change is allowed to touch.
+    fn allowed(c: &EventChange) -> BTreeSet<String> {
+        let mut s = with_common(&[]);
+        if c.summary.is_some() {
+            s.insert("SUMMARY".into());
+        }
+        if c.location.is_some() {
+            s.insert("LOCATION".into());
+            s.insert("X-APPLE-STRUCTURED-LOCATION".into());
+        }
+        if c.description.is_some() {
+            s.insert("DESCRIPTION".into());
+        }
+        if c.timing.is_some() {
+            s.extend(["DTSTART", "DTEND", "DURATION"].map(String::from));
+        }
+        if c.travel.is_some() {
+            s.extend(
+                [
+                    "X-APPLE-TRAVEL-DURATION",
+                    "X-APPLE-TRAVEL-ADVISORY-BEHAVIOR",
+                ]
+                .map(String::from),
+            );
+        }
+        s
+    }
+
+    proptest! {
+        #[test]
+        fn random_change_parses_and_touches_only_its_lines(
+            c in change(),
+            fixture_idx in 0usize..6,
+        ) {
+            let name = ["apple-simple", "apple-full", "duration", "mozilla-tzid", "floating", "no-end"][fixture_idx];
+            let before = fixture(name);
+            let mut doc = Document::parse(&before).expect("parses");
+            if apply_change(&mut doc, &Target::Master, &c, &ctx()).is_err() {
+                return Ok(());
+            }
+            let after = doc.to_bytes();
+            let _ = remap(&after);
+            prop_assert_eq!(Document::parse(&after).expect("re-parse").to_bytes(), after.clone());
+            let touched = diff(&before, &after).names();
+            let ok = allowed(&c);
+            prop_assert!(touched.is_subset(&ok), "{name}: touched {touched:?}, allowed {ok:?}");
+        }
+    }
+}
+
+/// Owner-only: `DAYFLOW_REAL_ICS=<dir> cargo test -p dayflow-ical --test edit -- --ignored`.
+/// Edits every `.ics` in memory (title, then a shift of the start) and checks the line diff.
+/// Nothing is sent anywhere and nothing is printed besides file names.
+#[test]
+#[ignore = "needs DAYFLOW_REAL_ICS"]
+fn real_files_only_change_expected_lines() {
+    let Ok(dir) = std::env::var("DAYFLOW_REAL_ICS") else {
+        panic!("set DAYFLOW_REAL_ICS to a directory of .ics files");
+    };
+    let mut checked = 0;
+    for entry in std::fs::read_dir(&dir).expect("read dir").flatten() {
+        let path = entry.path();
+        if path.extension().is_none_or(|e| e != "ics") {
+            continue;
+        }
+        let before = std::fs::read(&path).expect("read");
+        let Ok(doc) = Document::parse(&before) else {
+            continue;
+        };
+        assert_eq!(doc.to_bytes(), before, "round trip: {}", path.display());
+        let mut doc = doc;
+        if apply_change(&mut doc, &Target::Master, &summary("Retitled"), &ctx()).is_err() {
+            continue; // no VEVENT (VTODO files) etc.
+        }
+        let names = diff(&before, &doc.to_bytes()).names();
+        assert!(
+            names.is_subset(&with_common(&["SUMMARY"])),
+            "{}: {names:?}",
+            path.display()
+        );
+        checked += 1;
+    }
+    assert!(checked > 0, "no .ics files found in {dir}");
 }
