@@ -72,7 +72,9 @@ Probe a real server (never commit its URL): `DAYFLOW_PASSWORD=... cargo run -p
 dayflow-caldav --example probe -- <url> <user> [--watch <seconds>]`.
 
 Running the app on Linux (dev only) needs `libxkbcommon-x11-0`; headless
-screenshots work with `Xvfb :99` + `DISPLAY=:99`. UI kit gallery (debug only):
+screenshots work with `Xvfb :99` + `DISPLAY=:99` (focus the window with
+`xdotool windowfocus` before sending keys; config lives in `~/.config/dayflow/`,
+set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug). UI kit gallery (debug only):
 `cargo run -- --gallery` (`DAYFLOW_GALLERY_DARK=1`, `_DIALOG=1`, `_MENU=1`).
 
 ## Conventions
@@ -119,4 +121,8 @@ screenshots work with `Xvfb :99` + `DISPLAY=:99`. UI kit gallery (debug only):
 - 2026-12-07: bug DE001 (#20, garbled button labels on Windows 11) fixed (PR #21,
   `docs/bugs/DE001.md`): weight 500 on Segoe UI Variable renders wrong glyphs, so
   `typography::safe_weight` snaps that family to 400/600. Pending owner check on Windows. Bug reports live in `docs/bugs/DE<nnn>.md`.
-- Next: owner review of `ui-kit` and the drafted PRPs, then implement `week-view`.
+- 2026-12-07: PRP `week-view` implemented (M2, read-only): `core::recur` (rrule on
+  wall-clock), `core::layout`, `UiState` in config, Setup screen, sync driver,
+  sidebar/header, canvas week+day grid with travel strips, popover, status banners.
+  Pending owner check on Windows (see PRP "Kết quả triển khai"; spike S3 timezone name).
+- Next: owner review of the remaining drafted PRPs (`safe-write`, `event-form`, ...).

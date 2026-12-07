@@ -7,6 +7,7 @@ use std::sync::Mutex;
 
 use dayflow_core::ServerConfig;
 
+#[cfg(windows)]
 const SERVICE: &str = "Dayflow";
 
 /// Error from a secret store. Never contains the password.

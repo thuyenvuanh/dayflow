@@ -1,0 +1,289 @@
+//! UI-1 / UI-5: sidebar, header and status banners around the grid.
+
+use std::time::Instant;
+
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use chrono_tz::Tz;
+use dayflow_caldav::SyncStatus;
+use dayflow_core::view::ViewKind;
+use iced::widget::{column, container, row, space};
+use iced::{Element, Fill, Theme};
+
+use super::kit::action_list::{self, Leading};
+use super::kit::banner::{Severity, banner};
+use super::kit::button::{GroupItem, button_group, button_with, icon_button};
+use super::kit::calendar::resolve_color;
+use super::kit::icon::{Icon, icon};
+use super::kit::metrics::{self, grid as g};
+use super::kit::segmented::{Segment, segmented};
+use super::kit::spinner::spinner;
+use super::kit::theme::tokens;
+use super::kit::{surface, tooltip, typography as ty};
+use crate::app::{Dayflow, FocusStop, MainState, Message};
+
+/// "Tháng 12, 2026"; a week over two months: "Th 12 – Th 1, 2027"; a day: "T3, 8 Tháng 12, 2026".
+pub fn title_label(view: ViewKind, days: &[NaiveDate]) -> String {
+    let (Some(first), Some(last)) = (days.first(), days.last()) else {
+        return String::new();
+    };
+    match view {
+        ViewKind::Day => format!(
+            "{}, {} Tháng {}, {}",
+            super::grid::paint::weekday_label(*first),
+            first.day(),
+            first.month(),
+            first.year()
+        ),
+        ViewKind::Week if first.month() == last.month() => {
+            format!("Tháng {}, {}", first.month(), first.year())
+        }
+        ViewKind::Week => format!(
+            "Th {} – Th {}, {}",
+            first.month(),
+            last.month(),
+            last.year()
+        ),
+    }
+}
+
+fn local_hm(at: DateTime<Utc>, tz: &Tz) -> String {
+    at.with_timezone(tz).format("%H:%M").to_string()
+}
+
+fn muted(t: &Theme) -> iced::widget::text::Style {
+    iced::widget::text::Style {
+        color: Some(tokens(t).fg_muted),
+    }
+}
+
+pub fn sidebar<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
+    let server = app.config.server.as_ref();
+    let host = server
+        .and_then(|s| s.url.host_str())
+        .unwrap_or_default()
+        .to_owned();
+    let who = server.map(|s| s.username.clone()).unwrap_or_default();
+
+    let items = m
+        .sync
+        .calendars
+        .iter()
+        .map(|c| {
+            let hidden = app.config.ui.hidden_calendars.contains(&c.url);
+            action_list::item(c.display_name.clone())
+                .leading(Leading::CheckboxDot(
+                    !hidden,
+                    resolve_color(c.color.as_deref(), c.url.as_str()),
+                ))
+                .dimmed(hidden)
+                .on_press(Message::ToggleCalendar(c.url.clone()))
+                .into()
+        })
+        .collect();
+
+    let top = column![
+        column![ty::title_small(who), ty::small(host).style(muted),].spacing(2),
+        ty::small("Lịch").style(muted),
+        action_list::action_list(items),
+    ]
+    .spacing(metrics::SPACE_3)
+    .padding(metrics::SPACE_4);
+
+    let status = status_line(app, m);
+    let bottom = container(
+        row![
+            status,
+            space::horizontal(),
+            icon_button(
+                Icon::Gear,
+                "Cài đặt tài khoản",
+                Message::OpenSettings,
+                app.main_ring(FocusStop::Gear)
+            ),
+        ]
+        .align_y(iced::Center),
+    )
+    .padding(metrics::SPACE_3)
+    .width(Fill);
+
+    container(column![container(top).height(Fill), bottom])
+        .width(g::SIDEBAR_WIDTH)
+        .height(Fill)
+        .style(surface::panel)
+        .into()
+}
+
+fn status_line<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
+    let tint = |f: fn(&super::kit::tokens::Tokens) -> iced::Color| {
+        move |t: &Theme, _: iced::widget::svg::Status| iced::widget::svg::Style {
+            color: Some(f(tokens(t))),
+        }
+    };
+    let angle = app.spinner.angle(Instant::now());
+    let (glyph, text): (Element<'a, Message>, String) = match &m.sync.status {
+        SyncStatus::Synced { at } => (
+            icon(Icon::Check, 16.0, iced::Color::BLACK)
+                .style(tint(|t| t.fg_success))
+                .into(),
+            format!("Đã đồng bộ {}", local_hm(*at, &app.zone.tz)),
+        ),
+        SyncStatus::Connecting | SyncStatus::Loading => {
+            (spinner(angle, 16.0).into(), "Đang đồng bộ…".into())
+        }
+        SyncStatus::Offline { .. } => (
+            icon(Icon::Alert, 16.0, iced::Color::BLACK)
+                .style(tint(|t| t.fg_attention))
+                .into(),
+            "Ngoại tuyến".into(),
+        ),
+        SyncStatus::AuthFailed => (
+            icon(Icon::XCircle, 16.0, iced::Color::BLACK)
+                .style(tint(|t| t.fg_danger))
+                .into(),
+            "Lỗi đăng nhập".into(),
+        ),
+        SyncStatus::ConfigError(_) | SyncStatus::ServerError(_) => (
+            icon(Icon::Alert, 16.0, iced::Color::BLACK)
+                .style(tint(|t| t.fg_danger))
+                .into(),
+            "Lỗi server".into(),
+        ),
+        SyncStatus::NotConfigured => (space().into(), String::new()),
+    };
+    row![glyph, ty::small(text).style(muted)]
+        .spacing(metrics::SPACE_2)
+        .align_y(iced::Center)
+        .into()
+}
+
+pub fn header<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
+    let view = app.config.ui.view;
+    let item = |label: &str, icon: Option<Icon>, on_press, stop| GroupItem {
+        label: label.into(),
+        icon,
+        on_press,
+        focused: app.main_ring(stop),
+    };
+    let loading = matches!(m.sync.status, SyncStatus::Connecting | SyncStatus::Loading);
+    let refresh: Element<'a, Message> = if loading {
+        container(spinner(app.spinner.angle(Instant::now()), 16.0))
+            .center(metrics::CONTROL_MEDIUM)
+            .into()
+    } else {
+        icon_button(
+            Icon::Sync,
+            "Làm mới",
+            Message::Refresh,
+            app.main_ring(FocusStop::Refresh),
+        )
+    };
+    let create = tooltip::tip(
+        button_with::<Message>("Tạo").primary().icon(Icon::Plus),
+        "Có ở bản sau",
+    );
+    container(
+        row![
+            ty::title_medium(title_label(view, &m.days)),
+            button_group(vec![
+                item(
+                    "Trước",
+                    Some(Icon::ChevronLeft),
+                    Message::Prev,
+                    FocusStop::Prev
+                ),
+                item("Hôm nay", None, Message::Today, FocusStop::Today),
+                item(
+                    "Sau",
+                    Some(Icon::ChevronRight),
+                    Message::Next,
+                    FocusStop::Next
+                ),
+            ]),
+            segmented(
+                vec![
+                    Segment {
+                        label: "Ngày",
+                        on_press: Message::SetView(ViewKind::Day),
+                        focused: app.main_ring(FocusStop::Day),
+                    },
+                    Segment {
+                        label: "Tuần",
+                        on_press: Message::SetView(ViewKind::Week),
+                        focused: app.main_ring(FocusStop::Week),
+                    },
+                ],
+                usize::from(view == ViewKind::Week),
+            ),
+            space::horizontal(),
+            create,
+            refresh,
+        ]
+        .spacing(metrics::SPACE_4)
+        .align_y(iced::Center),
+    )
+    .padding([0.0, metrics::SPACE_4])
+    .height(g::HEADER_HEIGHT)
+    .center_y(g::HEADER_HEIGHT)
+    .into()
+}
+
+/// Banner under the header for the sync states that need the user's attention.
+pub fn status_banner<'a>(app: &'a Dayflow, m: &'a MainState) -> Option<Element<'a, Message>> {
+    let b = match &m.sync.status {
+        SyncStatus::Offline { last_sync, .. } => {
+            banner(Severity::Warning, "Không kết nối được server")
+                .description(match last_sync {
+                    Some(at) => format!(
+                        "Đang xem dữ liệu đã tải lúc {}.",
+                        local_hm(*at, &app.zone.tz)
+                    ),
+                    None => "Chưa có dữ liệu đã tải.".into(),
+                })
+                .action("Thử lại", Message::Refresh)
+        }
+        SyncStatus::AuthFailed => banner(Severity::Critical, "Server từ chối mật khẩu")
+            .description("Đồng bộ đã dừng. Nhập lại mật khẩu để tiếp tục.")
+            .action("Nhập lại mật khẩu", Message::OpenSettings),
+        SyncStatus::ConfigError(_) => {
+            banner(Severity::Critical, "Không tìm thấy CalDAV ở địa chỉ đã lưu")
+                .description("Kiểm tra lại URL trong cài đặt tài khoản.")
+                .action("Thử lại", Message::Refresh)
+        }
+        SyncStatus::ServerError(_) => banner(Severity::Critical, "Server trả lỗi")
+            .description("Dữ liệu đã tải vẫn được giữ.")
+            .action("Thử lại", Message::Refresh),
+        _ => return None,
+    };
+    Some(
+        container(Element::from(b))
+            .padding([0.0, metrics::SPACE_4])
+            .padding(iced::Padding {
+                bottom: metrics::SPACE_2,
+                left: metrics::SPACE_4,
+                right: metrics::SPACE_4,
+                top: 0.0,
+            })
+            .into(),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(y: i32, m: u32, day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, day).expect("date")
+    }
+
+    #[test]
+    fn titles() {
+        let week = dayflow_core::view::visible_days(ViewKind::Week, d(2026, 12, 9));
+        assert_eq!(title_label(ViewKind::Week, &week), "Tháng 12, 2026");
+        let across = dayflow_core::view::visible_days(ViewKind::Week, d(2026, 12, 30));
+        assert_eq!(title_label(ViewKind::Week, &across), "Th 12 – Th 1, 2027");
+        assert_eq!(
+            title_label(ViewKind::Day, &[d(2026, 12, 8)]),
+            "T3, 8 Tháng 12, 2026"
+        );
+    }
+}

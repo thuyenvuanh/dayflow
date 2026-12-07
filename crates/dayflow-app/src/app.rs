@@ -1,27 +1,32 @@
 //! Application state and the Elm-style update loop.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use chrono::{NaiveDate, Utc};
+use chrono::{NaiveDate, Timelike, Utc};
 use chrono_tz::Tz;
 use dayflow_caldav::{
     CalDavClient, Credentials, REFRESH_INTERVAL, SyncState, SyncStatus, TimeRange,
 };
 use dayflow_core::layout::{self, WeekLayout};
 use dayflow_core::view::{self, ViewKind};
-use dayflow_core::{AppConfig, ServerConfig};
+use dayflow_core::{AppConfig, OccKey, ServerConfig};
 use iced::keyboard::{self, Key, key::Named};
-use iced::widget::{column, container, scrollable};
-use iced::{Element, Fill, Subscription, Task, Theme};
+use iced::widget::{canvas, column, container, row, scrollable, stack};
+use iced::{Color, Element, Fill, Rectangle, Subscription, Task, Theme};
 use url::Url;
 
 use crate::display::{self, DisplayEvent};
 use crate::localtz::{self, LocalZone};
 use crate::secrets::{self, SecretStore, account_key};
 use crate::sync_driver::{self, SyncEvent};
+use crate::ui::grid::{self, GridData, GridMsg};
+use crate::ui::kit::calendar::resolve_color;
+use crate::ui::kit::focus::FocusChain;
 use crate::ui::kit::{self, Mode, metrics};
 use crate::ui::setup::{self, SetupState};
+use crate::ui::{event_popover, shell};
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -41,10 +46,63 @@ pub enum Message {
     Frame,
     ToggleCalendar(Url),
     OpenSettings,
+    Grid(GridMsg),
+    Resized(iced::Size),
+    Scrolled(f32),
     Tab(bool),
     Activate,
     Escape,
 }
+
+/// Tab stops of the main screen, in order (PRP: sidebar -> gear -> header).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FocusStop {
+    Gear,
+    Prev,
+    Today,
+    Next,
+    Day,
+    Week,
+    Refresh,
+}
+
+impl FocusStop {
+    pub const ALL: [FocusStop; 7] = [
+        FocusStop::Gear,
+        FocusStop::Prev,
+        FocusStop::Today,
+        FocusStop::Next,
+        FocusStop::Day,
+        FocusStop::Week,
+        FocusStop::Refresh,
+    ];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            FocusStop::Gear => "gear",
+            FocusStop::Prev => "prev",
+            FocusStop::Today => "today",
+            FocusStop::Next => "next",
+            FocusStop::Day => "day",
+            FocusStop::Week => "week",
+            FocusStop::Refresh => "refresh",
+        }
+    }
+
+    fn message(self) -> Message {
+        match self {
+            FocusStop::Gear => Message::OpenSettings,
+            FocusStop::Prev => Message::Prev,
+            FocusStop::Today => Message::Today,
+            FocusStop::Next => Message::Next,
+            FocusStop::Day => Message::SetView(ViewKind::Day),
+            FocusStop::Week => Message::SetView(ViewKind::Week),
+            FocusStop::Refresh => Message::Refresh,
+        }
+    }
+}
+
+const SCROLL_ID: &str = "grid-scroll";
 
 pub enum Screen {
     Setup(Box<SetupState>),
@@ -58,6 +116,17 @@ pub struct MainState {
     pub events: Vec<DisplayEvent>,
     pub days: Vec<NaiveDate>,
     pub layout: WeekLayout<usize>,
+    pub colors: HashMap<Url, Color>,
+    pub selected: Option<OccKey>,
+    /// Window-space rectangle of the selected chip while its popover is open.
+    pub popover: Option<Rectangle>,
+    /// All-day strip expanded past three rows ("+N").
+    pub expanded: bool,
+    /// The initial scroll was applied (the grid does not exist yet when Main is created).
+    scrolled: bool,
+    pub scroll_y: f32,
+    pub cache: canvas::Cache,
+    pub focus: FocusChain,
 }
 
 pub struct Dayflow {
@@ -69,6 +138,8 @@ pub struct Dayflow {
     mode: Mode,
     pub screen: Screen,
     pub spinner: kit::spinner::SpinnerClock,
+    pub tz_label: String,
+    window: iced::Size,
 }
 
 impl Dayflow {
@@ -100,7 +171,10 @@ impl Dayflow {
             mode: Mode::Light,
             screen: Screen::Setup(Box::new(SetupState::new(None, false, None))),
             spinner: kit::spinner::SpinnerClock::new(),
+            tz_label: String::new(),
+            window: iced::Size::new(1200.0, 800.0),
         };
+        app.tz_label = app.compute_tz_label();
         let task = app.enter_initial_screen();
         (app, task)
     }
@@ -165,6 +239,14 @@ impl Dayflow {
             events: Vec::new(),
             days,
             layout: layout::layout(&[], &[]),
+            colors: HashMap::new(),
+            selected: None,
+            popover: None,
+            expanded: false,
+            scrolled: false,
+            scroll_y: 0.0,
+            cache: canvas::Cache::new(),
+            focus: FocusChain::new(&FocusStop::ALL.map(FocusStop::id)),
         }));
         task
     }
@@ -193,7 +275,10 @@ impl Dayflow {
             },
             _ => None,
         });
-        let mut subs = vec![keys];
+        let mut subs = vec![
+            keys,
+            iced::window::resize_events().map(|(_, size)| Message::Resized(size)),
+        ];
         if let Screen::Main(m) = &self.screen {
             if m.sync.status != SyncStatus::AuthFailed {
                 subs.push(iced::time::every(REFRESH_INTERVAL).map(|_| Message::AutoRefresh));
@@ -231,7 +316,8 @@ impl Dayflow {
                 self.today = today_in(&self.zone.tz);
                 if let Screen::Main(m) = &mut self.screen {
                     m.anchor = self.today;
-                    return self.after_navigation();
+                    let nav = self.after_navigation();
+                    return Task::batch([nav, self.scroll_to_default()]);
                 }
             }
             Message::SetView(v) => {
@@ -265,7 +351,38 @@ impl Dayflow {
                 let server = self.config.server.clone();
                 return self.show_setup(server.as_ref(), true, None);
             }
+            Message::Grid(msg) => {
+                if let Screen::Main(m) = &mut self.screen {
+                    match msg {
+                        GridMsg::Select(Some((i, rect))) => {
+                            if let Some(e) = m.events.get(i) {
+                                m.selected = Some(e.key.clone());
+                                m.popover = Some(rect);
+                            }
+                        }
+                        GridMsg::Select(None) => {
+                            m.selected = None;
+                            m.popover = None;
+                        }
+                        GridMsg::ExpandAllDay => m.expanded = true,
+                        GridMsg::CollapseAllDay => m.expanded = false,
+                    }
+                }
+            }
+            Message::Resized(size) => self.window = size,
+            Message::Scrolled(y) => {
+                if let Screen::Main(m) = &mut self.screen {
+                    m.scroll_y = y;
+                }
+            }
             Message::Tab(back) => {
+                if let Screen::Main(m) = &mut self.screen {
+                    if back {
+                        m.focus.prev();
+                    } else {
+                        m.focus.next();
+                    }
+                }
                 if let Screen::Setup(s) = &mut self.screen {
                     let id = if back { s.focus.prev() } else { s.focus.next() };
                     // Focusing an id that is not a text field blurs the fields.
@@ -279,6 +396,15 @@ impl Dayflow {
                 }
             }
             Message::Activate => {
+                if let Screen::Main(m) = &self.screen
+                    && let Some(stop) = FocusStop::ALL.into_iter().find(|s| m.focus.ring(s.id()))
+                {
+                    let task = self.update(stop.message());
+                    if let Screen::Main(m) = &mut self.screen {
+                        m.focus.refocus_visible(stop.id());
+                    }
+                    return task;
+                }
                 if let Screen::Setup(s) = &self.screen {
                     let msg = match s.focus.current().filter(|id| s.focus.ring(id)) {
                         Some("eye") => Some(setup::Msg::ToggleShow),
@@ -293,6 +419,14 @@ impl Dayflow {
                 }
             }
             Message::Escape => {
+                if let Screen::Main(m) = &mut self.screen {
+                    if m.popover.is_some() {
+                        m.popover = None;
+                        m.selected = None;
+                    } else {
+                        m.focus.clear();
+                    }
+                }
                 if let Screen::Setup(s) = &mut self.screen {
                     if s.can_cancel {
                         return self.update_setup(setup::Msg::Cancel);
@@ -399,7 +533,11 @@ impl Dayflow {
             }
         };
         let task = sync_driver::run(actions, &m.client, Message::Sync);
+        let first = !std::mem::replace(&mut m.scrolled, true);
         self.rebuild();
+        if first {
+            return Task::batch([task, self.scroll_to_default()]);
+        }
         task
     }
 
@@ -411,6 +549,9 @@ impl Dayflow {
             return Task::none();
         };
         m.days = view::visible_days(view, m.anchor);
+        m.popover = None;
+        m.selected = None;
+        m.expanded = false;
         let actions = m.sync.set_view(time_range(&m.days, &tz));
         let task = sync_driver::run(actions, &m.client, Message::Sync);
         self.rebuild();
@@ -435,6 +576,53 @@ impl Dayflow {
             .map(|(i, e)| e.layout_item(i))
             .collect();
         m.layout = layout::layout(&items, &m.days);
+        m.colors = m
+            .sync
+            .calendars
+            .iter()
+            .map(|c| {
+                (
+                    c.url.clone(),
+                    resolve_color(c.color.as_deref(), c.url.as_str()),
+                )
+            })
+            .collect();
+        if let Some(key) = &m.selected
+            && !m.events.iter().any(|e| &e.key == key)
+        {
+            m.selected = None;
+            m.popover = None;
+        }
+        m.cache.clear();
+    }
+
+    /// 08:00 at the top, or one hour before "now" when it is already past 17:00 (PRP Q3).
+    fn scroll_to_default(&self) -> Task<Message> {
+        let now = Utc::now().with_timezone(&self.zone.tz);
+        let hour = now.hour();
+        let top_hour = if hour > 17 { hour - 1 } else { 8 };
+        iced::widget::operation::scroll_to(
+            SCROLL_ID,
+            iced::widget::scrollable::AbsoluteOffset {
+                x: None,
+                y: Some(top_hour as f32 * metrics::grid::HOUR_HEIGHT),
+            },
+        )
+    }
+
+    pub fn main_ring(&self, stop: FocusStop) -> bool {
+        match &self.screen {
+            Screen::Main(m) => m.focus.ring(stop.id()),
+            Screen::Setup(_) => false,
+        }
+    }
+
+    fn compute_tz_label(&self) -> String {
+        if self.zone.fallback {
+            "UTC".into()
+        } else {
+            view::utc_offset_label(&self.zone.tz, Utc::now())
+        }
     }
 
     /// Writes `config.toml` off the UI thread; failures are logged only.
@@ -470,31 +658,95 @@ impl Dayflow {
         }
     }
 
-    /// Temporary data check (PR A): one text line per occurrence.
     fn view_main<'a>(&'a self, m: &'a MainState) -> Element<'a, Message> {
         use crate::ui::kit::typography as ty;
-        let mut list = column![
-            ty::title_medium(format!("{:?}", m.sync.status)),
-            ty::small(format!("{} occurrences · {}", m.events.len(), self.zone.tz)),
+        let now = Utc::now().with_timezone(&self.zone.tz).naive_local();
+        let data = GridData {
+            events: &m.events,
+            layout: &m.layout,
+            days: &m.days,
+            colors: &m.colors,
+            today: self.today,
+            now,
+            selected: m.selected.as_ref(),
+            tz_label: &self.tz_label,
+            expanded: m.expanded,
+            scroll_y: m.scroll_y,
+        };
+        let body = scrollable(grid::body(data, &m.cache).map(Message::Grid))
+            .id(SCROLL_ID)
+            .on_scroll(|v| Message::Scrolled(v.absolute_offset().y))
+            .height(Fill);
+
+        let loading = matches!(m.sync.status, SyncStatus::Connecting | SyncStatus::Loading);
+        let overlay: Option<Element<'a, Message>> = if !m.events.is_empty() {
+            None
+        } else if loading {
+            Some(
+                row![
+                    kit::spinner::spinner(self.spinner.angle(std::time::Instant::now()), 16.0),
+                    ty::body("Đang tải lịch…").style(kit::surface::muted),
+                ]
+                .spacing(metrics::SPACE_2)
+                .align_y(iced::Center)
+                .into(),
+            )
+        } else if matches!(m.sync.status, SyncStatus::Synced { .. }) {
+            let (title, desc) = match self.config.ui.view {
+                ViewKind::Week => ("Tuần này chưa có gì", "Không có event nào trong tuần này."),
+                ViewKind::Day => ("Ngày này chưa có gì", "Không có event nào trong ngày này."),
+            };
+            Some(kit::blankslate::blankslate::<Message>(
+                kit::icon::Icon::Calendar,
+                title,
+                desc,
+                None,
+            ))
+        } else {
+            None
+        };
+        // Always a stack: a changing tree shape would reset the scroll offset.
+        let body: Element<'a, Message> = stack![
+            body,
+            container(overlay.unwrap_or_else(|| iced::widget::space().into())).center(Fill)
         ]
-        .spacing(metrics::SPACE_2);
-        for e in &m.events {
-            list = list.push(ty::body(format!(
-                "{} · {}{}",
-                e.start.format("%a %d/%m %H:%M"),
-                e.data.summary,
-                e.data
-                    .travel_time
-                    .map(|t| format!(" (travel {} min)", t.num_minutes()))
-                    .unwrap_or_default()
-            )));
+        .into();
+
+        let mut main = column![shell::header(self, m)];
+        if let Some(b) = shell::status_banner(self, m) {
+            main = main.push(b);
         }
-        container(scrollable(list))
-            .padding(metrics::SPACE_6)
+        let main = main
+            .push(grid::header(data).map(Message::Grid))
+            .push(body)
             .width(Fill)
-            .height(Fill)
-            .style(kit::surface::page)
-            .into()
+            .height(Fill);
+
+        let base: Element<'a, Message> =
+            container(row![shell::sidebar(self, m), main].height(Fill))
+                .style(kit::surface::page)
+                .into();
+
+        // Same two-child stack with and without a popover, so scroll state survives.
+        let popup = match (&m.selected, m.popover) {
+            (Some(key), Some(anchor)) => m.events.iter().find(|e| &e.key == key).map(|ev| {
+                let cal = m.sync.calendars.iter().find(|c| c.url == ev.calendar);
+                let color = m
+                    .colors
+                    .get(&ev.calendar)
+                    .copied()
+                    .unwrap_or_else(|| resolve_color(None, ev.calendar.as_str()));
+                let (content, size) = event_popover::view::<Message>(ev, cal, color);
+                (content, anchor, size)
+            }),
+            _ => None,
+        };
+        match popup {
+            Some((content, anchor, size)) => {
+                kit::popover::popover(base, content, anchor, size, self.window)
+            }
+            None => stack![base, iced::widget::space()].into(),
+        }
     }
 }
 

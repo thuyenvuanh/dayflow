@@ -30,6 +30,27 @@ pub mod grid {
     pub const HEADER_HEIGHT: f32 = 56.0;
     pub const DAY_HEADER_HEIGHT: f32 = 48.0;
     pub const CHIP_BAR: f32 = 3.0;
+    /// Space under every chip, and between side-by-side columns.
+    pub const CHIP_GAP_BELOW: f32 = 1.0;
+    pub const COLUMN_GAP: f32 = 2.0;
+    /// 15 minutes at `HOUR_HEIGHT`.
+    pub const MIN_CHIP_HEIGHT: f32 = 12.0;
+    pub const TRAVEL_MIN_HEIGHT: f32 = 12.0;
+    pub const CHIP_PAD_X: f32 = 8.0;
+    pub const CHIP_PAD_Y: f32 = 2.0;
+    pub const CHIP_LINE: f32 = 15.0;
+    pub const CHIP_TEXT: f32 = 12.0;
+    pub const HOUR_LABEL_TEXT: f32 = 12.0;
+    pub const WORK_START_HOUR: u16 = 8;
+    pub const WORK_END_HOUR: u16 = 18;
+    pub const NOW_LINE: f32 = 2.0;
+    pub const NOW_DOT: f32 = 8.0;
+    pub const ALL_DAY_ROW: f32 = 22.0;
+    pub const ALL_DAY_PAD: f32 = 4.0;
+    pub const ALL_DAY_MAX_ROWS: u8 = 3;
+    pub const DAY_BADGE: f32 = 24.0;
+    /// Dashed 30-minute line: dash and gap.
+    pub const DASH: f32 = 3.0;
 }
 
 pub fn alpha(c: Color, a: f32) -> Color {
