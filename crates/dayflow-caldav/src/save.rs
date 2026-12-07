@@ -456,13 +456,9 @@ mod tests {
     }
 
     fn serve_get(body: &str, etag: &str) -> Mock {
-        Mock::given(method("GET"))
-            .and(path("/c/e.ics"))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .insert_header("ETag", etag)
-                    .set_body_string(body),
-            )
+        Mock::given(method("REPORT"))
+            .and(path("/c/"))
+            .respond_with(crate::xml::Multiget::new(body, etag))
     }
 
     #[test]
@@ -627,8 +623,11 @@ mod tests {
             .respond_with(ResponseTemplate::new(412))
             .mount(&server)
             .await;
-        Mock::given(method("GET"))
-            .respond_with(ResponseTemplate::new(404))
+        Mock::given(method("REPORT"))
+            .respond_with(
+                ResponseTemplate::new(207)
+                    .set_body_string(r#"<d:multistatus xmlns:d="DAV:"></d:multistatus>"#),
+            )
             .mount(&server)
             .await;
         let cur = current(&server, Some("\"e1\""));
@@ -649,7 +648,7 @@ mod tests {
             .respond_with(ResponseTemplate::new(204))
             .mount(&server)
             .await;
-        Mock::given(method("GET"))
+        Mock::given(method("REPORT"))
             .respond_with(ResponseTemplate::new(500))
             .mount(&server)
             .await;
@@ -750,12 +749,8 @@ mod tests {
             .expect(1)
             .mount(&server)
             .await;
-        Mock::given(method("GET"))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .insert_header("ETag", "\"n1\"")
-                    .set_body_string(SIMPLE),
-            )
+        Mock::given(method("REPORT"))
+            .respond_with(crate::xml::Multiget::new(SIMPLE, "\"n1\""))
             .mount(&server)
             .await;
         let cal = Url::parse(&format!("{}/c/", server.uri())).unwrap();

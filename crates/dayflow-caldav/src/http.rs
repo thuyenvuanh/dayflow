@@ -39,11 +39,10 @@ pub(crate) struct Followed {
     pub url: Url,
 }
 
-/// Result of a write-side request (`PUT`, `DELETE`, `GET`, `MOVE`).
+/// Result of a write-side request (`PUT`, `DELETE`, `MOVE`).
 #[derive(Debug)]
 pub(crate) struct WriteResponse {
     pub etag: Option<String>,
-    pub body: String,
 }
 
 impl CalDavClient {
@@ -170,8 +169,7 @@ impl CalDavClient {
                     .get(header::ETAG)
                     .and_then(|v| v.to_str().ok())
                     .map(str::to_owned);
-                let body = resp.text().await.map_err(Error::from_reqwest)?;
-                Ok(WriteResponse { etag, body })
+                Ok(WriteResponse { etag })
             }
             401 => Err(Error::Unauthorized),
             403 => Err(Error::Forbidden),

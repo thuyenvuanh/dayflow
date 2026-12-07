@@ -6,7 +6,7 @@ use chrono_tz::Asia::Ho_Chi_Minh;
 use dayflow_caldav::{Credentials, SyncStatus, TimeRange};
 use dayflow_core::Calendar;
 use dayflow_core::change::{EventChange, Target};
-use wiremock::matchers::{header, method, path};
+use wiremock::matchers::{body_string_contains, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::*;
@@ -125,12 +125,23 @@ fn put_ok(etag: &str) -> Mock {
         .respond_with(ResponseTemplate::new(204).insert_header("ETag", etag))
 }
 
+/// The client reads one resource with a `calendar-multiget` REPORT on its
+/// collection (never `GET`, which a proxy may cache).
 fn get(p: &str, body: &str, etag: &str) -> Mock {
-    Mock::given(method("GET")).and(path(p)).respond_with(
-        ResponseTemplate::new(200)
-            .insert_header("ETag", etag)
-            .set_body_string(body),
-    )
+    let esc = |s: &str| {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
+    let collection = &p[..=p.rfind('/').expect("path has a slash")];
+    Mock::given(method("REPORT"))
+        .and(path(collection))
+        .and(body_string_contains(p))
+        .respond_with(ResponseTemplate::new(207).set_body_string(format!(
+            r#"<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>{p}</d:href><d:propstat><d:prop><d:getetag>{}</d:getetag><c:calendar-data>{}</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>"#,
+            esc(etag),
+            esc(body)
+        )))
 }
 
 #[tokio::test]
@@ -185,7 +196,7 @@ async fn read_back_failure_keeps_the_write_and_reloads() {
     let mut e = env().await;
     let cur = cached(&e);
     put_ok("\"e2\"").mount(&e.server).await;
-    Mock::given(method("GET"))
+    Mock::given(method("REPORT"))
         .respond_with(ResponseTemplate::new(500))
         .mount(&e.server)
         .await;

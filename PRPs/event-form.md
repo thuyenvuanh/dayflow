@@ -437,6 +437,12 @@ Lệch / quyết định nhỏ (theo PRP khi không rõ):
   thấy thì không tăng `index_offset`, các mesh sau (nền chip) đọc sai index.
   Cách sửa: cắt sọc travel bằng tay (`paint::hatch_segments`), canvas không còn
   mesh có clip riêng. Đừng dùng lại `Frame::with_clip` cho hình (chữ thì được).
+- Sửa lỗi owner thấy khi test PR: "Áp lại chỉnh sửa của tôi" xung đột mãi. Lưu
+  xong, app đọc lại event bằng `GET` nhưng nhận bản cũ (travel vẫn 15 phút, ETag
+  cũ) nên mọi lần lưu sau đều `412`. Trên Radicale local không tái hiện được:
+  nghi proxy trước server của owner cache `GET`. Cách sửa: `CalDavClient::get`
+  đọc một resource bằng `calendar-multiget` `REPORT` (không bị cache); không
+  còn request `GET` nào.
 
 Ghi chú môi trường: renderer phần mềm `tiny-skia` (máy không có GPU) vẽ bóng
 của dialog cao đè lên nội dung (iced 0.14 vẽ shadow bỏ qua clip). Trên Windows
