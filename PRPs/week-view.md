@@ -1,6 +1,6 @@
 # PRP: Week view (khung app, thiết lập, đọc lịch)
 
-Status: draft (chờ owner duyệt)
+Status: approved (owner duyệt 2026-12-07, chốt Q1–Q5 theo đề xuất)
 PRD ref: R1 (kết nối, bật/tắt lịch), R2 (view ngày/tuần), R6 (đọc travel time), R7 (hiển thị chuỗi lặp); trường hợp biên mục 4
 Features: CORE-3, UI-1, UI-2, UI-3, UI-4, UI-5, CFG-1, CFG-3, REC-1, TRV-1; nối `SyncState` (DAV-3) và mật khẩu (CFG-2) vào app
 Milestone: M2 (Đọc). Cỡ: ~3,5 tuần (cộng từ FEATURES: 16–18 ngày; không cắt phạm vi), tách 2 PR (A ~1,5 tuần, B ~2 tuần, xem "Các bước").
@@ -243,7 +243,13 @@ pub struct AllDayBar { pub key: OccKey, pub first_day: u8, pub span: u8, pub row
   Gom cụm liên thông, gán cột tham lam (cột trống đầu tiên), `cols` = số cột
   của cụm. Mỗi chip rộng `1/cols` cột ngày, khe 2px vẽ ở app.
 - **Cả ngày**: bar trải nhiều ngày (cắt ở mép tuần), xếp hàng tham lam. App vẽ
-  tối đa 3 hàng, thừa thì "+N" ở ngày đó (click "+N" mở rộng dải; Q4).
+  tối đa 3 hàng; ngày nào còn bar bị ẩn thì hàng thứ 3 của ngày đó thay bằng
+  nút "+N" (N = số bar bị ẩn của ngày đó). **Bấm "+N" (Q4, đã chốt)**: dải cả
+  ngày của **cả tuần** cao lên để hiện hết các hàng (lưới giờ bên dưới bị đẩy
+  xuống, vẫn cuộn được), và ở góc trái dải hiện nút `chevron-up` "Thu gọn" để
+  về lại 3 hàng. Không dùng popover, không lưu trạng thái mở rộng vào config;
+  đổi tuần thì về lại 3 hàng. Dải mở rộng cao tối đa ~40% vùng lưới; vượt nữa
+  thì chính dải có thanh cuộn riêng.
 - Event có giờ bị cắt hết (ví dụ kết thúc đúng 00:00 ngày hôm đó) → không vẽ ở
   ngày đó (`end` là mở).
 
@@ -463,8 +469,8 @@ README).
 | R2 | Chữ trong canvas không cắt "…" được | Spike S1; dự phòng cắt cứng theo chip |
 | R3 | Hiệu năng canvas khi nhiều chip + hover | Cache, chỉ xoá khi đổi; đo với tuần dày nhất của owner |
 | R4 | `iana-time-zone` trả tên không có trong `chrono-tz`, hoặc tên khác zone owner quen (`Asia/Bangkok`) | Fallback UTC + header hiện "UTC"; spike S3; cấu hình ghi đè `[ui] timezone` |
-| Q1 | **Owner chốt**: chia 2 PR (A dữ liệu + setup, B giao diện) hay 1 PR? | 2 PR, review dễ hơn |
-| Q2 | **Owner chốt**: nút "Tạo" ở M2: hiện nhưng tắt (tooltip "Có ở bản sau") hay ẩn tới `event-form`? | Hiện nhưng tắt, để layout header không đổi |
-| Q3 | **Owner chốt**: cuộn khi mở: luôn 08:00, hay 1 giờ trước "bây giờ" khi mở sau 17:00 (hợp nghi thức buổi tối)? | Theo giờ như đề xuất |
-| Q4 | **Owner chốt**: dải cả ngày quá 3 hàng: "+N" bấm để mở rộng dải, hay chỉ tooltip liệt kê? | Bấm mở rộng dải (đơn giản, không cần popover mới) |
-| Q5 | **Owner chốt**: lịch tắt ở Setup có ghi vào `hidden_calendars` không, hay Setup chỉ để xem danh sách? | Có ghi (đỡ một bước sau đó) |
+| Q1 | **Đã chốt (2026-12-07)**: chia 2 PR (A dữ liệu + setup, B giao diện) hay 1 PR? | 2 PR, review dễ hơn |
+| Q2 | **Đã chốt**: nút "Tạo" ở M2: hiện nhưng tắt (tooltip "Có ở bản sau") hay ẩn tới `event-form`? | Hiện nhưng tắt, để layout header không đổi |
+| Q3 | **Đã chốt**: cuộn khi mở: luôn 08:00, hay 1 giờ trước "bây giờ" khi mở sau 17:00 (hợp nghi thức buổi tối)? | Theo giờ như đề xuất |
+| Q4 | **Đã chốt**: dải cả ngày quá 3 hàng: bấm "+N" để mở rộng dải (chi tiết ở mục 6) | Bấm mở rộng dải |
+| Q5 | **Đã chốt**: lịch tắt ở Setup có ghi vào `hidden_calendars` không, hay Setup chỉ để xem danh sách? | Có ghi (đỡ một bước sau đó) |
