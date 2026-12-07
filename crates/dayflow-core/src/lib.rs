@@ -8,6 +8,7 @@ pub mod config;
 pub mod duration;
 pub mod layout;
 pub mod model;
+pub mod pending;
 pub mod recur;
 pub mod redact;
 pub mod view;

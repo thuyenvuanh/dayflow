@@ -67,6 +67,19 @@ struct CalendarCache {
     /// The server's ctag changed: contents are replaced by the next successful
     /// fetch. Until then the old data stays visible (offline-friendly).
     stale: bool,
+    /// Local writes that a fetch of the same generation must not undo.
+    guards: HashMap<Url, Guard>,
+}
+
+/// Remembers a confirmed local write until a fetch that started after it.
+#[derive(Debug)]
+struct Guard {
+    /// `SyncState::generation` when the write was recorded. A fetch carries the
+    /// current generation (older ones are dropped), so equal generations mean
+    /// the fetch may have started before the write finished.
+    generation: u64,
+    /// The version to keep; `None` is a tombstone (the event was deleted).
+    upsert: Option<EventResource>,
 }
 
 impl CalendarCache {
@@ -142,6 +155,41 @@ impl SyncState {
     /// All cached resources of all calendars. Layout code filters by time.
     pub fn resources(&self) -> impl Iterator<Item = &EventResource> {
         self.cache.values().flat_map(|c| c.resources.values())
+    }
+
+    /// A write the server confirmed (`PUT` + `GET`): put the fresh version in
+    /// the cache. A fetch that started before the write and returns later
+    /// (same generation) cannot overwrite it. Ignored for unknown calendars.
+    pub fn upsert(&mut self, resource: EventResource) {
+        let generation = self.generation;
+        let Some(entry) = self.cache.get_mut(&resource.calendar) else {
+            return;
+        };
+        entry.guards.insert(
+            resource.href.clone(),
+            Guard {
+                generation,
+                upsert: Some(resource.clone()),
+            },
+        );
+        entry.resources.insert(resource.href.clone(), resource);
+    }
+
+    /// A delete the server confirmed. A fetch that started before it (same
+    /// generation) cannot bring the event back.
+    pub fn remove(&mut self, calendar: &Url, href: &Url) {
+        let generation = self.generation;
+        let Some(entry) = self.cache.get_mut(calendar) else {
+            return;
+        };
+        entry.resources.remove(href);
+        entry.guards.insert(
+            href.clone(),
+            Guard {
+                generation,
+                upsert: None,
+            },
+        );
     }
 
     pub fn resource_count(&self, calendar: &Url) -> usize {
@@ -279,8 +327,20 @@ impl SyncState {
         }
         entry.ctag = ctag;
         entry.covered.push(range);
+        // Guards from an older generation are over: a fetch that started after
+        // the write sees it on the server, so the server is right again.
+        entry.guards.retain(|_, g| g.generation == generation);
         for r in resources {
+            if entry.guards.contains_key(&r.href) {
+                continue; // a local write of this generation wins (upsert or tombstone)
+            }
             entry.resources.insert(r.href.clone(), r);
+        }
+        // `stale` cleared the cache above: bring back what we wrote.
+        for g in entry.guards.values() {
+            if let Some(r) = &g.upsert {
+                entry.resources.insert(r.href.clone(), r.clone());
+            }
         }
         self.pending.remove(calendar);
         self.finish_round_if_done(now);
@@ -795,5 +855,135 @@ mod tests {
         ));
         assert_eq!(s.last_sync, Some(day(1)));
         assert_eq!(s.resources().count(), 2, "data kept");
+    }
+
+    // ---- local writes vs. fetches in flight (CORE-2)
+
+    fn retitled(mut r: EventResource, title: &str) -> EventResource {
+        if let Some(m) = r.master.as_mut() {
+            m.summary = title.into();
+        }
+        r
+    }
+
+    fn title_of(s: &SyncState, calendar: &Url, file: &str) -> Option<String> {
+        s.resources()
+            .find(|r| r.href == calendar.join(file).unwrap())
+            .and_then(|r| r.master.as_ref().map(|m| m.summary.clone()))
+    }
+
+    /// A fetch round that is in flight: view moved to a range not yet cached.
+    fn in_flight() -> (SyncState, Vec<Calendar>, (Url, TimeRange, u64)) {
+        let (mut s, cals) = synced([Some("1"), Some("1")]);
+        let acts = s.set_view(TimeRange::new(day(14), day(21)));
+        let f = fetches(&acts);
+        let work = f
+            .iter()
+            .find(|(u, _, _)| *u == cals[0].url)
+            .unwrap()
+            .clone();
+        (s, cals, work)
+    }
+
+    #[test]
+    fn upsert_puts_the_fresh_version_in_the_cache() {
+        let (mut s, cals) = synced([Some("1"), Some("1")]);
+        let new = retitled(res(&cals[0], "a.ics"), "edited");
+        s.upsert(new);
+        assert_eq!(
+            title_of(&s, &cals[0].url, "a.ics").as_deref(),
+            Some("edited")
+        );
+        // Unknown calendar: ignored.
+        let other = cal("elsewhere", None);
+        s.upsert(res(&other, "x.ics"));
+        assert_eq!(s.resources().count(), 2);
+    }
+
+    #[test]
+    fn older_fetch_does_not_overwrite_an_upsert() {
+        let (mut s, cals, (url, range, generation)) = in_flight();
+        s.upsert(retitled(res(&cals[0], "a.ics"), "edited"));
+        // The fetch started before the write finished and now returns old data.
+        s.on_events(
+            &url,
+            range,
+            generation,
+            vec![res(&cals[0], "a.ics")],
+            day(3),
+        );
+        assert_eq!(title_of(&s, &url, "a.ics").as_deref(), Some("edited"));
+    }
+
+    #[test]
+    fn older_fetch_does_not_resurrect_a_removed_event() {
+        let (mut s, cals, (url, range, generation)) = in_flight();
+        s.remove(&cals[0].url, &cals[0].url.join("a.ics").unwrap());
+        assert_eq!(title_of(&s, &url, "a.ics"), None);
+        s.on_events(
+            &url,
+            range,
+            generation,
+            vec![res(&cals[0], "a.ics")],
+            day(3),
+        );
+        assert_eq!(title_of(&s, &url, "a.ics"), None, "tombstone holds");
+        assert_eq!(s.resource_count(&url), 0);
+    }
+
+    #[test]
+    fn older_fetch_does_not_bring_back_an_occurrence_deleted_by_rec3() {
+        // REC-3 is an upsert of the master with one more EXDATE.
+        let (mut s, cals, (url, range, generation)) = in_flight();
+        let mut patched = res(&cals[0], "a.ics");
+        patched.raw.push_str("EXDATE-ADDED");
+        s.upsert(patched.clone());
+        s.on_events(
+            &url,
+            range,
+            generation,
+            vec![res(&cals[0], "a.ics")],
+            day(3),
+        );
+        let kept = s.resources().find(|r| r.href == patched.href).unwrap();
+        assert!(kept.raw.ends_with("EXDATE-ADDED"));
+    }
+
+    #[test]
+    fn a_fetch_started_after_the_write_lets_the_server_win() {
+        let (mut s, mut cals) = synced([Some("1"), Some("1")]);
+        s.upsert(retitled(res(&cals[0], "a.ics"), "edited"));
+        s.remove(&cals[1].url, &cals[1].url.join("a.ics").unwrap());
+
+        // Our own write changed the ctag; the next list starts a new round (new generation).
+        cals[0].ctag = Some("2".into());
+        cals[1].ctag = Some("2".into());
+        let acts = s.on_calendars(cals.clone(), s.list_generation(), day(2));
+        complete(&mut s, &acts, day(2));
+        // The server's data replaced both: `a.ics` is back in `home` (the server still has it).
+        assert_eq!(
+            title_of(&s, &cals[0].url, "a.ics").as_deref(),
+            Some("Dentist")
+        );
+        assert_eq!(
+            title_of(&s, &cals[1].url, "a.ics").as_deref(),
+            Some("Dentist")
+        );
+    }
+
+    #[test]
+    fn stale_clear_keeps_what_was_written_in_this_round() {
+        let (mut s, mut cals) = synced([Some("1"), Some("1")]);
+        cals[0].ctag = Some("2".into());
+        let acts = s.on_calendars(cals.clone(), s.list_generation(), day(2));
+        let (url, range, generation) = fetches(&acts)[0].clone();
+        // A write lands while the reload is in flight, then the reload (which
+        // does not list the new event yet) clears the stale cache.
+        let created = res(&cals[0], "new.ics");
+        s.upsert(created);
+        s.on_events(&url, range, generation, vec![], day(3));
+        assert_eq!(s.resource_count(&url), 1);
+        assert!(title_of(&s, &url, "new.ics").is_some());
+        assert_eq!(title_of(&s, &url, "a.ics"), None, "stale data is gone");
     }
 }

@@ -857,6 +857,7 @@ name = "dayflow-caldav"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "chrono-tz",
  "dayflow-core",
  "dayflow-ical",
  "percent-encoding",

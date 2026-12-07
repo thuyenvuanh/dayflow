@@ -9,6 +9,7 @@ license.workspace = true
 
 [dependencies]
 chrono.workspace = true
+chrono-tz.workspace = true
 dayflow-core.workspace = true
 dayflow-ical.workspace = true
 percent-encoding.workspace = true

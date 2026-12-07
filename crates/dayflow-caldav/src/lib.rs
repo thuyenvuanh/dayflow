@@ -12,13 +12,16 @@ mod discover;
 mod error;
 mod http;
 mod query;
+mod save;
 mod sync;
 mod write;
 mod xml;
 
+pub use dayflow_ical::{EditError, NewEvent};
 pub use discover::Discovery;
 pub use error::{Error, ErrorKind, Result};
 pub use query::{FetchResult, SkippedResource, TimeRange};
+pub use save::{Prepared, SaveCtx, SaveError, SaveOp, Saved, prepare};
 pub use sync::{RANGE_MARGIN_DAYS, REFRESH_INTERVAL, SyncAction, SyncState, SyncStatus};
 pub use write::{Fetched, WriteOk};
 
