@@ -116,4 +116,7 @@ screenshots work with `Xvfb :99` + `DISPLAY=:99`. UI kit gallery (debug only):
   questions listed at the end of each PRP).
 - 2026-12-07: PRP `release` approved (OPS-5: tag `v*` -> GitHub Release with zip).
 - 2026-12-07: PRP `release` implemented (OPS-5): `release.yml`, static CRT, cargo-deny/about, `docs/RELEASING.md`. Pending: trial tag `v0.1.0-rc.1` by owner.
+- 2026-12-07: bug DE001 (#20, garbled button labels on Windows 11) fixed (PR #21,
+  `docs/bugs/DE001.md`): weight 500 on Segoe UI Variable renders wrong glyphs, so
+  `typography::safe_weight` snaps that family to 400/600. Pending owner check on Windows. Bug reports live in `docs/bugs/DE<nnn>.md`.
 - Next: owner review of `ui-kit` and the drafted PRPs, then implement `week-view`.
