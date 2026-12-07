@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::view::ViewKind;
+
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
     #[error("could not determine the user config directory")]
@@ -32,9 +34,23 @@ pub struct ServerConfig {
     pub username: String,
 }
 
+/// CFG-3: small UI preferences that survive restarts.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UiState {
+    pub view: ViewKind,
+    /// Calendar collection URLs the user hid.
+    pub hidden_calendars: Vec<Url>,
+    /// IANA name overriding the PC's zone (for example `Asia/Ho_Chi_Minh`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub timezone: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct AppConfig {
     pub server: Option<ServerConfig>,
+    pub ui: UiState,
 }
 
 impl AppConfig {
@@ -80,6 +96,17 @@ mod tests {
     }
 
     #[test]
+    fn old_file_without_ui_section_still_loads() {
+        let config: AppConfig = toml::from_str(
+            "[server]\nurl = \"https://cal.example.com/alice/\"\nusername = \"alice\"\n",
+        )
+        .unwrap();
+        assert_eq!(config.ui, UiState::default());
+        assert_eq!(config.ui.view, ViewKind::Week);
+        assert!(config.server.is_some());
+    }
+
+    #[test]
     fn round_trip() {
         let dir = std::env::temp_dir().join(format!("dayflow-test-{}", std::process::id()));
         let path = dir.join("config.toml");
@@ -88,6 +115,13 @@ mod tests {
                 url: Url::parse("https://cal.example.com/alice/").unwrap(),
                 username: "alice".into(),
             }),
+            ui: UiState {
+                view: ViewKind::Day,
+                hidden_calendars: vec![
+                    Url::parse("https://cal.example.com/alice/holidays/").unwrap(),
+                ],
+                timezone: Some("Asia/Ho_Chi_Minh".into()),
+            },
         };
         config.save(&path).unwrap();
         assert_eq!(AppConfig::load(&path).unwrap(), config);

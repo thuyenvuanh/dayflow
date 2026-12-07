@@ -4,12 +4,17 @@
 //! and easy to unit test.
 
 pub mod config;
+pub mod duration;
+pub mod layout;
 pub mod model;
+pub mod recur;
 pub mod redact;
+pub mod view;
 
-pub use config::{AppConfig, ConfigError, ServerConfig};
+pub use config::{AppConfig, ConfigError, ServerConfig, UiState};
 pub use model::{
     Alarm, AlarmAction, AlarmTrigger, Calendar, EndSource, EventData, EventResource, EventTime,
-    Occurrence, TzRef,
+    OccKey, Occurrence, TzRef,
 };
 pub use redact::redact_url;
+pub use view::ViewKind;
