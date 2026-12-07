@@ -1,6 +1,6 @@
 # PRP: Safe write (ghi an toàn, không mất dữ liệu)
 
-Status: draft (chờ owner duyệt). Đã rà lại theo code `week-view` (PR #22) ngày 2026-12-07, xem "Cập nhật sau week-view"
+Status: approved 2026-12-07 (owner chốt Q1–Q5 theo đề xuất). Đã rà lại theo code `week-view` (PR #22) ngày 2026-12-07, xem "Cập nhật sau week-view"
 PRD ref: R3 (tạo/sửa/xoá: phần dữ liệu), R7 (sửa/xoá một lần), R8 (giữ nguyên dữ liệu lạ, ETag); mục tiêu 3 "không mất dữ liệu"
 Features: ICS-3, ICS-4, ICS-5, DAV-4, DAV-5, CORE-2, REC-2, REC-3
 Milestone: M3 (Sửa an toàn). Cỡ: ~3 tuần (cộng từ FEATURES: 13–17 ngày), 2 PR:
@@ -480,6 +480,8 @@ và dời giờ trong bộ nhớ, kiểm diff dòng như bảng trên. Owner ch�
 - Không đường code nào gửi `PUT`/`DELETE` không có `If-Match`/`If-None-Match`.
 
 ## Rủi ro / câu hỏi mở
+
+**Owner đã chốt 2026-12-07: Q1–Q5 đều theo cột "Đề xuất".**
 
 | # | Rủi ro / câu hỏi | Đề xuất |
 |---|---|---|

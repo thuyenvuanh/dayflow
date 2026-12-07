@@ -93,7 +93,7 @@ trả lời. Câu trả lời của owner ghi vào PRP tương ứng.
 | Q4 | Dải cả ngày quá 3 hàng: bấm "+N" để mở rộng, hay chỉ tooltip? | Bấm mở rộng |
 | Q5 | Lịch bỏ chọn ở màn hình thiết lập có ghi vào `hidden_calendars`? | Có |
 
-### `safe-write`
+### `safe-write` (đã chốt 2026-12-07: tất cả theo đề xuất, PRP approved)
 
 | # | Câu hỏi | Đề xuất |
 |---|---|---|

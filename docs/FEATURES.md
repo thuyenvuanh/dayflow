@@ -198,7 +198,7 @@ trong `event-form` Q1: chuyển TRV-2 sang `event-form` vì form trong design đ
 có trường travel time. P1-NOTIF, P1-DARK, OPS-4 chưa thuộc PRP nào.
 2026-12-07: thêm OPS-5 và PRP `release` (approved); OPS-4 (installer) sẽ gắn vào workflow release sau.
 2026-12-07: OPS-5 đã implement (workflow, CRT tĩnh, cargo-deny/about, runbook); còn bước thử tag `v0.1.0-rc.1` trên GitHub.
-2026-12-07: `week-view` xong (PR #22, chờ owner kiểm trên Windows). PRP kế tiếp: `safe-write` (đã rà lại theo code week-view, chờ owner duyệt).
+2026-12-07: `week-view` xong (PR #22, chờ owner kiểm trên Windows). PRP kế tiếp: `safe-write` (đã rà lại theo code week-view, approved, Q1–Q5 theo đề xuất).
 
 ## Quyết định của owner
 

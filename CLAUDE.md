@@ -129,4 +129,5 @@ set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug
   through chips) are listed in the PRP.
 - 2026-12-07: PRP `safe-write` re-checked against the week-view code (section
   "Cập nhật sau week-view", U1-U9; new question Q5).
-- Next: owner approves `safe-write` (Q1-Q5), then implement it (PR A offline, PR B CalDAV).
+- 2026-12-07: PRP `safe-write` approved (Q1-Q5 defaults).
+- Next: implement `safe-write` (PR A offline, PR B CalDAV).
