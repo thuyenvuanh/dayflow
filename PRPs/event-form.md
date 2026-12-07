@@ -1,6 +1,6 @@
 # PRP: Event form (tạo, sửa, xoá)
 
-Status: approved 2026-12-07 (owner merge PR #25 và bảo implement; Q1–Q10 theo cột "Đề xuất"). Đã rà lại theo code `safe-write` (PR #24) ngày 2026-12-07, xem "Cập nhật sau safe-write"
+Status: implemented 2026-12-07 (chờ owner kiểm trên Windows, xem "Kết quả triển khai"). Approved 2026-12-07 (owner merge PR #25 và bảo implement; Q1–Q10 theo cột "Đề xuất"). Đã rà lại theo code `safe-write` (PR #24) ngày 2026-12-07, xem "Cập nhật sau safe-write"
 PRD ref: R3 (tạo/sửa/xoá), R6 (chọn travel time), R7 (sửa/xoá một lần), R8 (xung đột); trường hợp biên "xung đột ETag", "lưu thất bại"
 Features: UI-6, UI-7, UI-8, OPS-3, TRV-2 (chuyển từ `planning-interactions`, Q1); UI của DAV-5
 Milestone: M3 (Sửa an toàn). Cỡ: ~2 tuần (FEATURES: 8–10 ngày + dialog xung đột + TRV-2), 1 PR. Cần `safe-write` xong trước.
@@ -404,6 +404,37 @@ danger, `trash`). "Nhân bản" (`copy`, gợi ý `Ctrl D`) thêm ở
 - [ ] Chỉ bàn phím: tạo event từ đầu tới Lưu không dùng chuột.
 - [ ] `dayflow.exe` release: không console, có icon ở taskbar và Explorer,
       Properties có version.
+
+## Kết quả triển khai (2026-12-07)
+
+Code trên cloud (rule mới của owner), một PR. Đã chạy: `cargo test --workspace`,
+clippy `-D warnings`, chạy app với Radicale local qua Xvfb + lavapipe (wgpu):
+tạo, sửa, sửa + đổi lịch (Edit rồi Move, giữ VALARM/travel), xoá, xung đột
+(curl sửa file khi form mở → dialog → "Áp lại" → lưu, `SEQUENCE` tăng),
+validation, "Bỏ thay đổi?". Ảnh: `docs/images/event-form/` (chỉ light: app
+chưa có dark mode, P1-DARK).
+
+Đã làm theo PRP, gồm 2 mục hoãn từ safe-write: VALARM hỏng (không TRIGGER,
+TRIGGER sai) → `broken_alarms`, nhắc nhở khoá (Unsupported/Multiple), patcher
+cũng từ chối; VTIMEZONE vùng có DST có `STANDARD` mở đầu từ 1970. Test file
+thật (`DAYFLOW_REAL_ICS`) giờ sửa lần thứ 2 của mỗi chuỗi lặp.
+
+Lệch / quyết định nhỏ (theo PRP khi không rõ):
+
+- Xoá từ chân form: đóng form rồi xoá như từ popover (lỗi hiện ở notice có "Thử lại").
+- "Xem bản mới" (dialog xung đột): đóng form, chọn event nhưng không mở popover
+  (popover cần toạ độ ô trên lưới, lúc này không có).
+- Esc trên dialog xung đột: đóng dialog, form còn nguyên. Esc bị text field
+  nuốt nên app nghe thêm `event::listen_with` khi form/dialog mở.
+- Ô ngày: click icon lịch (hoặc `Alt+↓`) mở lịch tháng; click phần chữ để gõ.
+- OPS-3: `build.rs` + `winresource` (chỉ khi build trên Windows): icon, version,
+  "All rights reserved."; icon cửa sổ từ `assets/dayflow-64.rgba`;
+  tạo lại icon: `scripts/gen-app-icon.sh`.
+- Sửa thêm khi chạy thử: lịch tháng chiếm cả chiều ngang (thiếu width cố định).
+
+Ghi chú môi trường: renderer phần mềm `tiny-skia` (máy không có GPU) vẽ bóng
+của dialog cao đè lên nội dung (iced 0.14 vẽ shadow bỏ qua clip). Trên Windows
+dùng wgpu thì không bị; nếu owner thấy vệt tối quanh form thì báo lại.
 
 ## Tiêu chí hoàn thành
 

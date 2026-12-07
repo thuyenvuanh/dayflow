@@ -35,7 +35,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    fn of(op: &SaveOp) -> Self {
+    pub fn of(op: &SaveOp) -> Self {
         match op {
             SaveOp::Create { .. } | SaveOp::Duplicate { .. } => Self::Create,
             SaveOp::Edit { .. } => Self::Edit,

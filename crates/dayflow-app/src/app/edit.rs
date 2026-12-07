@@ -460,12 +460,7 @@ impl Dayflow {
         let Some(m) = self.main_mut() else {
             return Task::none();
         };
-        let kind = match &op {
-            SaveOp::Move { .. } => Kind::Move,
-            SaveOp::Delete | SaveOp::DeleteOccurrence(_) => Kind::Delete,
-            SaveOp::Create { .. } | SaveOp::Duplicate { .. } => Kind::Create,
-            SaveOp::Edit { .. } => Kind::Edit,
-        };
+        let kind = Kind::of(&op);
         match m.writes.begin(op, current.as_ref(), origin, then_move, tz) {
             Ok((id, send)) => {
                 if origin == Origin::Form
