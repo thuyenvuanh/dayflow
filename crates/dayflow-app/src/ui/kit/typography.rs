@@ -46,11 +46,28 @@ pub fn default_font() -> Font {
     }
 }
 
-/// The UI font at `weight`.
+/// The UI font at `weight` (snapped by [`safe_weight`]).
 pub fn font(weight: Weight) -> Font {
     Font {
-        weight,
+        weight: safe_weight(family(), weight),
         ..default_font()
+    }
+}
+
+/// A weight that renders correctly with `family`.
+///
+/// Segoe UI Variable draws wrong glyphs at weight 500 (bug DE001); only its
+/// 400 and 600 render reliably, so every other weight snaps to the nearest of
+/// those. Other families keep the requested weight.
+pub fn safe_weight(family: Option<&str>, weight: Weight) -> Weight {
+    if family != Some(VARIABLE) {
+        return weight;
+    }
+    match weight {
+        Weight::Thin | Weight::ExtraLight | Weight::Light | Weight::Normal => Weight::Normal,
+        Weight::Medium | Weight::Semibold | Weight::Bold | Weight::ExtraBold | Weight::Black => {
+            Weight::Semibold
+        }
     }
 }
 
@@ -144,6 +161,23 @@ mod tests {
     #[test]
     fn no_segoe_off_windows() {
         assert_eq!(choose_family(false, |_| true), None);
+    }
+
+    #[test]
+    fn variable_font_never_gets_medium() {
+        // DE001: weight 500 garbles glyphs on Segoe UI Variable.
+        let v = Some(VARIABLE);
+        assert_eq!(safe_weight(v, Weight::Medium), Weight::Semibold);
+        assert_eq!(safe_weight(v, Weight::Semibold), Weight::Semibold);
+        assert_eq!(safe_weight(v, Weight::Bold), Weight::Semibold);
+        assert_eq!(safe_weight(v, Weight::Normal), Weight::Normal);
+        assert_eq!(safe_weight(v, Weight::Light), Weight::Normal);
+    }
+
+    #[test]
+    fn other_families_keep_weight() {
+        assert_eq!(safe_weight(Some(SEGOE), Weight::Medium), Weight::Medium);
+        assert_eq!(safe_weight(None, Weight::Medium), Weight::Medium);
     }
 
     #[test]

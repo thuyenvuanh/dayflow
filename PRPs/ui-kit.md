@@ -320,7 +320,10 @@ renderer phần mềm, font mặc định của iced vì không phải Windows).
 
 **Spike**
 
-- **S1 (font, cần Windows): chưa chạy.** Code chọn `Segoe UI Variable Text` /
+- **S1 (font, cần Windows): một phần (DE001, 2026-12-07).** Trên Windows 11,
+  Segoe UI Variable vẽ đúng 400 và 600 nhưng vẽ sai glyph ở 500;
+  `typography::safe_weight` đổi 500 (và mọi weight khác) về 400/600 khi dùng
+  font này (`docs/bugs/DE001.md`). Còn phải kiểm: chữ số đều. Ghi chú gốc: Code chọn `Segoe UI Variable Text` /
   `Segoe UI` và đặt weight bằng `Font { weight }`. Owner kiểm: chữ 600 có đậm
   thật không, "09:00" và "11:11" có rộng bằng nhau không. Nếu weight sai, đổi
   `typography::font()` sang họ `"Segoe UI Semibold"` cho Semibold/Medium.
