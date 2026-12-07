@@ -32,6 +32,7 @@ sau 90 ngày, phải đăng nhập GitHub mới tải được, không gắn v�
 | Tag có `-` (vd. `v0.2.0-rc.1`) → prerelease (Q3) | Build cho Linux/macOS |
 | Runbook `docs/RELEASING.md`, cập nhật `CLAUDE.md` | Changelog viết tay (`CHANGELOG.md`) |
 | Link CRT tĩnh để exe chạy trên máy Windows mới (Q4) | |
+| `THIRD_PARTY_LICENSES.html` trong zip (cargo-about); `cargo-deny` trong CI chặn giấy phép copyleft | File `LICENSE` cho chính Dayflow (Q5: giữ bản quyền) |
 
 ## Bối cảnh
 
@@ -45,7 +46,9 @@ sau 90 ngày, phải đăng nhập GitHub mới tải được, không gắn v�
   được trước OPS-3, chỉ là exe chưa có icon.
 - `rust-toolchain.toml` dùng `stable` (không ghim), nên mỗi bản release build
   bằng stable mới nhất lúc đó. Chấp nhận được cho app cá nhân (xem Rủi ro).
-- Repo **public**, chưa có file `LICENSE` (Q5).
+- Repo **public**, không có file `LICENSE`: owner giữ mọi quyền (Q5, chốt
+  2026-12-07). Bản phát hành vẫn phải kèm giấy phép của thư viện bên thứ ba
+  (xem "Giấy phép bên thứ ba").
 
 ## Thiết kế
 
@@ -84,7 +87,7 @@ jobs:
       - cargo clippy --workspace --all-targets -- -D warnings
       - cargo test --workspace
       - cargo build --release -p dayflow-app --locked
-      - package: dist/dayflow-<ver>-windows-x64.zip (dayflow.exe + README.md [+ LICENSE])
+      - package: dist/dayflow-<ver>-windows-x64.zip (dayflow.exe + README.md + THIRD_PARTY_LICENSES.html)
                  dist/SHA256SUMS.txt
       - gh release create "$TAG" dist/* --verify-tag --generate-notes
             --title "Dayflow $VER" [--prerelease nếu tag có '-']
@@ -144,6 +147,44 @@ rustflags = ["-C", "target-feature=+crt-static"]
 Áp dụng cho cả `cargo build` thường, nên CI và máy owner build giống release.
 Exe to thêm ~100–200 KB.
 
+### Giấy phép bên thứ ba (Q5)
+
+Owner giữ bản quyền Dayflow, không có `LICENSE` trong repo. Điều này hợp lệ,
+nhưng **phân phối exe** thì phải tôn trọng giấy phép của phần đã nhúng vào exe:
+
+- **Crate Rust** (kiểm 2026-12-07 bằng `cargo metadata`, target Windows,
+  ~350 crate): gần hết MIT / Apache-2.0 / BSD / ISC / Zlib / Unicode-3.0,
+  đều cho phép dùng trong phần mềm đóng, chỉ bắt **giữ thông báo bản quyền +
+  nội dung giấy phép** khi phân phối. Hai trường hợp cần ghi nhận:
+  `option-ext` (MPL-2.0, copyleft theo từng file: được dùng nguyên bản, chỉ
+  phải chỉ ra nơi lấy mã nguồn của nó) và `self_cell` (Apache-2.0 OR GPL-2.0,
+  ta chọn Apache-2.0). Không có crate chỉ-GPL/AGPL.
+- **Octicons** (SVG nhúng trong `ui/kit/icons/`, MIT): đã có `LICENSE` cạnh
+  icon; đưa vào file tổng hợp.
+- **Primer**: chỉ dùng giá trị token (màu, cỡ chữ), MIT. Không dùng tên,
+  logo GitHub/Octocat trong app, icon hay tên release (đó là thương hiệu, không
+  thuộc giấy phép MIT).
+- **Font**: app dùng Segoe UI của Windows, không nhúng. Mona Sans trong
+  `docs/design/v1/` (OFL) chỉ là tài liệu design, không vào exe.
+
+Thiết kế:
+
+- `about.toml` + template `about.hbs` ở gốc repo; bước package chạy
+  `cargo about generate --locked about.hbs -o dist/THIRD_PARTY_LICENSES.html`
+  rồi bỏ vào zip. Thêm đoạn Octicons (MIT) vào template vì đó là asset, không
+  phải crate.
+- `deny.toml` + job `cargo deny check licenses` trong `ci.yml` (Linux, nhanh):
+  `allow` = các giấy phép ở trên (gồm MPL-2.0, Unicode-3.0, CC0-1.0, BSL-1.0,
+  0BSD, MIT-0); mọi giấy phép khác (GPL, AGPL, LGPL, SSPL, …) fail PR. Thêm crate
+  mới có giấy phép lạ thì owner quyết khi CI báo.
+- `Cargo.toml` (`[workspace.package]`): `license = "LicenseRef-Proprietary"`
+  để công cụ không coi Dayflow là "không rõ giấy phép"; `publish = false` đã có.
+- README thêm một dòng: "© <owner>. All rights reserved." (owner tự điền tên).
+
+Lưu ý: điều khoản GitHub cho phép người khác **xem và fork trên GitHub** mọi
+repo public; giữ bản quyền không chặn được việc đó, chỉ chặn dùng lại/phân phối
+ngoài phạm vi đó. Muốn kín hơn thì để repo private (CI và Release vẫn chạy).
+
 ### Quan hệ với OPS-4
 
 OPS-4 (bộ cài + tự chạy cùng Windows) sẽ thêm một bước build installer vào
@@ -154,12 +195,14 @@ cùng job và một file nữa vào `dist/`. PRP này không chặn việc chọ
 
 1. `.cargo/config.toml` (CRT tĩnh); kiểm tra `cargo build --release` trên
    Windows, `dumpbin /dependents dayflow.exe` không còn `VCRUNTIME140.dll`.
-2. `.github/release.yml` + tạo label `feature`, `bug`, `docs`, `chore`.
-3. `.github/workflows/release.yml` theo thiết kế trên; chạy `actionlint` local.
-4. `docs/RELEASING.md` (runbook: bump, tag, rc, xoá bản hỏng, xử lý lỗi);
+2. Giấy phép: `deny.toml` + job `cargo deny check licenses` trong `ci.yml`;
+   `about.toml` + `about.hbs`; `license` trong `Cargo.toml`; dòng bản quyền README.
+3. `.github/release.yml` + tạo label `feature`, `bug`, `docs`, `chore`.
+4. `.github/workflows/release.yml` theo thiết kế trên; chạy `actionlint` local.
+5. `docs/RELEASING.md` (runbook: bump, tag, rc, xoá bản hỏng, xử lý lỗi);
    `CLAUDE.md`: thêm lệnh tag vào Commands, một dòng về release ở phần CI.
-5. Thử trên repo thật bằng tag `v0.1.0-rc.1` (xem Kiểm thử), rồi `v0.1.0`.
-6. `FEATURES.md`: OPS-5 → xong; PRP → done.
+6. Thử trên repo thật bằng tag `v0.1.0-rc.1` (xem Kiểm thử), rồi `v0.1.0`.
+7. `FEATURES.md`: OPS-5 → xong; PRP → done.
 
 ## Kiểm thử
 
@@ -171,6 +214,8 @@ Workflow không có unit test; kiểm bằng chạy thật:
 | Lệch version | push tag `v9.9.9-rc.1` | Fail ở bước verify, không tạo Release |
 | Tag ngoài master | tag một commit trên nhánh PR | Fail ở bước verify |
 | Zip dùng được | tải zip trên Windows sạch (Windows Sandbox), giải nén, chạy | App mở, không báo thiếu DLL; checksum khớp `Get-FileHash` |
+| Giấy phép | `cargo deny check licenses` local; thêm tạm một crate GPL ở nhánh thử | Pass; crate GPL làm CI đỏ |
+| File giấy phép | mở `THIRD_PARTY_LICENSES.html` trong zip | Liệt kê đủ crate + Octicons |
 | Bản chính | tag `v0.1.0` | Release "Latest", không phải prerelease |
 
 Ghi chú: kiểm tra version so sánh **phần trước `-`** của tag với `Cargo.toml`
@@ -184,6 +229,7 @@ Dọn sau thử: xoá Release + tag rc (`gh release delete v0.1.0-rc.1
 
 - Push tag `vX.Y.Z` tạo Release có zip + checksum + notes, không bước tay nào khác.
 - Exe trong zip chạy trên Windows chưa cài VC++ Redistributable.
+- Zip có `THIRD_PARTY_LICENSES.html`; CI chặn crate có giấy phép ngoài danh sách cho phép.
 - Tag sai (lệch version, ngoài master) không tạo Release.
 - `docs/RELEASING.md` đủ để làm lại sau 3 tháng không nhớ gì.
 
@@ -205,6 +251,6 @@ Rủi ro:
 | Q2 | **Owner chốt**: ký code? Lựa chọn: không ký / Azure Trusted Signing (~10 USD/tháng, cần xác minh danh tính) / chứng chỉ OV mua ngoài | Không ký; ghi cách vượt SmartScreen trong release notes |
 | Q3 | **Owner chốt**: tag có `-` (`v0.2.0-rc.1`) là prerelease, version Cargo chỉ cần khớp phần `0.2.0`? | Có, cả hai |
 | Q4 | **Owner chốt**: link CRT tĩnh (exe tự chạy, to thêm ~150 KB) hay để động (cần VC++ Redistributable)? | Tĩnh |
-| Q5 | **Owner chốt**: repo public nhưng chưa có `LICENSE`, nên bản phát hành mặc định "giữ mọi quyền". Thêm license (MIT / Apache-2.0 / MIT OR Apache-2.0) hay để vậy? | Để owner chọn; nếu thêm thì đính vào zip |
+| Q5 | ~~Thêm `LICENSE`?~~ **Đã chốt 2026-12-07**: không, owner giữ mọi quyền. Kèm `THIRD_PARTY_LICENSES.html` + `cargo-deny` (mục "Giấy phép bên thứ ba") | – |
 | Q6 | Release published ngay hay tạo draft để owner bấm Publish? | Published ngay (rc đã dùng để thử) |
 | Q7 | Có gắn build provenance (`actions/attest-build-provenance`) để kiểm chứng exe build từ repo? | Không lúc này; thêm 1 bước nếu repo có người dùng ngoài |
