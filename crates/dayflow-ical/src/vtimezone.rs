@@ -3,7 +3,9 @@
 //! Only transitions in `[year - 1, year + 10]` are written, each as its own
 //! `STANDARD` / `DAYLIGHT` observance without `RRULE` (valid per RFC 5545 and
 //! simple to verify). A zone without transitions in that window (for example
-//! `Asia/Ho_Chi_Minh`) gets a single `STANDARD` observance from 1970.
+//! `Asia/Ho_Chi_Minh`) gets a single `STANDARD` observance from 1970. A zone
+//! with transitions also starts with such an observance (offset in effect
+//! before the first transition), so times before the window still resolve.
 
 use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, TimeDelta, TimeZone, Utc};
 use chrono_tz::{OffsetComponents, OffsetName, Tz};
@@ -34,6 +36,16 @@ pub fn vtimezone(tz: Tz, now: DateTime<Utc>, le: LineEnding) -> Component {
             le,
         ));
     } else {
+        let first = &transitions[0];
+        let at = tz.offset_from_utc_datetime(&from.naive_utc());
+        vtz.push_component(observance(
+            "STANDARD",
+            "19700101T000000",
+            first.from,
+            first.from,
+            at.abbreviation().unwrap_or_else(|| tz.name()),
+            le,
+        ));
         for t in transitions {
             let kind = if t.dst { "DAYLIGHT" } else { "STANDARD" };
             vtz.push_component(observance(
@@ -198,7 +210,20 @@ mod tests {
         );
         // Window is year-1 .. year+10: 12 years x 2 changes.
         assert_eq!(s.matches("BEGIN:DAYLIGHT").count(), 12);
-        assert_eq!(s.matches("BEGIN:STANDARD").count(), 12);
+        // + the leading observance from 1970.
+        assert_eq!(s.matches("BEGIN:STANDARD").count(), 13);
+    }
+
+    #[test]
+    fn dst_zone_starts_with_the_offset_before_the_window() {
+        let s = render(vtimezone(Berlin, now(), LineEnding::CrLf));
+        let lead = "BEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZNAME:CET\r\n\
+                    TZOFFSETFROM:+0100\r\nTZOFFSETTO:+0100\r\nEND:STANDARD";
+        assert!(s.contains(lead), "{s}");
+        // It is the first observance.
+        let first = s.find("BEGIN:STANDARD").expect("standard");
+        assert!(s.find("BEGIN:DAYLIGHT").is_some_and(|d| d > first));
+        assert!(s[first..].starts_with(lead));
     }
 
     #[test]

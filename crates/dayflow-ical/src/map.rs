@@ -121,6 +121,14 @@ pub(crate) fn alarm_of(a: &Component) -> Option<Alarm> {
     ctx.alarm(a)
 }
 
+/// A `VALARM` that may ring (not `ACTION:NONE`) but could not be mapped.
+pub(crate) fn is_broken_visible_alarm(a: &Component) -> bool {
+    let silent = a
+        .property("ACTION")
+        .is_some_and(|p| p.value().trim().eq_ignore_ascii_case("NONE"));
+    !silent && alarm_of(a).is_none()
+}
+
 struct Ctx<'a> {
     calendar: &'a Component,
     warnings: Vec<String>,
@@ -227,10 +235,15 @@ impl Ctx<'_> {
             d
         });
 
-        let alarms = ev
-            .components_named("VALARM")
-            .filter_map(|a| self.alarm(a))
-            .collect();
+        let mut alarms = Vec::new();
+        let mut broken_alarms = 0;
+        for a in ev.components_named("VALARM") {
+            match self.alarm(a) {
+                Some(alarm) => alarms.push(alarm),
+                None if is_broken_visible_alarm(a) => broken_alarms += 1,
+                None => {}
+            }
+        }
 
         Ok(EventData {
             recurrence_id,
@@ -243,6 +256,7 @@ impl Ctx<'_> {
             end_source,
             travel_time,
             alarms,
+            broken_alarms,
             rrule: ev.property("RRULE").map(|p| p.value().to_owned()),
             rdates: self.time_list(ev, "RDATE"),
             exdates: self.time_list(ev, "EXDATE"),

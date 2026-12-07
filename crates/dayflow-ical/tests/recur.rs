@@ -379,3 +379,90 @@ fn rdate_in_another_zone_lands_on_the_right_instant() {
         vec![utc(2026, 12, 7, 8, 0), utc(2026, 12, 10, 3, 0)]
     );
 }
+
+// ------------------------------------------------------- occurrence_data (V3)
+
+mod occurrence_data {
+    use super::*;
+    use chrono::NaiveDateTime;
+    use dayflow_core::OccKey;
+    use dayflow_core::TzRef;
+    use dayflow_core::change::{EditableFields, EventChange};
+
+    fn hcm(d: u32, h: u32) -> EventTime {
+        let local: NaiveDateTime = NaiveDate::from_ymd_opt(2026, 9, d)
+            .and_then(|x| x.and_hms_opt(h, 0, 0))
+            .expect("t");
+        EventTime::Zoned {
+            local,
+            tzid: "Asia/Ho_Chi_Minh".into(),
+            tz: TzRef::Iana(Ho_Chi_Minh),
+        }
+    }
+
+    fn key(r: &EventResource, rid: Option<EventTime>) -> OccKey {
+        OccKey {
+            href: r.href.clone(),
+            recurrence_id: rid,
+        }
+    }
+
+    #[test]
+    fn generated_slot_gets_its_own_time() {
+        let r = fixture("apple-recurring");
+        // Third generated occurrence: 07 kept, 08-11 excluded, 15 overridden: 16, 17.
+        let d = r
+            .occurrence_data(&key(&r, Some(hcm(17, 9))), &Ho_Chi_Minh)
+            .expect("slot");
+        assert_eq!(d.recurrence_id, Some(hcm(17, 9)));
+        assert_eq!(d.start.to_utc(&Ho_Chi_Minh), Some(utc(2026, 9, 17, 2, 0)));
+        assert_eq!(d.end.to_utc(&Ho_Chi_Minh), Some(utc(2026, 9, 17, 2, 30)));
+        assert_eq!(d.rrule, None);
+        assert!(d.exdates.is_empty());
+        assert_eq!(d.summary, "Team standup");
+        assert_eq!(d.alarms.len(), 1);
+    }
+
+    #[test]
+    fn override_is_returned_as_is() {
+        let r = fixture("apple-recurring");
+        let d = r
+            .occurrence_data(&key(&r, Some(hcm(15, 9))), &Ho_Chi_Minh)
+            .expect("override");
+        assert_eq!(d.summary, "Team standup (moved)");
+        assert_eq!(d.start.to_utc(&Ho_Chi_Minh), Some(utc(2026, 9, 15, 3, 0)));
+    }
+
+    #[test]
+    fn excluded_or_foreign_slots_are_none() {
+        let r = fixture("apple-recurring");
+        for rid in [hcm(8, 9), hcm(16, 10), hcm(12, 9)] {
+            assert_eq!(r.occurrence_data(&key(&r, Some(rid)), &Ho_Chi_Minh), None);
+        }
+        // The master of a series is not an occurrence.
+        assert_eq!(r.occurrence_data(&key(&r, None), &Ho_Chi_Minh), None);
+    }
+
+    #[test]
+    fn plain_event_returns_its_master() {
+        let r = fixture("apple-simple");
+        let d = r
+            .occurrence_data(&key(&r, None), &Ho_Chi_Minh)
+            .expect("master");
+        assert_eq!(Some(&d), r.master.as_ref());
+    }
+
+    #[test]
+    fn title_only_edit_of_an_occurrence_has_no_timing() {
+        let r = fixture("apple-recurring");
+        let base = r
+            .occurrence_data(&key(&r, Some(hcm(17, 9))), &Ho_Chi_Minh)
+            .expect("slot");
+        let mut f = EditableFields::from_data(&base, &Ho_Chi_Minh);
+        f.summary = "Retro".into();
+        let c = EventChange::diff(&base, &f, &Ho_Chi_Minh);
+        assert_eq!(c.summary.as_deref(), Some("Retro"));
+        assert_eq!(c.timing, None);
+        assert_eq!(c.reminder, None);
+    }
+}

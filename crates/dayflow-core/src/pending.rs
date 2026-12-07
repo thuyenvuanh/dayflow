@@ -175,6 +175,7 @@ mod tests {
                 end_source: EndSource::Implicit,
                 travel_time: None,
                 alarms: vec![],
+                broken_alarms: 0,
                 rrule: None,
                 rdates: vec![],
                 exdates: vec![],

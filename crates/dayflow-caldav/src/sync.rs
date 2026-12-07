@@ -386,6 +386,19 @@ impl SyncState {
         }
     }
 
+    /// A write was answered with `401`: same as a failed read, automatic
+    /// refresh stops until the user retries or changes the password. The
+    /// cache is kept; requests still in flight are dropped (their results
+    /// would otherwise turn the status back to `Synced`).
+    pub fn on_write_auth_failed(&mut self) {
+        self.auth_blocked = true;
+        self.generation += 1;
+        self.next_list_generation();
+        self.pending.clear();
+        self.round_error = None;
+        self.status = SyncStatus::AuthFailed;
+    }
+
     fn status_for(&self, kind: ErrorKind, message: String) -> SyncStatus {
         match kind {
             ErrorKind::Auth => SyncStatus::AuthFailed,
@@ -694,6 +707,29 @@ mod tests {
         assert_eq!(s.status, SyncStatus::Connecting);
         assert!(matches!(
             s.refresh(false)[..],
+            [SyncAction::ListCalendars { .. }]
+        ));
+    }
+
+    #[test]
+    fn write_auth_failure_blocks_refresh_like_a_read_failure() {
+        let (mut s, _) = synced([Some("1"), Some("1")]);
+        let actions = s.refresh(false);
+        let stale_gen = match &actions[..] {
+            [SyncAction::ListCalendars { generation, .. }] => *generation,
+            other => panic!("{other:?}"),
+        };
+        s.on_write_auth_failed();
+        assert_eq!(s.status, SyncStatus::AuthFailed);
+        assert_eq!(s.resources().count(), 2, "data kept");
+        assert!(s.refresh(false).is_empty(), "periodic tick stops");
+        assert!(s.set_view(TimeRange::new(day(21), day(28))).is_empty());
+        // A list request that was in flight cannot flip the status back.
+        let late = s.on_calendars(vec![], stale_gen, day(2));
+        assert!(late.is_empty());
+        assert_eq!(s.status, SyncStatus::AuthFailed);
+        assert!(matches!(
+            s.refresh(true)[..],
             [SyncAction::ListCalendars { .. }]
         ));
     }

@@ -11,7 +11,7 @@ use std::str::FromStr;
 use chrono::{DateTime, Days, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, TimeZone, Utc};
 use chrono_tz::Tz;
 
-use crate::model::{EventData, EventResource, EventTime, Occurrence, TzRef};
+use crate::model::{EventData, EventResource, EventTime, OccKey, Occurrence, TzRef};
 
 /// Stop expanding after this many occurrences of one event.
 pub const MAX_OCCURRENCES: u16 = 5000;
@@ -127,6 +127,53 @@ fn push_override(
             is_override: ov.recurrence_id.is_some(),
             override_index: Some(index),
         });
+    }
+}
+
+impl EventResource {
+    /// What one occurrence shows, as its own `EventData` (V3 of `event-form`):
+    /// the override when there is one, otherwise the master with the start and
+    /// end of that slot, `recurrence_id` set and the recurrence rules removed.
+    /// A plain event returns its master for `recurrence_id: None`. `None` when
+    /// the occurrence is not (or no longer) part of the resource.
+    pub fn occurrence_data(&self, key: &OccKey, local_tz: &Tz) -> Option<EventData> {
+        let Some(rid) = &key.recurrence_id else {
+            return self.master.clone().filter(|_| !self.is_recurring());
+        };
+        if let Some(ov) = self.overrides.iter().find(|o| {
+            o.recurrence_id
+                .as_ref()
+                .is_some_and(|r| same_time(r, rid, local_tz))
+        }) {
+            return Some(ov.clone());
+        }
+        let master = self.master.as_ref().filter(|_| self.is_recurring())?;
+        // Expand a small window around the slot: this applies RRULE, RDATE and
+        // EXDATE exactly as the grid does.
+        let at = match rid {
+            EventTime::Date(d) => EventTime::Floating(d.and_time(NaiveTime::MIN)),
+            other => other.clone(),
+        }
+        .to_utc(local_tz)?;
+        let range = (at - TimeDelta::days(1), at + TimeDelta::days(1));
+        let occ = expand(self, range, local_tz)
+            .occurrences
+            .into_iter()
+            .find(|o| {
+                !o.is_override
+                    && o.recurrence_id
+                        .as_ref()
+                        .is_some_and(|r| same_time(r, rid, local_tz))
+            })?;
+        Some(EventData {
+            recurrence_id: Some(rid.clone()),
+            start: occ.start,
+            end: occ.end,
+            rrule: None,
+            rdates: Vec::new(),
+            exdates: Vec::new(),
+            ..master.clone()
+        })
     }
 }
 

@@ -19,6 +19,7 @@ const ALL: &[&str] = &[
     "apple-recurring",
     "apple-simple",
     "berlin-tzid",
+    "broken-alarm",
     "duration",
     "floating",
     "lf-only",
@@ -629,6 +630,46 @@ fn unsupported_or_multiple_alarms_are_refused_and_leave_the_file_alone() {
 }
 
 #[test]
+fn broken_alarm_is_counted_and_locks_the_reminder() {
+    let r = remap(&fixture("broken-alarm"));
+    let m = r.master.expect("master");
+    // The DISPLAY alarm without TRIGGER and the one with a garbled TRIGGER;
+    // the ACTION:NONE placeholder without TRIGGER does not count.
+    assert_eq!(m.broken_alarms, 2);
+    assert!(m.alarms.is_empty());
+
+    let before = fixture("broken-alarm");
+    let mut doc = Document::parse(&before).expect("parses");
+    let err = apply_change(
+        &mut doc,
+        &Target::Master,
+        &set_reminder(Some(TimeDelta::minutes(5))),
+        &ctx(),
+    )
+    .expect_err("refused");
+    assert_eq!(err, EditError::MultipleAlarms);
+    assert_eq!(doc.to_bytes(), before);
+    // Other fields still edit fine.
+    let (b, a) = ok("broken-alarm", &Target::Master, &summary("x"));
+    assert_eq!(diff(&b, &a).names(), with_common(&["SUMMARY"]));
+}
+
+#[test]
+fn one_broken_alarm_is_unsupported() {
+    let text = String::from_utf8(fixture("broken-alarm")).expect("utf8");
+    // Drop the second broken alarm: one unreadable alarm left.
+    let start = text
+        .find("BEGIN:VALARM\r\nACTION:AUDIO")
+        .expect("audio alarm");
+    let end = start + text[start..].find("END:VALARM\r\n").expect("end") + "END:VALARM\r\n".len();
+    let one = format!("{}{}", &text[..start], &text[end..]);
+    let mut doc = Document::parse(one.as_bytes()).expect("parses");
+    let err =
+        apply_change(&mut doc, &Target::Master, &set_reminder(None), &ctx()).expect_err("refused");
+    assert_eq!(err, EditError::UnsupportedAlarm);
+}
+
+#[test]
 fn locked_reminder_does_not_block_other_edits() {
     let (b, a) = ok("apple-allday-alarm", &Target::Master, &summary("x"));
     assert_eq!(diff(&b, &a).names(), with_common(&["SUMMARY"]));
@@ -1006,7 +1047,9 @@ mod random {
 }
 
 /// Owner-only: `DAYFLOW_REAL_ICS=<dir> cargo test -p dayflow-ical --test edit -- --ignored`.
-/// Edits every `.ics` in memory (title, then a shift of the start) and checks the line diff.
+/// Edits every `.ics` in memory and checks the line diff: the title of a plain
+/// event, or the title of the **second** occurrence of a series (a new override;
+/// the master and every existing line stay byte-identical).
 /// Nothing is sent anywhere and nothing is printed besides file names.
 #[test]
 #[ignore = "needs DAYFLOW_REAL_ICS"]
@@ -1014,7 +1057,7 @@ fn real_files_only_change_expected_lines() {
     let Ok(dir) = std::env::var("DAYFLOW_REAL_ICS") else {
         panic!("set DAYFLOW_REAL_ICS to a directory of .ics files");
     };
-    let mut checked = 0;
+    let (mut plain, mut series) = (0, 0);
     for entry in std::fs::read_dir(&dir).expect("read dir").flatten() {
         let path = entry.path();
         if path.extension().is_none_or(|e| e != "ics") {
@@ -1025,19 +1068,104 @@ fn real_files_only_change_expected_lines() {
             continue;
         };
         assert_eq!(doc.to_bytes(), before, "round trip: {}", path.display());
-        let mut doc = doc;
-        if apply_change(&mut doc, &Target::Master, &summary("Retitled"), &ctx()).is_err() {
+        let Some(res) = std::str::from_utf8(&before)
+            .ok()
+            .and_then(|raw| {
+                let cal = Url::parse("https://example.invalid/cal/").expect("url");
+                parse_resource(raw, cal.clone(), cal, None).ok()
+            })
+            .flatten()
+        else {
             continue; // no VEVENT (VTODO files) etc.
+        };
+        let mut doc = doc;
+        if res.is_recurring() {
+            let Some(rid) = second_occurrence(&res) else {
+                continue;
+            };
+            let target = Target::Occurrence(rid.clone());
+            if let Err(e) = apply_change(&mut doc, &target, &summary("Retitled"), &ctx()) {
+                assert!(
+                    matches!(e, EditError::UnsupportedRange),
+                    "{}: {e}",
+                    path.display()
+                );
+                continue;
+            }
+            let after = doc.to_bytes();
+            check_new_override(&before, &after, &rid, &path);
+            series += 1;
+        } else {
+            if apply_change(&mut doc, &Target::Master, &summary("Retitled"), &ctx()).is_err() {
+                continue;
+            }
+            let names = diff(&before, &doc.to_bytes()).names();
+            assert!(
+                names.is_subset(&with_common(&["SUMMARY"])),
+                "{}: {names:?}",
+                path.display()
+            );
+            plain += 1;
         }
-        let names = diff(&before, &doc.to_bytes()).names();
-        assert!(
-            names.is_subset(&with_common(&["SUMMARY"])),
-            "{}: {names:?}",
-            path.display()
-        );
-        checked += 1;
     }
-    assert!(checked > 0, "no .ics files found in {dir}");
+    eprintln!("checked {plain} plain events, {series} series");
+    assert!(plain + series > 0, "no .ics files found in {dir}");
+}
+
+/// `RECURRENCE-ID` of the second generated (not overridden) occurrence.
+fn second_occurrence(res: &dayflow_core::EventResource) -> Option<EventTime> {
+    let master = res.master.as_ref()?;
+    let start = match &master.start {
+        EventTime::Date(d) => EventTime::Floating(d.and_time(chrono::NaiveTime::MIN)),
+        other => other.clone(),
+    }
+    .to_utc(&Ho_Chi_Minh)?;
+    let range = (start, start + TimeDelta::days(3 * 366));
+    let mut occ = dayflow_core::recur::expand(res, range, &Ho_Chi_Minh).occurrences;
+    occ.retain(|o| !o.is_override);
+    occ.sort_by_key(|o| o.start.to_utc(&Ho_Chi_Minh).unwrap_or(start));
+    occ.get(1).and_then(|o| o.recurrence_id.clone())
+}
+
+/// Only lines were added (one `VEVENT`), nothing removed: the master, its
+/// `X-*` lines and alarms are untouched; the new override maps back.
+fn check_new_override(before: &[u8], after: &[u8], rid: &EventTime, path: &std::path::Path) {
+    let d = diff(before, after);
+    assert!(
+        d.removed.is_empty(),
+        "{}: removed {:?}",
+        path.display(),
+        d.removed.iter().map(|l| name_of(l)).collect::<Vec<_>>()
+    );
+    let count = |b: &[u8], what: &str| lines(b).iter().filter(|l| *l == what).count();
+    assert_eq!(
+        count(after, "BEGIN:VEVENT"),
+        count(before, "BEGIN:VEVENT") + 1,
+        "{}: one override added",
+        path.display()
+    );
+    let r = remap(after);
+    let ov = r
+        .overrides
+        .iter()
+        .find(|o| o.summary == "Retitled")
+        .unwrap_or_else(|| panic!("{}: override missing", path.display()));
+    assert!(
+        ov.recurrence_id
+            .as_ref()
+            .is_some_and(|x| x.to_utc(&Ho_Chi_Minh) == rid.to_utc(&Ho_Chi_Minh)
+                || matches!((x, rid), (EventTime::Date(a), EventTime::Date(b)) if a == b)),
+        "{}: wrong RECURRENCE-ID",
+        path.display()
+    );
+    assert_eq!(ov.rrule, None, "{}", path.display());
+    let master = r.master.as_ref().expect("master");
+    assert_eq!(
+        ov.alarms.len() + ov.broken_alarms as usize,
+        master.alarms.len() + master.broken_alarms as usize,
+        "{}: alarms copied",
+        path.display()
+    );
 }
 
 #[test]

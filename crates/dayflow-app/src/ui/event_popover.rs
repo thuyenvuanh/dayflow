@@ -184,6 +184,7 @@ mod tests {
                         action: AlarmAction::None,
                     },
                 ],
+                broken_alarms: 0,
                 rrule: None,
                 rdates: vec![],
                 exdates: vec![],
