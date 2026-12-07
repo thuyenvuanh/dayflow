@@ -9,7 +9,7 @@ use url::Url;
 pub enum Error {
     #[error("refusing to send credentials over plain HTTP to a non-local host")]
     InsecureUrl,
-    #[error("authentication failed (HTTP 401)")]
+    #[error("authentication failed (HTTP 401, or 403 while reading)")]
     Unauthorized,
     #[error("not found: {url}")]
     NotFound { url: String },

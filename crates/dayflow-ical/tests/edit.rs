@@ -1039,3 +1039,9 @@ fn real_files_only_change_expected_lines() {
     }
     assert!(checked > 0, "no .ics files found in {dir}");
 }
+
+#[test]
+fn whole_series_edit_is_refused() {
+    let r = edit("apple-recurring", &Target::Master, &summary("x"));
+    assert!(matches!(r, Err(EditError::WholeSeries)), "{r:?}");
+}

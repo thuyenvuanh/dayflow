@@ -35,6 +35,8 @@ pub enum EditError {
     OccurrenceGone,
     #[error("the series was edited as \"this and following\"; edit it on the phone")]
     UnsupportedRange,
+    #[error("this is a recurring series; editing all occurrences is not supported")]
+    WholeSeries,
     #[error("the event has more than one reminder")]
     MultipleAlarms,
     #[error("the reminder is of a kind Dayflow cannot edit")]
@@ -263,7 +265,16 @@ fn apply_inner(
 ) -> Result<(), EditError> {
     let le = doc.line_ending;
     let idx = match target {
-        Target::Master => find_master(&doc.root).ok_or(EditError::NoEvent)?,
+        Target::Master => {
+            let i = find_master(&doc.root).ok_or(EditError::NoEvent)?;
+            // Moving the master's DTSTART would orphan overrides and EXDATEs.
+            let recurring = component_at(&doc.root, i)
+                .is_some_and(|c| ["RRULE", "RDATE"].iter().any(|n| c.property(n).is_some()));
+            if recurring {
+                return Err(EditError::WholeSeries);
+            }
+            i
+        }
         Target::Occurrence(rid) => {
             if has_range_future(&doc.root) {
                 return Err(EditError::UnsupportedRange);

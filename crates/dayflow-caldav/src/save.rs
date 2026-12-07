@@ -99,8 +99,9 @@ pub struct Saved {
     /// The server's normalised copy (cache `upsert`). `None` after a delete,
     /// or when the `GET` after the write failed (then see `needs_reload`).
     pub fresh: Option<EventResource>,
-    /// The write went through but the copy could not be read back: reload the
-    /// calendar. Later edits stay safe because they carry `If-Match`.
+    /// The write went through but the copy could not be read back: `fresh`
+    /// then holds what was sent, with `etag: None`, and the calendar should be
+    /// reloaded. The next `save_op` on it reads the ETag first.
     pub needs_reload: bool,
 }
 
@@ -123,7 +124,7 @@ pub struct Prepared {
     /// Calendar the result belongs to (the destination for a move).
     pub calendar: Url,
     /// Calendar the resource lives in now (same as `calendar` except for a move).
-    source_calendar: Url,
+    pub source_calendar: Url,
     request: Request,
 }
 
@@ -283,12 +284,16 @@ impl CalDavClient {
         match &prepared.request {
             Request::Create { file_name, body } => {
                 let ok = self.create(calendar, file_name, body).await?;
-                Ok(self.read_back(calendar, &ok.href).await)
+                Ok(self
+                    .read_back(calendar, &ok.href, prepared.after.as_ref())
+                    .await)
             }
             Request::Update { etag, body } => {
                 let href = prepared.href.as_ref().ok_or(Error::NoEtag)?;
                 match self.update(href, etag.as_deref(), body).await {
-                    Ok(ok) => Ok(self.read_back(calendar, &ok.href).await),
+                    Ok(ok) => Ok(self
+                        .read_back(calendar, &ok.href, prepared.after.as_ref())
+                        .await),
                     Err(Error::Conflict) => Err(self.conflict(calendar, href).await),
                     Err(e) => Err(e.into()),
                 }
@@ -309,7 +314,9 @@ impl CalDavClient {
             Request::Move { etag, dest } => {
                 let href = prepared.href.as_ref().ok_or(Error::NoEtag)?;
                 match self.move_to(href, etag.as_deref(), dest).await {
-                    Ok(ok) => Ok(self.read_back(dest, &ok.href).await),
+                    Ok(ok) => Ok(self
+                        .read_back(dest, &ok.href, prepared.after.as_ref())
+                        .await),
                     Err(Error::Conflict) => {
                         // The event still lives at its old href, in its old calendar.
                         Err(self.conflict(&prepared.source_calendar, href).await)
@@ -351,20 +358,31 @@ impl CalDavClient {
             .ok_or_else(|| SaveError::Dav(Error::NotCalDav("unusable event on the server".into())))
     }
 
-    async fn read_back(&self, calendar: &Url, href: &Url) -> Saved {
-        match self.get(href).await {
-            Ok(f) => match parse_resource(&f.body, calendar.clone(), href.clone(), f.etag) {
-                Ok(Some(fresh)) => Saved {
-                    fresh: Some(fresh),
-                    needs_reload: false,
-                },
-                _ => Saved {
-                    fresh: None,
-                    needs_reload: true,
-                },
+    /// `GET` the saved copy. When that fails the write still counts: `fallback`
+    /// (what we sent, without an ETag) is returned so the view does not jump
+    /// back, and the next `save_op` reads the ETag first (no spurious `412`).
+    async fn read_back(
+        &self,
+        calendar: &Url,
+        href: &Url,
+        fallback: Option<&EventResource>,
+    ) -> Saved {
+        let fetched = match self.get(href).await {
+            Ok(f) => parse_resource(&f.body, calendar.clone(), href.clone(), f.etag)
+                .ok()
+                .flatten(),
+            Err(_) => None,
+        };
+        match fetched {
+            Some(fresh) => Saved {
+                fresh: Some(fresh),
+                needs_reload: false,
             },
-            Err(_) => Saved {
-                fresh: None,
+            None => Saved {
+                fresh: fallback.map(|a| EventResource {
+                    etag: None,
+                    ..a.clone()
+                }),
                 needs_reload: true,
             },
         }
@@ -640,7 +658,8 @@ mod tests {
             .save_op(Some(&cur), &retitle("Mine"), &ctx())
             .await
             .unwrap();
-        assert!(saved.fresh.is_none());
+        let fresh = saved.fresh.expect("sent copy is returned");
+        assert!(fresh.etag.is_none());
         assert!(saved.needs_reload);
     }
 

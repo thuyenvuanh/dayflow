@@ -542,3 +542,10 @@ Radicale 3.9.3 local; ví dụ `edit` chạy thật (tạo → sửa + dời + t
 **Việc còn lại cho owner**: checklist "Thủ công" trên lịch thử; chạy
 `DAYFLOW_REAL_ICS=<thư mục> cargo test -p dayflow-ical --test edit -- --ignored`
 với `Work.ics` đã export.
+
+### Review PR #24 (follow-ups)
+
+- M1 fixed: when the read-back `GET` fails, `Saved.fresh` is the sent copy with `etag: None` (next `save_op` re-reads the ETag).
+- M2 fixed: `Target::Master` on a series with `RRULE`/`RDATE` -> `EditError::WholeSeries`.
+- `MOVE` `412` -> `Rejected { status: 412 }` (destination already has the file); `Prepared.source_calendar` is `pub`; `Unauthorized` message mentions 403 on reads.
+- Deferred to `event-form`: unparseable `VALARM` should lock the reminder (`Locked(Unsupported)`; needs a skipped-alarm count in `EventData`); `VTIMEZONE` leading `STANDARD` observance for DST zones.

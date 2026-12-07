@@ -140,7 +140,13 @@ impl CalDavClient {
                 ],
                 None,
             )
-            .await?;
+            .await
+            // The ETag matched above, so 412 here means the destination
+            // already has a file with this name.
+            .map_err(|e| match e {
+                Error::Conflict => Error::Rejected { status: 412 },
+                e => e,
+            })?;
         Ok(WriteOk {
             href: dest,
             etag: r.etag,
@@ -474,5 +480,31 @@ mod tests {
             .await
             .expect_err("stale");
         assert!(matches!(e, Error::Conflict));
+    }
+
+    #[tokio::test]
+    async fn move_412_means_destination_exists_not_a_conflict() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("ETag", "\"e1\"")
+                    .set_body_string(BODY),
+            )
+            .mount(&server)
+            .await;
+        Mock::given(method("MOVE"))
+            .respond_with(ResponseTemplate::new(412))
+            .mount(&server)
+            .await;
+        let e = client(&server)
+            .move_to(
+                &url(&server, "/a/e.ics"),
+                Some("\"e1\""),
+                &url(&server, "/b/"),
+            )
+            .await
+            .expect_err("412");
+        assert!(matches!(e, Error::Rejected { status: 412 }));
     }
 }
