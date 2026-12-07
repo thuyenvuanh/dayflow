@@ -17,19 +17,22 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  release:
+  build:
     runs-on: windows-latest
     permissions:
-      contents: write # only this job may create the Release
+      contents: read # no write token anywhere near third-party build code
+    outputs:
+      ver: ${{ steps.verify.outputs.ver }}
+      prerelease: ${{ steps.verify.outputs.prerelease }}
     defaults:
       run:
         shell: bash
     env:
-      GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           fetch-depth: 0 # full history to check the tag is on master
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -37,6 +40,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Verify tag
+        id: verify
         run: |
           set -euo pipefail
           ver="${TAG#v}"
@@ -53,10 +57,11 @@ jobs:
             exit 1
           fi
           echo "VER=$ver" >> "$GITHUB_ENV"
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
           if [[ "$ver" == *-* ]]; then
-            echo "PRERELEASE=--prerelease" >> "$GITHUB_ENV"
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
           else
-            echo "PRERELEASE=" >> "$GITHUB_ENV"
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
           fi
 
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -64,7 +69,7 @@ jobs:
       - run: cargo build --release -p dayflow-app --locked
 
       - name: Install cargo-about
-        run: cargo install cargo-about --locked --version "^0.9" --features cli
+        run: cargo install cargo-about --locked --version "=0.9.3" --features cli
 
       - name: Package
         run: |
@@ -78,6 +83,27 @@ jobs:
           (cd dist && sha256sum "$name.zip" > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # only this job may create the Release; it runs no build code
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+      VER: ${{ needs.build.outputs.ver }}
+      PRERELEASE: ${{ needs.build.outputs.prerelease }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
       - name: Create release
         run: |
           set -euo pipefail
@@ -87,6 +113,8 @@ jobs:
 
           ---
           NOTES
-          gh release create "$TAG" dist/* \
+          flags=()
+          if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); fi
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
             --verify-tag --generate-notes --notes-file notes-header.md \
-            --title "Dayflow $VER" $PRERELEASE
+            --title "Dayflow $VER" "${flags[@]}"

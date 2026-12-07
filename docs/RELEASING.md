@@ -1,7 +1,8 @@
 # Releasing Dayflow
 
 Releases are tag-driven (PRP `release`, OPS-5). Pushing a tag `vX.Y.Z` runs
-`.github/workflows/release.yml`, which builds on Windows and publishes a GitHub
+`.github/workflows/release.yml`, which builds on Windows (job `build`, read-only token) and a separate job (`publish`,
+write token, runs no build code) publishes a GitHub
 Release with `dayflow-X.Y.Z-windows-x64.zip` and `SHA256SUMS.txt`.
 
 ## Release a version
@@ -42,7 +43,7 @@ A failed check creates no Release.
 - Workflow failed before publishing: fix on `master`, delete the tag
   (`git push origin :refs/tags/vX.Y.Z && git tag -d vX.Y.Z`), re-tag the new commit.
 - Published a broken release: `gh release delete vX.Y.Z --cleanup-tag --yes`,
-  fix, and ship a patch version (`vX.Y.Z+1`). Do not reuse a tag people may have downloaded.
+  fix, and bump the patch version (e.g. `v0.2.1`). Do not reuse a tag people may have downloaded.
 - A new stable toolchain adds a clippy lint and fails the build: fix the lint, ship a patch.
 
 ## Licenses
@@ -52,6 +53,11 @@ A failed check creates no Release.
 - CI job `licenses` runs `cargo deny check licenses` (`deny.toml`). A new
   dependency with a license outside the list fails the PR; the owner decides
   whether to extend `deny.toml` and `about.toml` (keep both lists in sync).
+- `MPL-2.0` is allowed only for `option-ext` (file-level copyleft, used
+  unmodified; its source is linked from the license page). Other copyleft
+  licenses stay blocked.
+- Octicons license text is duplicated in `about.hbs` and
+  `crates/dayflow-app/src/ui/kit/icons/LICENSE`: update both together.
 - Dayflow itself has no `LICENSE` (all rights reserved).
 
 ## Notes
