@@ -189,6 +189,12 @@ sang `week-view` vì cần control của KIT:
 | `planning-interactions` | INT-1..INT-6, TRV-2, TRV-3 | M4 |
 | `plan-mode` | PLAN-1..PLAN-4 | M5 |
 
+Trạng thái PRP (2026-12-07): `ics-lossless`, `caldav-read`, `ui-kit` xong;
+`week-view`, `safe-write`, `event-form`, `planning-interactions`, `plan-mode`
+đã viết (draft, chờ owner duyệt, mỗi PRP có mục câu hỏi cần chốt). Đề xuất
+trong `event-form` Q1: chuyển TRV-2 sang `event-form` vì form trong design đã
+có trường travel time. P1-NOTIF, P1-DARK, OPS-4 chưa thuộc PRP nào.
+
 ## Quyết định của owner
 
 Các câu hỏi mở, owner trả lời 2026-12-06:

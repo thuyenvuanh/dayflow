@@ -107,4 +107,7 @@ screenshots work with `Xvfb :99` + `DISPLAY=:99`. UI kit gallery (debug only):
   Dialog/Popover/Select/Tooltip/Notice, `FocusChain`, dev gallery. Skeleton moved
   to the kit; `ui/style.rs` removed. Pending owner check on Windows: S1 font
   weight/digits, 125-150% scale, keyboard-only pass (see PRP).
-- Next: owner review of `ui-kit`, then PRP `week-view` (order in `docs/FEATURES.md`).
+- 2026-12-07: PRPs `week-view`, `safe-write`, `event-form`,
+  `planning-interactions`, `plan-mode` drafted (owner review pending; open
+  questions listed at the end of each PRP).
+- Next: owner review of `ui-kit` and the drafted PRPs, then implement `week-view`.
