@@ -145,7 +145,8 @@ control lấy từ KIT. Quyết định từ design v1:
 | OPS-1 | Test tích hợp với Radicale local: script khởi động + seed dữ liệu, job CI riêng trên Linux | R1–R8 | – | S | M2 |
 | OPS-2 | Logging bằng `tracing` ra file trong `%APPDATA%`, có lọc bí mật | R1 | – | S | M2 |
 | OPS-3 | Bản exe dùng được: không hiện cửa sổ console, icon, metadata phiên bản | – | – | S | M3 |
-| OPS-4 | Bộ cài + tự chạy cùng Windows | P1 | OPS-3 | M | M5 |
+| OPS-4 | Bộ cài + tự chạy cùng Windows | P1 | OPS-3, OPS-5 | M | M5 |
+| OPS-5 | Release tự động: push tag `v*` → GitHub Release kèm zip exe + checksum, notes tự sinh | P1 | – | S | M3 |
 
 ## PLAN và P1 khác
 
@@ -186,6 +187,7 @@ sang `week-view` vì cần control của KIT:
 | `week-view` | CORE-3, UI-1..UI-5, CFG-1, CFG-3, REC-1, TRV-1; nối `SyncState` (DAV-3) và mật khẩu (CFG-2) vào app | M2 |
 | `safe-write` | ICS-3, ICS-4, ICS-5, DAV-4, DAV-5, CORE-2, REC-2, REC-3 | M3 |
 | `event-form` | UI-6, UI-7, UI-8, OPS-3 | M3 |
+| `release` | OPS-5 (làm được bất cứ lúc nào, không phụ thuộc) | M3 |
 | `planning-interactions` | INT-1..INT-6, TRV-2, TRV-3 | M4 |
 | `plan-mode` | PLAN-1..PLAN-4 | M5 |
 
@@ -194,6 +196,7 @@ Trạng thái PRP (2026-12-07): `ics-lossless`, `caldav-read`, `ui-kit` xong;
 đã viết (draft, chờ owner duyệt, mỗi PRP có mục câu hỏi cần chốt). Đề xuất
 trong `event-form` Q1: chuyển TRV-2 sang `event-form` vì form trong design đã
 có trường travel time. P1-NOTIF, P1-DARK, OPS-4 chưa thuộc PRP nào.
+2026-12-07: thêm OPS-5 và PRP `release` (approved); OPS-4 (installer) sẽ gắn vào workflow release sau.
 
 ## Quyết định của owner
 
