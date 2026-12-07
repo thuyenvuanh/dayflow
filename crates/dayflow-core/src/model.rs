@@ -119,6 +119,9 @@ impl Alarm {
 pub struct EventData {
     /// `None` = master.
     pub recurrence_id: Option<EventTime>,
+    /// `RECURRENCE-ID;RANGE=THISANDFUTURE` (iPhone "this and following"):
+    /// readable, never written by Dayflow.
+    pub range_this_and_future: bool,
     /// Empty when missing.
     pub summary: String,
     /// TEXT-unescaped.
@@ -304,6 +307,7 @@ mod tests {
             uid: "u".into(),
             master: Some(EventData {
                 recurrence_id: None,
+                range_this_and_future: false,
                 summary: String::new(),
                 description: None,
                 location: None,

@@ -3,6 +3,7 @@
 //! This crate has no network or UI dependencies, so it stays fast to compile
 //! and easy to unit test.
 
+pub mod change;
 pub mod config;
 pub mod duration;
 pub mod layout;

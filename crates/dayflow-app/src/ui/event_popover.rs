@@ -160,6 +160,7 @@ mod tests {
             calendar: url,
             data: EventData {
                 recurrence_id: None,
+                range_this_and_future: false,
                 summary: "X".into(),
                 description: None,
                 location: None,

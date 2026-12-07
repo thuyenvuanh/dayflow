@@ -4,14 +4,19 @@
 //! modified. [`map_resource`] / [`parse_resource`] turn it into the domain
 //! model of `dayflow-core`.
 
+mod create;
 mod document;
+mod edit;
 mod map;
 mod parse;
 mod tz;
 pub mod value;
+mod vtimezone;
 mod write;
 
 pub use document::{Component, Document, LineEnding, Node, Param, Property};
+pub use edit::{DeleteOutcome, EditError, WriteCtx, apply_change, delete_occurrence};
 pub use map::{IcalError, MapError, map_resource, parse_resource};
 pub use parse::ParseError;
 pub use tz::resolve_tzid;
+pub use vtimezone::vtimezone;
