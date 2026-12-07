@@ -508,3 +508,17 @@ README).
 - Dải cả-ngày khi mở rộng giới hạn 40% chiều cao cửa sổ (tối thiểu 3 hàng), phần dư nằm sau "+N".
 - `dayflow-ical` chỉ còn là dev-dependency của app.
 - Spacing/icon: thêm `SPACE_HALF`, `kit::icon::tinted`; không còn `Color::BLACK`/px literal ngoài `kit/` ở shell, setup, event_popover.
+
+### Việc nhỏ còn mở (sau merge PR #22)
+
+Không chặn PRP nào; làm khi đụng lại `ui/grid/` (dự kiến `event-form` hoặc
+`planning-interactions`):
+
+- **N1.** Bấm "+N" không làm gì khi dải cả-ngày đã mở rộng tới trần 40%:
+  phần dư vẫn nằm sau "+N" nhưng không có cách xem. Đề xuất: khi đã ở trần thì
+  "+N" mở popover liệt kê event của ngày đó (hoặc cho dải cuộn).
+- **N2.** Đường kẻ lưới lộ qua chip vì tint màu lịch trong suốt. Sửa: vẽ một
+  lớp `bg_default` đặc dưới tint trong `paint::chip`.
+- Dọn hằng số nét 1–2px, bán kính 3px trong `ui/grid/` vào `kit::metrics::grid`.
+- Icon `clock` trên dải travel, `sync` trên chip lặp (canvas cần glyph/Path).
+- Ô lịch ở sidebar chưa vào Tab order (`FocusChain` id là `&'static str`).

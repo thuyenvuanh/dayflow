@@ -101,6 +101,7 @@ trả lời. Câu trả lời của owner ghi vào PRP tương ứng.
 | Q2 | Đổi lịch của event đã có: dùng `MOVE` hay khoá ô Lịch? | `MOVE` nếu test Radicale đạt, không thì khoá |
 | Q3 | Bỏ "index theo ngày" khỏi CORE-2 tới khi đo thấy chậm? | Bỏ |
 | Q4 | `SEQUENCE` tăng với mọi thay đổi hay chỉ khi đổi giờ? | Mọi thay đổi |
+| Q5 | (thêm 2026-12-07 sau week-view) Không xác định được múi giờ PC (đang hiện `UTC`): cho tạo event / đổi giờ không? | Không; vẫn cho sửa chữ |
 
 ### `event-form`
 

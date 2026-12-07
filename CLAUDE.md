@@ -40,7 +40,7 @@ docs/              PRD.md, DESIGN.md, FEATURES.md, images/
 PRPs/              feature plans
 ```
 
-Keep the dependency direction `app -> caldav -> ical -> core` (`app` may use `ical` directly when editing). UI code never talks
+Keep the dependency direction `app -> caldav -> ical -> core`. `ical` is only a dev-dependency of `app`; writes are prepared in `caldav` (PRP `safe-write`). UI code never talks
 HTTP directly; network calls go through `dayflow-caldav` and run as `iced::Task`s.
 
 ## Commands
@@ -125,4 +125,8 @@ set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug
   wall-clock), `core::layout`, `UiState` in config, Setup screen, sync driver,
   sidebar/header, canvas week+day grid with travel strips, popover, status banners.
   Pending owner check on Windows (see PRP "Kết quả triển khai"; spike S3 timezone name).
-- Next: owner review of the remaining drafted PRPs (`safe-write`, `event-form`, ...).
+  Merged as PR #22; small open follow-ups N1/N2 (`+N` at max height, grid lines
+  through chips) are listed in the PRP.
+- 2026-12-07: PRP `safe-write` re-checked against the week-view code (section
+  "Cập nhật sau week-view", U1-U9; new question Q5).
+- Next: owner approves `safe-write` (Q1-Q5), then implement it (PR A offline, PR B CalDAV).
