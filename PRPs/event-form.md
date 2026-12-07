@@ -1,6 +1,6 @@
 # PRP: Event form (tạo, sửa, xoá)
 
-Status: draft (chờ owner duyệt)
+Status: draft (chờ owner duyệt). Đã rà lại theo code `safe-write` (PR #24) ngày 2026-12-07, xem "Cập nhật sau safe-write"
 PRD ref: R3 (tạo/sửa/xoá), R6 (chọn travel time), R7 (sửa/xoá một lần), R8 (xung đột); trường hợp biên "xung đột ETag", "lưu thất bại"
 Features: UI-6, UI-7, UI-8, OPS-3; đề xuất kéo TRV-2 từ `planning-interactions` sang đây (Q1); UI của DAV-5
 Milestone: M3 (Sửa an toàn). Cỡ: ~2 tuần (FEATURES: 8–10 ngày + dialog xung đột + TRV-2), 1 PR. Cần `safe-write` xong trước.
@@ -29,10 +29,13 @@ metadata phiên bản), vì từ đây owner bắt đầu dùng thật.
 
 ## Bối cảnh
 
-- **Đã có sau `week-view` + `safe-write`**: lưới, popover chỉ đọc, `OccKey`,
-  `SyncState` trong app; `EventChange::diff`, `apply_change`, `new_event`,
-  `delete_occurrence`, `save()` trả `Saved`/`SaveError::Conflict { fresh }`,
-  `PendingWrites`, `conflict_rows`; `ErrorKind::Conflict`.
+- **Đã có sau `week-view` + `safe-write`** (tên thật, xem bảng dưới):
+  lưới, popover chỉ đọc, `OccKey`, `SyncState` (+ `upsert`/`remove`) trong
+  app; `core::change` (`EditableFields`, `FormWhen`, `EventChange::diff`,
+  `apply_to_fields`, `reminder_state`, `conflict_rows`), `core::pending`
+  (`PendingWrites`, `WriteQueue`); `dayflow_caldav::{prepare, SaveOp, SaveCtx,
+  Prepared, Saved, SaveError, NewEvent}` và `CalDavClient::save` / `save_op`.
+  App **không** dùng `dayflow-ical` (chỉ dev-dependency).
 - **Kit**: `Dialog`, `FormControl`, `TextInput`, `Textarea`, `Checkbox`,
   `Select`/`ActionMenu` (`anchored.rs`, `step_menu`), `Banner`, `Notice`,
   `Button` (`loading`), `Popover` + `place`, `FocusChain`.
@@ -46,6 +49,38 @@ metadata phiên bản), vì từ đây owner bắt đầu dùng thật.
 - **Design còn thiếu** (FEATURES mục UI): menu chọn lịch đang mở, và dialog xoá
   event thường. PRP này mô tả bằng chữ bên dưới để không chặn; owner vẽ thêm
   nếu muốn (Q2).
+
+### Cập nhật sau safe-write (2026-12-07)
+
+`safe-write` (PR #24) đã merge. Điểm của code thật ảnh hưởng PRP này (đã sửa
+vào các mục bên dưới):
+
+| # | Code hiện có | Ảnh hưởng tới `event-form` |
+|---|---|---|
+| V1 | Lưu = hai bước: `prepare(current, &op, &ctx) -> Prepared { after, href, calendar, source_calendar }` (thuần) rồi `client.save(&prepared) -> Result<Saved { fresh, needs_reload }, SaveError>`. `save_op` gộp hai bước và `GET` lại khi bản cache thiếu ETag. `SaveCtx { now, local_tz }` | `write_driver`: `op = pending.next_op()` → `prepare` → `pending.begin(op, before, prepared.after.clone())` → `Task::perform(client.save(&prepared))` (mục 7) |
+| V2 | `prepare` patch đúng bản `current` được đưa vào, dùng ETag của bản đó | Form giữ **ảnh chụp `EventResource`** (raw + ETag) lúc mở, và lưu bằng ảnh chụp đó, **không** lấy bản mới nhất trong cache. Nếu refresh 5 phút mang bản mới về trong lúc form mở, lưu sẽ ra `412` → dialog xung đột, thay vì ghi đè im lặng thay đổi từ iPhone (mục 2) |
+| V3 | `DisplayEvent.data` của một lần **chưa có override** là `EventData` của **master** (`DTSTART` = lần đầu của chuỗi); giờ của lần đó chỉ nằm ở `DisplayEvent.start/end` | Form, `diff` và `conflict_rows` cần `EventData` **của lần đó**. Thêm hàm thuần trong core: `EventResource::occurrence_data(&OccKey, &Tz) -> Option<EventData>` (master + `start/end` của lần đó, `recurrence_id`, bỏ `rrule/rdates/exdates`; có override thì trả override). Không có hàm này, sửa tiêu đề một lần sẽ sinh `timing` sai |
+| V4 | `Target::from(&OccKey)`; `Target::Master` trên chuỗi có `RRULE`/`RDATE` → `EditError::WholeSeries` | Form luôn dựng `Target` từ `OccKey`; `WholeSeries` chỉ xảy ra khi có bug → log + banner lỗi chung |
+| V5 | `EventData.range_this_and_future`; `apply_change`/`delete_occurrence` trên resource có override `RANGE=THISANDFUTURE` → `UnsupportedRange` | Biết trước được: popover **tắt** "Sửa"/"Xoá" của mọi lần trong resource đó, tooltip "Chuỗi này được sửa kiểu 'các lần sau' trên iPhone, hãy sửa trên iPhone". Nhánh `UnsupportedRange` ở mục 7 chỉ còn là lưới an toàn |
+| V6 | `EditableFields { summary, location, description, when: FormWhen, travel, reminder }`, `EditableFields::from_data`, `EventChange::diff(before, &fields, tz)`, `apply_to_fields`; `reminder_state` → `Editable(Option<TimeDelta>)` / `Locked(Multiple \| Unsupported)` | `FormState` parse ra `EditableFields` rồi gọi `diff`; không tự viết lại logic so sánh. `ReminderChoice` dựng từ `ReminderState`. `diff` đã tự bỏ qua nhắc nhở khi `Locked` |
+| V7 | `timing_change` trả `None` khi giờ gõ không quy được ra UTC (giờ rơi vào khe DST) → giờ mới **bị bỏ im lặng**. Không có hàm công khai `FormWhen` → `Timing` cho `NewEvent` | Thêm `FormWhen::to_timing(&Tz) -> Option<Timing>` (pub, core); `validate` báo lỗi "Giờ này không tồn tại do đổi giờ mùa hè" khi `None`. Zone của owner không có DST, nhưng đường này phải đúng |
+| V8 | `prepare` với change rỗng → `Err(Edit(Invalid("no changes")))` | Form kiểm `change.is_empty()` **trước** `prepare`: rỗng thì đóng form, không gửi |
+| V9 | `SaveOp::Move { dest }` chạy được (safe-write Q2 giữ nguyên); Radicale bỏ qua `If-Match` trên `MOVE` nên `move_to` tự `GET` kiểm ETag. `MOVE` `412` (đích đã có file) → `Dav(Rejected { status: 412 })`, không phải `Conflict` | Đổi lịch **kèm** sửa trường khác = hai thao tác nối tiếp: `Edit` trước, rồi `Move` với bản `Saved.fresh` (ETag mới). `Move` lỗi sau khi `Edit` đạt: giữ phần đã sửa, banner trong form "Đã lưu thay đổi nhưng chưa chuyển được sang lịch “{tên}”." + "Thử lại". Xem Q9 |
+| V10 | `Saved.needs_reload = true`: ghi đã lên server nhưng `GET` lại lỗi; `fresh` = bản đã gửi, `etag: None` | App vẫn `upsert(fresh)` (không nhảy ngược) rồi gọi `sync.refresh(false)`. Lần lưu kế trên href thiếu ETag phải đi `save_op` (tự `GET` trước); đi `prepare` + `save` sẽ ra `NoEtag` |
+| V11 | `SaveError::Conflict { fresh: Option<Box<EventResource>> }`; lỗi mạng/server nằm trong `Dav(Error)`: `Forbidden`, `Rejected { status }`, `NoEtag` cùng `ErrorKind::Rejected`; `Unauthorized` → `Auth` | Mục 7 phân nhánh theo **biến thể** (`Forbidden` khác `Rejected`), không chỉ theo `kind()` |
+| V12 | `SyncState` không có hàm báo lỗi đăng nhập từ đường ghi (`on_error` gắn với generation của fetch/list) | Thêm `SyncState::on_write_auth_failed()` (đặt `auth_blocked`, trạng thái `AuthFailed`) trong `dayflow-caldav::sync`, có test |
+| V13 | `delete` coi `404` là đã xoá (`Ok`). `update` lên resource đã mất có thể ra `404` → `Dav(NotFound)` (kind `Config`) thay vì `412` | Xoá: `Ok` → `sync.remove`, không báo gì. Sửa: `Dav(NotFound)` xử lý như `Conflict { fresh: None }`, **không** đẩy sync sang lỗi cấu hình |
+| V14 | `PendingWrites::begin(op, before, after)`, `commit(op)` / `rollback(op) -> bool`; app tự `upsert`/`remove`. `WriteQueue<T>` có sẵn | Move thành công: `sync.remove(&prepared.source_calendar, old_href)` + `upsert(fresh)`. Khi `pending.is_pending(href)`: nút Sửa/Xoá của event đó tắt (form chờ kết quả nên M3 chưa cần `WriteQueue`; kéo thả ở `planning-interactions` sẽ dùng) |
+| V15 | `display::build(m.sync.resources(), …)` trong `app.rs::rebuild()`; danh sách `m.events` dựng sẵn, không tự cập nhật | Nối `pending.overlay(m.sync.resources())` vào `rebuild()` và gọi `rebuild()` sau mỗi `begin`/`commit`/`rollback` (U7 của safe-write) |
+| V16 | Phát hiện ở `week-view`: đổi số con của `stack` làm `scrollable` mất vị trí cuộn, nên `stack` luôn có đúng hai con | Dialog form/xoá/xung đột đặt vào **cùng lớp overlay** đã có (popover hoặc dialog, không thêm con thứ ba); test cuộn giữ nguyên sau khi mở/đóng form |
+| V17 | `LocalZone.fallback` (safe-write Q5 đã chốt): không xác định được zone PC | Nút "Tạo" tắt; trong form sửa, ô ngày/giờ/Cả ngày tắt, các trường khác sửa được; Banner warning trong form "Chưa xác định được múi giờ của máy. Đặt `[ui] timezone` trong cài đặt để đổi giờ." |
+
+Việc sót từ `safe-write` cho owner: test file thật
+`DAYFLOW_REAL_ICS=… cargo test -p dayflow-ical --test edit -- --ignored`
+hiện **bỏ qua chuỗi lặp** (sửa `Target::Master` trên chuỗi giờ là
+`WholeSeries`). Bước 1 thêm nhánh: với file có `RRULE`, sửa tiêu đề của **lần
+thứ hai** (`Target::Occurrence`), kiểm chỉ thêm một `VEVENT` override, master
+giữ nguyên byte, mọi `X-*`/`VALARM` còn đủ.
 
 ## Thiết kế
 
@@ -62,6 +97,12 @@ crates/dayflow-app/src/
   write_driver.rs       SaveOp -> Task; kết quả -> PendingWrites + SyncState
   ui/event_popover.rs   + nút Sửa, Xoá
 build.rs + assets/dayflow.ico + dayflow.rc   OPS-3
+
+crates/dayflow-core/src/
+  model.rs   + EventResource::occurrence_data (V3), đếm alarm hỏng (bước 1)
+  change.rs  + FormWhen::to_timing (V7)
+crates/dayflow-caldav/src/
+  sync.rs    + SyncState::on_write_auth_failed (V12)
 ```
 
 Logic thuần (parse giờ, validate, dựng change) nằm trong hàm không phụ thuộc
@@ -71,7 +112,8 @@ iced để test được.
 
 ```rust
 struct FormState {
-    mode: FormMode,              // Create | Edit { key: OccKey, base: EventData, etag } | EditOccurrence { … }
+    mode: FormMode,              // Create | Edit { key: OccKey, snapshot: EventResource, base: EventData }
+                                 // (lần trong chuỗi: key.recurrence_id = Some, base = occurrence_data, V2/V3)
     title: String,
     start_date: NaiveDate, start_time: TimeField,   // TimeField giữ chuỗi gõ + giá trị đã parse
     end_date: NaiveDate,   end_time: TimeField,
@@ -98,9 +140,12 @@ struct FormState {
 - Đang `Offline`/`AuthFailed`: nút Tạo, Sửa, Xoá tắt (tooltip "Đang ngoại
   tuyến"), theo safe-write mục 8.
 
-**Lưu:** `validate` → nếu sửa: `EventChange::diff(base, fields)`; change rỗng
-→ đóng form, không gửi gì. Nếu tạo: `NewEvent` → `new_event`. Rồi
-`write_driver` (mục 6).
+**Lưu:** `validate` → `EditableFields` → nếu sửa:
+`EventChange::diff(&base, &fields, &zone.tz)`; change rỗng (và lịch không đổi)
+→ đóng form, không gửi gì (V8). Sửa: `SaveOp::Edit { target: Target::from(&key),
+change }`, thêm `SaveOp::Move` nếu đổi lịch (V9). Tạo: `SaveOp::Create {
+calendar, event: NewEvent { …, timing: fields.when.to_timing(tz)? } }`. Rồi
+`write_driver` (mục 7), luôn với `snapshot` làm `current`.
 
 ### 3. UI-7: bố cục và trường
 
@@ -139,8 +184,9 @@ như "Ngày lễ" nếu có `current-user-privilege-set` không có `write`: kh�
 dữ liệu này hiện tại, nên ở M3 liệt kê mọi lịch, `403` khi ghi là `Error::Forbidden` (đường ghi riêng, safe-write mục 5) và
 hiện "Lịch này chỉ đọc", **không** chuyển sync sang lỗi đăng nhập). Tuỳ chọn
 (E1, không bắt buộc ở M3): đọc `current-user-privilege-set` ngay ở discovery
-để ẩn lịch chỉ đọc khỏi menu từ đầu. Đổi lịch khi sửa → `SaveOp::Move` nếu test
-`MOVE` của safe-write đạt; không thì ô Lịch tắt khi sửa (safe-write Q2).
+để ẩn lịch chỉ đọc khỏi menu từ đầu. Đổi lịch khi sửa → `SaveOp::Move` (test
+`MOVE` của safe-write đã đạt, nên ô Lịch **bật** với event thường; tắt với một
+lần trong chuỗi). Kèm sửa trường khác: `Edit` rồi `Move` (V9, Q9).
 
 ### 5. TRV-2: travel time
 
@@ -179,26 +225,44 @@ Theo `TRV-2 · menu travel time.png`, `TRV-2 · tuỳ chỉnh.png`.
 
 ### 7. Nối ghi vào app (`write_driver.rs`)
 
-1. Dựng `SaveOp` + `after` (resource đã parse lại từ body mới) →
-   `pending.begin(op, before, after)` → view cập nhật ngay → đóng form? **Không**:
-   form chờ kết quả (giữ "Đang lưu…") để khi xung đột còn chỉnh sửa trong
-   form. Popover/chip đã hiện bản mới phía sau. (Kéo thả ở PRP sau thì không
-   chờ.)
-2. `Task::perform(save(..))`:
-   - `Ok(Saved { fresh })` → `pending.commit`, `sync.upsert(fresh)` (hoặc đánh
-     dấu lịch stale nếu `fresh = None`), đóng form, chọn event vừa lưu.
-   - `Err(Conflict { fresh })` → `pending.rollback`, `sync.upsert(fresh)`, mở
-     dialog xung đột (mục 8); form giữ nguyên dữ liệu owner nhập.
-   - `Err(Dav(Forbidden))` → rollback; form mở, banner "Lịch này chỉ đọc. Chọn
-     lịch khác." (sync không đổi trạng thái).
-   - `Err(Dav(kind Offline/Server/…))` → `pending.rollback`; form vẫn mở với
-     Banner critical "Không lưu được: {lý do ngắn}" + nút "Thử lại".
-   - `Err(Dav(Auth))` → rollback, đóng form? Không: giữ form, banner "Server từ
-     chối mật khẩu"; sync chuyển `AuthFailed`.
+1. `ctx = SaveCtx { now: Utc::now(), local_tz: zone.tz }`. Nếu
+   `snapshot.etag` có: `prepared = prepare(Some(&snapshot), &op, &ctx)?`,
+   `op_id = pending.next_op()`, `pending.begin(op_id, Some(&snapshot),
+   prepared.after.clone())`, `rebuild()` (V15) → view cập nhật ngay. Nếu
+   `snapshot.etag` là `None` (sau `needs_reload`, V10): bỏ lớp chờ, gọi
+   `client.save_op(Some(&snapshot), &op, &ctx)`. Lỗi của `prepare` (`Edit(…)`)
+   về form ngay, không gửi gì.
+   Đóng form? **Không**: form chờ kết quả (giữ "Đang lưu…") để khi xung đột
+   còn chỉnh sửa trong form. Popover/chip đã hiện bản mới phía sau. (Kéo thả ở
+   PRP sau thì không chờ.)
+2. `Task::perform(client.save(&prepared))`, kết quả → `Message::Saved { op_id, result }`:
+   - `Ok(Saved { fresh: Some(f), needs_reload })` → `pending.commit(op_id)`,
+     `sync.upsert(f)`; Move: thêm `sync.remove(&prepared.source_calendar,
+     old_href)` (V14); `needs_reload` → `sync.refresh(false)` (V10). Còn `Move`
+     xếp sau `Edit` (V9) thì chạy tiếp với `f` làm `current`. Xong: đóng form,
+     chọn event vừa lưu (`OccKey` với `f.href`).
+   - `Ok(Saved { fresh: None, .. })` (xoá) → `commit`, `sync.remove(calendar, href)`.
+   - `Err(Conflict { fresh })` → `pending.rollback`, `sync.upsert(*fresh)` (hoặc
+     `sync.remove` khi `None`), mở dialog xung đột (mục 8); form giữ nguyên
+     dữ liệu owner nhập.
+   - `Err(Dav(Error::Forbidden))` → rollback; form mở, banner "Lịch này chỉ
+     đọc. Chọn lịch khác." (sync không đổi trạng thái).
+   - `Err(Dav(Error::Rejected { status: 412 }))` (chỉ từ `Move`) → banner "Lịch
+     “{tên}” đã có event này." Các `Rejected`/`NoEtag` khác → banner "Server
+     không nhận bản ghi (HTTP {status})." Cả hai không đổi trạng thái sync.
+   - `Err(Dav(Error::NotFound { .. }))` khi sửa → như `Conflict { fresh: None }` (V13).
+   - `Err(Dav(e))` với `e.kind()` là `Offline`/`Server`/`Config` → rollback;
+     form vẫn mở với Banner critical "Không lưu được: {lý do ngắn}" + "Thử lại".
+   - `Err(Dav(Error::Unauthorized))` → rollback; giữ form, banner "Server từ
+     chối mật khẩu"; `sync.on_write_auth_failed()` (V12).
    - `Err(Edit(MultipleAlarms | UnsupportedAlarm | OccurrenceGone))` → như xung
-     đột (tải bản mới); không xảy ra nếu form khoá đúng.
+     đột (tải bản mới bằng refresh); không xảy ra nếu form khoá đúng.
    - `Err(Edit(UnsupportedRange))` → banner "Chuỗi này được sửa theo kiểu 'các
-     lần sau' trên iPhone, hãy sửa trên iPhone."; form mở, không ghi.
+     lần sau' trên iPhone, hãy sửa trên iPhone."; form mở, không ghi. Bình
+     thường không tới vì nút Sửa đã tắt (V5).
+   - `Err(Edit(WholeSeries | NoEvent | Invalid(_)))` → bug: `tracing::error!`,
+     banner "Không lưu được. Đã ghi log."
+   - `op_id` cũ (`commit`/`rollback` trả `false`) → bỏ qua kết quả.
 3. Banner nổi "Không lưu được. Đã hoàn tác." + "Thử lại" (`Lưu thất bại.png`)
    dùng cho thao tác **không có form** (xoá từ popover; kéo thả ở PRP sau).
 
@@ -214,8 +278,13 @@ Theo `Xung đột khi lưu · light.png`:
   nền `bgColor-attention-muted`. Caption: "Ô vàng là chỗ khác nhau. “Áp lại”
   đặt chỉnh sửa của bạn lên bản mới nhất để bạn xem lại trước khi lưu."
 - Nút: "Xem bản mới" (đóng dialog + form, chọn event, mở popover bản mới) và
-  "Áp lại chỉnh sửa của tôi" (primary: form nạp `fresh` làm `base`, áp lại các
-  trường owner đã sửa, owner bấm Lưu lần nữa). **Không có nút ghi đè.**
+  "Áp lại chỉnh sửa của tôi" (primary: form nạp `fresh` làm `snapshot`,
+  `base` = `fresh.occurrence_data(&key)` (V3), `fields =
+  EditableFields::from_data(&base)` rồi `mine.apply_to_fields(&mut fields)`,
+  owner bấm Lưu lần nữa với ETag mới). **Không có nút ghi đè.**
+- Hàng của bảng: `conflict_rows(&mine, &base_cũ, &base_mới, &zone.tz)`, cả hai
+  `base` đều là dữ liệu **của lần đó** (V3). Lần đó không còn trong `fresh`
+  (bị xoá một lần trên iPhone) → xử lý như `fresh = None` bên dưới.
 - Event đã bị xoá trên thiết bị khác (`fresh = None`): "Event đã bị xoá trên
   thiết bị khác." + nút "Đóng" và "Tạo lại từ chỉnh sửa của tôi" (mở form Tạo
   với dữ liệu form hiện tại). Q7.
@@ -232,7 +301,10 @@ Theo `Xung đột khi lưu · light.png`:
 - Xoá lạc quan (chip biến mất ngay qua `PendingWrites`); lỗi → chip quay lại +
   banner nổi "Không lưu được. Đã hoàn tác." + "Thử lại"; xung đột → chip quay
   lại + banner nổi "Event vừa đổi trên thiết bị khác. Đã tải bản mới." (không
-  xoá).
+  xoá). Banner nổi = `kit::notice::Notices` (có `action` cho "Thử lại").
+- Event đã bị xoá ở nơi khác: `DELETE` gặp `404` được coi là xoá xong (V13),
+  không báo gì. Xoá lần này mà `delete_occurrence` trả `DeleteResource` (lần
+  cuối còn lại) → `prepare` tự gửi `DELETE` cả resource, app xử lý như xoá thường.
 
 ### 10. Popover chi tiết: thêm hàng nút
 
@@ -265,9 +337,15 @@ danger, `trash`). "Nhân bản" (`copy`, gợi ý `Ctrl D`) thêm ở
      (`DTSTART:19700101T000000`, `TZOFFSETFROM` = `TZOFFSETTO` = offset trước
      lần đổi giờ đầu tiên) để giờ trước lần đổi đó có offset xác định. Zone của
      owner (`Asia/Ho_Chi_Minh`) không bị ảnh hưởng.
+   Và các hàm core/caldav mới của mục "Cập nhật sau safe-write":
+   `EventResource::occurrence_data` (V3), `FormWhen::to_timing` (V7),
+   `SyncState::on_write_auth_failed` (V12); nhánh chuỗi lặp cho test
+   `DAYFLOW_REAL_ICS` (sửa một lần, không sửa master).
 2. `time_field`, `date_field` (popover lịch tháng) + kit bổ sung nếu cần.
 3. Form: bố cục, mở/đóng, Tab order, Ctrl+Enter/Esc; TRV-2.
-4. `write_driver` + `PendingWrites` trong app; nút Tạo, Sửa, Xoá.
+4. `write_driver` + `PendingWrites` trong app (`overlay` trong `rebuild()`,
+   V15); nút Tạo, Sửa, Xoá (tắt khi offline, `pending.is_pending`, `RANGE` V5,
+   `LocalZone.fallback` V17).
 5. Dialog xoá, dialog xung đột, banner lỗi trong form, banner nổi.
 6. OPS-3 (`build.rs`, icon).
 7. Screenshot light/dark các trạng thái form vào `docs/images/event-form/`;
@@ -292,8 +370,21 @@ danger, `trash`). "Nhân bản" (`copy`, gợi ý `Ctrl D`) thêm ở
 - Focus (E2): mở popover ngày trong Dialog rồi `Esc`/chọn ngày → focus về ô
   ngày; đóng Dialog → focus về nút đã mở nó (`FocusChain::open_dialog` xếp chồng).
 - `conflict_rows` → hàng hiển thị (ô khác nhau đánh dấu).
-- `write_driver` với `save` giả: OK → commit + upsert; Conflict → rollback + mở
-  dialog; lỗi mạng → rollback + banner; form không đóng khi lỗi.
+- `occurrence_data` (V3): lần thứ 3 của chuỗi chưa override → `start/end` của
+  lần đó, `recurrence_id` đúng; có override → trả override. Form mở lần thứ 3,
+  chỉ đổi tiêu đề → `diff` chỉ có `summary` (không có `timing`).
+- `FormWhen::to_timing` (V7): `Europe/Berlin` 29/3 02:30 → `None` → lỗi validate.
+- Ảnh chụp (V2): cache đổi ETag sau khi mở form → lưu vẫn dùng ETag cũ
+  (wiremock trả `412` → dialog xung đột).
+- Nút tắt đúng: resource có override `RANGE` (V5), `is_pending`, offline,
+  `LocalZone.fallback` (V17: Tạo tắt, ô giờ tắt khi sửa).
+- `write_driver` với `save` giả (wiremock như test `save.rs`): OK → commit +
+  upsert; `needs_reload` → upsert + refresh; Move → remove href cũ + upsert;
+  Edit + Move: Move lỗi → giữ Edit, banner; Conflict → rollback + mở dialog;
+  `Forbidden` / `Rejected` / `Unauthorized` / `NotFound` đúng nhánh mục 7; lỗi
+  mạng → rollback + banner; form không đóng khi lỗi; kết quả `op_id` cũ bị bỏ.
+- `SyncState::on_write_auth_failed` → `AuthFailed`, refresh tự động dừng.
+- Overlay giữ cuộn (V16): mở/đóng form không làm lưới nhảy vị trí cuộn.
 
 ### Tích hợp (Radicale local)
 
@@ -334,3 +425,21 @@ danger, `trash`). "Nhân bản" (`copy`, gợi ý `Ctrl D`) thêm ở
 | Q6 | Ô giờ chỉ gõ + mũi tên, không có dropdown giờ. Đủ chưa? | Đủ cho M3; thêm dropdown nếu owner thấy chậm |
 | Q7 | Event bị xoá trên thiết bị khác khi đang sửa: có nút "Tạo lại từ chỉnh sửa của tôi"? | Có (rẻ, tránh mất công nhập) |
 | Q8 | **Owner chốt**: icon app: owner tự vẽ hay dùng tạm Octicon `calendar`? | Tạm Octicon, đổi sau |
+| Q9 | **Owner chốt** (mới, V9): sửa event **và** đổi lịch trong cùng một lần Lưu: cho phép (hai bước `Edit` rồi `Move`, nếu `Move` lỗi thì phần sửa vẫn giữ và có "Thử lại"), hay chỉ cho đổi lịch khi không sửa gì khác? | Cho phép, hai bước như V9 |
+| Q10 | **Owner chốt** (mới, V2): form mở lâu, refresh 5 phút mang về bản mới từ iPhone. Lưu bằng ảnh chụp lúc mở (ra dialog xung đột) hay âm thầm áp lên bản mới? | Ảnh chụp lúc mở; owner luôn thấy dialog khi có thay đổi từ nơi khác |
+
+### Owner trả lời theo số
+
+Trả lời kiểu "Q3: lịch đầu tiên" hoặc "tất cả theo đề xuất". Mặc định nếu
+không nói gì: cột "Đề xuất".
+
+1. Q1: chuyển TRV-2 sang PRP này? Đề xuất: **chuyển**.
+2. Q2: vẽ thêm 2 màn hình thiếu? Đề xuất: **không vẽ**, duyệt qua screenshot.
+3. Q3: lịch/nhắc nhở mặc định khi tạo? Đề xuất: **lịch dùng gần nhất, không nhắc**.
+4. Q4: tiêu đề trống? Đề xuất: **không cho lưu**.
+5. Q5: Esc khi có thay đổi chưa lưu? Đề xuất: **hỏi "Bỏ thay đổi?"**.
+6. Q6: ô giờ không có dropdown? Đề xuất: **đủ cho M3**.
+7. Q7: event bị xoá khi đang sửa có nút "Tạo lại"? Đề xuất: **có**.
+8. Q8: icon app? Đề xuất: **tạm Octicon `calendar`**.
+9. Q9: sửa + đổi lịch cùng lúc? Đề xuất: **cho phép, hai bước**.
+10. Q10: lưu bằng ảnh chụp lúc mở form? Đề xuất: **có (ra dialog xung đột)**.
