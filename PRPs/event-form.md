@@ -431,6 +431,12 @@ Lệch / quyết định nhỏ (theo PRP khi không rõ):
   "All rights reserved."; icon cửa sổ từ `assets/dayflow-64.rgba`;
   tạo lại icon: `scripts/gen-app-icon.sh`.
 - Sửa thêm khi chạy thử: lịch tháng chiếm cả chiều ngang (thiếu width cố định).
+- Sửa lỗi owner thấy khi test PR (có từ week-view): cuộn lưới xuống thì vài chip
+  mất nền và vạch màu, chỉ còn chữ. Nguyên nhân: sọc travel vẽ bằng
+  `with_clip` thành mesh riêng; iced_wgpu 0.14.0 khi bỏ qua mesh nằm ngoài vùng
+  thấy thì không tăng `index_offset`, các mesh sau (nền chip) đọc sai index.
+  Cách sửa: cắt sọc travel bằng tay (`paint::hatch_segments`), canvas không còn
+  mesh có clip riêng. Đừng dùng lại `Frame::with_clip` cho hình (chữ thì được).
 
 Ghi chú môi trường: renderer phần mềm `tiny-skia` (máy không có GPU) vẽ bóng
 của dialog cao đè lên nội dung (iced 0.14 vẽ shadow bỏ qua clip). Trên Windows

@@ -185,17 +185,15 @@ fn round(r: Rectangle) -> Path {
 pub fn travel(frame: &mut Frame, t: &Tokens, p: &CalendarPaint, r: Rectangle, e: &DisplayEvent) {
     let _ = t;
     frame.fill(&round(r), p.stripe);
-    frame.with_clip(r, |f| {
-        let step = g::DASH * 4.0;
-        let mut x = r.x - r.height;
-        while x < r.x + r.width {
-            f.stroke(
-                &Path::line(Point::new(x, r.y + r.height), Point::new(x + r.height, r.y)),
-                Stroke::default().with_color(p.stripe).with_width(2.0),
-            );
-            x += step;
-        }
-    });
+    // Lines are cut to the strip by hand: `with_clip` would make a separate
+    // clipped mesh, and iced_wgpu 0.14.0 loses track of its index buffer when it
+    // skips such a mesh outside the viewport, so later chips vanish on scroll.
+    for (a, b) in hatch_segments(r, g::DASH * 4.0) {
+        frame.stroke(
+            &Path::line(a, b),
+            Stroke::default().with_color(p.stripe).with_width(2.0),
+        );
+    }
     if let Some(d) = e.data.travel_time {
         let label = format_duration_vi(d);
         let c = alpha(p.bar, 1.0);
@@ -213,6 +211,29 @@ pub fn travel(frame: &mut Frame, t: &Tokens, p: &CalendarPaint, r: Rectangle, e:
             iced::Alignment::Start,
         );
     }
+}
+
+/// 45° hatch lines (bottom-left to top-right) every `step` px, cut to `r`.
+pub fn hatch_segments(r: Rectangle, step: f32) -> Vec<(Point, Point)> {
+    let mut out = Vec::new();
+    if r.width <= 0.0 || r.height <= 0.0 || step <= 0.0 {
+        return out;
+    }
+    let bottom = r.y + r.height;
+    let mut x = r.x - r.height;
+    while x < r.x + r.width {
+        // Point at parameter s: (x + s, bottom - s), s in 0..=height.
+        let lo = (r.x - x).max(0.0);
+        let hi = (r.x + r.width - x).min(r.height);
+        if lo < hi {
+            out.push((
+                Point::new(x + lo, bottom - lo),
+                Point::new(x + hi, bottom - hi),
+            ));
+        }
+        x += step;
+    }
+    out
 }
 
 /// Chip: color bar, tint, then text by available height (see PRP "Spec").
@@ -316,4 +337,33 @@ pub fn now_line(frame: &mut Frame, t: &Tokens, x0: f32, x1: f32, y: f32) {
         &Path::circle(Point::new(x0, y), g::NOW_DOT / 2.0),
         t.bg_accent_emphasis,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hatch_stays_inside_the_strip() {
+        let r = Rectangle::new(Point::new(100.0, 200.0), Size::new(120.0, 28.0));
+        let segs = hatch_segments(r, 16.0);
+        assert!(segs.len() >= 8);
+        let inside = |p: Point| {
+            p.x >= r.x - 1e-3
+                && p.x <= r.x + r.width + 1e-3
+                && p.y >= r.y - 1e-3
+                && p.y <= r.y + r.height + 1e-3
+        };
+        for (a, b) in &segs {
+            assert!(inside(*a) && inside(*b), "{a:?} {b:?}");
+            // Still 45°.
+            assert!(((b.x - a.x) - (a.y - b.y)).abs() < 1e-3);
+        }
+    }
+
+    #[test]
+    fn empty_strip_has_no_hatch() {
+        let r = Rectangle::new(Point::ORIGIN, Size::new(0.0, 10.0));
+        assert!(hatch_segments(r, 16.0).is_empty());
+    }
 }
