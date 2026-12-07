@@ -110,4 +110,5 @@ screenshots work with `Xvfb :99` + `DISPLAY=:99`. UI kit gallery (debug only):
 - 2026-12-07: PRPs `week-view`, `safe-write`, `event-form`,
   `planning-interactions`, `plan-mode` drafted (owner review pending; open
   questions listed at the end of each PRP).
+- 2026-12-07: PRP `release` drafted (OPS-5: tag `v*` -> GitHub Release with zip).
 - Next: owner review of `ui-kit` and the drafted PRPs, then implement `week-view`.
