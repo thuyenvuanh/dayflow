@@ -13,12 +13,14 @@ mod error;
 mod http;
 mod query;
 mod sync;
+mod write;
 mod xml;
 
 pub use discover::Discovery;
 pub use error::{Error, ErrorKind, Result};
 pub use query::{FetchResult, SkippedResource, TimeRange};
 pub use sync::{RANGE_MARGIN_DAYS, REFRESH_INTERVAL, SyncAction, SyncState, SyncStatus};
+pub use write::{Fetched, WriteOk};
 
 /// Credentials for HTTP Basic auth. Kept in memory only.
 #[derive(Clone)]

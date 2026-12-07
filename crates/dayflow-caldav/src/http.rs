@@ -33,27 +33,34 @@ pub(crate) fn check_secure(url: &Url) -> Result<()> {
     }
 }
 
+/// Final non-redirect response plus the URL it came from.
+pub(crate) struct Followed {
+    pub resp: reqwest::Response,
+    pub url: Url,
+}
+
+/// Result of a write-side request (`PUT`, `DELETE`, `GET`, `MOVE`).
+#[derive(Debug)]
+pub(crate) struct WriteResponse {
+    pub url: Url,
+    pub etag: Option<String>,
+    pub body: String,
+}
+
 impl CalDavClient {
-    /// Sends a WebDAV request and expects `207 Multi-Status`.
-    ///
-    /// Redirects are followed by hand (max 5, same origin only) so the method,
-    /// body and auth header survive them.
-    pub(crate) async fn send_dav(
+    /// Sends `method url` (decorated by `decorate`) and follows redirects by
+    /// hand: at most 5, same origin only, scheme unchanged, so the method,
+    /// body, auth and precondition headers survive them.
+    async fn send_following_redirects(
         &self,
-        method: &'static str,
+        method: &Method,
         url: &Url,
-        depth: u8,
-        body: &str,
-    ) -> Result<Multistatus> {
-        let method = Method::from_bytes(method.as_bytes()).expect("valid HTTP method token");
+        decorate: impl Fn(reqwest::RequestBuilder) -> reqwest::RequestBuilder,
+    ) -> Result<Followed> {
         let mut current = url.clone();
         for _ in 0..=MAX_REDIRECTS {
             check_secure(&current)?;
-            let resp = self
-                .request(method.clone(), current.clone())
-                .header("Depth", depth.to_string())
-                .header(header::CONTENT_TYPE, "application/xml; charset=utf-8")
-                .body(body.to_owned())
+            let resp = decorate(self.request(method.clone(), current.clone()))
                 .send()
                 .await
                 .map_err(Error::from_reqwest)?;
@@ -78,25 +85,106 @@ impl CalDavClient {
                 current = next;
                 continue;
             }
-            return match status {
-                StatusCode::MULTI_STATUS => Ok(Multistatus {
-                    url: current,
-                    body: resp.text().await.map_err(Error::from_reqwest)?,
-                }),
-                StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(Error::Unauthorized),
-                StatusCode::NOT_FOUND => Err(Error::not_found(&current)),
-                s if s.is_client_error() || s.is_server_error() => {
-                    Err(Error::Server { status: s.as_u16() })
-                }
-                s => Err(Error::NotCalDav(format!(
-                    "expected 207 Multi-Status, got {}",
-                    s.as_u16()
-                ))),
-            };
+            return Ok(Followed { resp, url: current });
         }
         Err(Error::Redirect(format!(
             "more than {MAX_REDIRECTS} redirects"
         )))
+    }
+
+    /// Sends a WebDAV request and expects `207 Multi-Status`.
+    pub(crate) async fn send_dav(
+        &self,
+        method: &'static str,
+        url: &Url,
+        depth: u8,
+        body: &str,
+    ) -> Result<Multistatus> {
+        let method = Method::from_bytes(method.as_bytes()).expect("valid HTTP method token");
+        let Followed { resp, url: current } = self
+            .send_following_redirects(&method, url, |r| {
+                r.header("Depth", depth.to_string())
+                    .header(header::CONTENT_TYPE, "application/xml; charset=utf-8")
+                    .body(body.to_owned())
+            })
+            .await?;
+        let status = resp.status();
+        match status {
+            StatusCode::MULTI_STATUS => Ok(Multistatus {
+                url: current,
+                body: resp.text().await.map_err(Error::from_reqwest)?,
+            }),
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(Error::Unauthorized),
+            StatusCode::NOT_FOUND => Err(Error::not_found(&current)),
+            s if s.is_client_error() || s.is_server_error() => {
+                Err(Error::Server { status: s.as_u16() })
+            }
+            s => Err(Error::NotCalDav(format!(
+                "expected 207 Multi-Status, got {}",
+                s.as_u16()
+            ))),
+        }
+    }
+
+    /// Sends a write-side request. Unlike [`send_dav`](Self::send_dav) it sends
+    /// no `Depth`, accepts `200/201/204`, and maps statuses for writing:
+    /// `403` is "read-only" (not a wrong password), `412` is a conflict.
+    ///
+    /// Only the method and the final status are logged, never the body.
+    pub(crate) async fn send_write(
+        &self,
+        method: &'static str,
+        url: &Url,
+        headers: &[(&'static str, String)],
+        body: Option<String>,
+    ) -> Result<WriteResponse> {
+        if url.origin() != self.base_url.origin() {
+            return Err(Error::NotCalDav(
+                "URL is not on the configured server".into(),
+            ));
+        }
+        let m = Method::from_bytes(method.as_bytes()).expect("valid HTTP method token");
+        let Followed { resp, url: current } = self
+            .send_following_redirects(&m, url, |mut r| {
+                for (k, v) in headers {
+                    r = r.header(*k, v);
+                }
+                if let Some(b) = &body {
+                    r = r
+                        .header(header::CONTENT_TYPE, "text/calendar; charset=utf-8")
+                        .body(b.clone());
+                }
+                r
+            })
+            .await?;
+        let status = resp.status();
+        tracing::debug!(
+            method,
+            url = %dayflow_core::redact_url(&current),
+            status = status.as_u16(),
+            "write request"
+        );
+        match status.as_u16() {
+            200 | 201 | 204 => {
+                let etag = resp
+                    .headers()
+                    .get(header::ETAG)
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_owned);
+                let body = resp.text().await.map_err(Error::from_reqwest)?;
+                Ok(WriteResponse {
+                    url: current,
+                    etag,
+                    body,
+                })
+            }
+            401 => Err(Error::Unauthorized),
+            403 => Err(Error::Forbidden),
+            404 => Err(Error::not_found(&current)),
+            412 => Err(Error::Conflict),
+            s if (500..600).contains(&s) => Err(Error::Server { status: s }),
+            s => Err(Error::Rejected { status: s }),
+        }
     }
 }
 

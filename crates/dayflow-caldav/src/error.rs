@@ -9,7 +9,7 @@ use url::Url;
 pub enum Error {
     #[error("refusing to send credentials over plain HTTP to a non-local host")]
     InsecureUrl,
-    #[error("authentication failed (HTTP 401/403)")]
+    #[error("authentication failed (HTTP 401)")]
     Unauthorized,
     #[error("not found: {url}")]
     NotFound { url: String },
@@ -25,6 +25,18 @@ pub enum Error {
     Redirect(String),
     #[error("server error: HTTP {status}")]
     Server { status: u16 },
+    /// `412 Precondition Failed`: the resource changed (or already exists) on the server.
+    #[error("the resource changed on the server")]
+    Conflict,
+    /// `403` on a write: usually a read-only calendar, not a wrong password.
+    #[error("the server refused the write (read-only calendar?)")]
+    Forbidden,
+    /// `400`, `409`, `415`, `422`... on a write (broken file, duplicate UID).
+    #[error("the server rejected the write: HTTP {status}")]
+    Rejected { status: u16 },
+    /// Writes are refused without an `ETag` (never unconditional).
+    #[error("the resource has no ETag; refusing an unconditional write")]
+    NoEtag,
     #[error("malformed XML response: {0}")]
     Xml(String),
     #[error("invalid URL: {0}")]
@@ -42,6 +54,10 @@ pub enum ErrorKind {
     Config,
     /// Anything else the server answered.
     Server,
+    /// A write found the resource changed on the server (`412`).
+    Conflict,
+    /// A write was refused: read-only calendar, invalid file, no ETag.
+    Rejected,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -57,6 +73,8 @@ impl Error {
             | Error::Redirect(_)
             | Error::Url(_) => ErrorKind::Config,
             Error::Server { .. } | Error::Xml(_) => ErrorKind::Server,
+            Error::Conflict => ErrorKind::Conflict,
+            Error::Forbidden | Error::Rejected { .. } | Error::NoEtag => ErrorKind::Rejected,
         }
     }
 
@@ -117,6 +135,10 @@ mod tests {
             (Error::Url(url::ParseError::EmptyHost), Config),
             (Error::Server { status: 500 }, Server),
             (Error::Xml("x".into()), Server),
+            (Error::Conflict, Conflict),
+            (Error::Forbidden, Rejected),
+            (Error::Rejected { status: 422 }, Rejected),
+            (Error::NoEtag, Rejected),
         ];
         for (err, kind) in cases {
             assert_eq!(err.kind(), kind, "{err}");

@@ -97,7 +97,7 @@ fn severity(kind: ErrorKind) -> u8 {
     match kind {
         ErrorKind::Auth => 3,
         ErrorKind::Config => 2,
-        ErrorKind::Server => 1,
+        ErrorKind::Server | ErrorKind::Conflict | ErrorKind::Rejected => 1,
         ErrorKind::Offline => 0,
     }
 }
@@ -334,7 +334,11 @@ impl SyncState {
                 error: message,
             },
             ErrorKind::Config => SyncStatus::ConfigError(message),
-            ErrorKind::Server => SyncStatus::ServerError(message),
+            // Write errors never reach `SyncState` (the app handles them); if one
+            // does, showing it as a server problem is the safe reading.
+            ErrorKind::Server | ErrorKind::Conflict | ErrorKind::Rejected => {
+                SyncStatus::ServerError(message)
+            }
         }
     }
 
