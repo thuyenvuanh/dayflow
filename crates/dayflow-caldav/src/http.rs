@@ -156,10 +156,22 @@ impl CalDavClient {
             })
             .await?;
         let status = resp.status();
+        // ETags are opaque version tags, not secrets; they make 412s traceable.
+        let if_match = headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("If-Match"))
+            .map_or("-", |(_, v)| v.as_str());
+        let new_etag = resp
+            .headers()
+            .get(header::ETAG)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("-");
         tracing::debug!(
             method,
             url = %dayflow_core::redact_url(&current),
             status = status.as_u16(),
+            if_match,
+            etag = new_etag,
             "write request"
         );
         match status.as_u16() {

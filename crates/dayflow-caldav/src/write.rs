@@ -117,6 +117,11 @@ impl CalDavClient {
                 .join(&r.href)
                 .is_ok_and(|u| u.path() == href.path());
             if let (true, Some(body)) = (same, r.calendar_data) {
+                tracing::debug!(
+                    url = %dayflow_core::redact_url(href),
+                    etag = r.etag.as_deref().unwrap_or("-"),
+                    "read one"
+                );
                 return Ok(Fetched { body, etag: r.etag });
             }
         }
