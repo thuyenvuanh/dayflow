@@ -19,8 +19,12 @@ allow = [
     "CC0-1.0",
     "BSL-1.0",
     "0BSD",
-    "MPL-2.0", # option-ext: file-level copyleft, used unmodified
 ]
+
+# MPL-2.0 (file-level copyleft) is allowed only for this crate, used unmodified.
+[[licenses.exceptions]]
+crate = "option-ext"
+allow = ["MPL-2.0"]
 
 # Dayflow's own crates (publish = false, LicenseRef-Proprietary) are not checked.
 [licenses.private]
