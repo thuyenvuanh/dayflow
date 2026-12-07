@@ -1,6 +1,6 @@
 # PRP: Release tự động (tag → GitHub Release)
 
-Status: draft (chờ owner duyệt)
+Status: approved (owner duyệt 2026-12-07, chốt Q1–Q7 theo đề xuất; Q5: giữ bản quyền)
 PRD ref: P1 "Bộ cài đặt (installer)" (mục P1); không có R nào trong P0
 Features: OPS-5 (mới); chuẩn bị chỗ cho OPS-4 (bộ cài) gắn vào sau
 Milestone: M3 (khi owner bắt đầu dùng thật, cùng lúc OPS-3). Làm được ngay, không phụ thuộc PRP nào. Cỡ: ~1–2 ngày, 1 PR.
@@ -245,12 +245,14 @@ Rủi ro:
 - **Tag đẩy nhầm**: tag là công khai và Release published ngay. Runbook ghi
   cách xoá; có thể bật ruleset bảo vệ tag `v*` (chỉ owner tạo/xoá).
 
-| # | Câu hỏi | Đề xuất (mặc định) |
+Owner chốt 2026-12-07: tất cả theo cột "Đề xuất".
+
+| # | Câu hỏi | Quyết định |
 |---|---|---|
-| Q1 | **Owner chốt**: chỉ zip, hay làm luôn installer (MSI qua cargo-wix / MSIX)? | Chỉ zip (portable). Installer để OPS-4 (P1), gắn vào workflow này sau |
-| Q2 | **Owner chốt**: ký code? Lựa chọn: không ký / Azure Trusted Signing (~10 USD/tháng, cần xác minh danh tính) / chứng chỉ OV mua ngoài | Không ký; ghi cách vượt SmartScreen trong release notes |
-| Q3 | **Owner chốt**: tag có `-` (`v0.2.0-rc.1`) là prerelease, version Cargo chỉ cần khớp phần `0.2.0`? | Có, cả hai |
-| Q4 | **Owner chốt**: link CRT tĩnh (exe tự chạy, to thêm ~150 KB) hay để động (cần VC++ Redistributable)? | Tĩnh |
+| Q1 | **Đã chốt**: chỉ zip, hay làm luôn installer (MSI qua cargo-wix / MSIX)? | Chỉ zip (portable). Installer để OPS-4 (P1), gắn vào workflow này sau |
+| Q2 | **Đã chốt**: ký code? Lựa chọn: không ký / Azure Trusted Signing (~10 USD/tháng, cần xác minh danh tính) / chứng chỉ OV mua ngoài | Không ký; ghi cách vượt SmartScreen trong release notes |
+| Q3 | **Đã chốt**: tag có `-` (`v0.2.0-rc.1`) là prerelease, version Cargo chỉ cần khớp phần `0.2.0`? | Có, cả hai |
+| Q4 | **Đã chốt**: link CRT tĩnh (exe tự chạy, to thêm ~150 KB) hay để động (cần VC++ Redistributable)? | Tĩnh |
 | Q5 | ~~Thêm `LICENSE`?~~ **Đã chốt 2026-12-07**: không, owner giữ mọi quyền. Kèm `THIRD_PARTY_LICENSES.html` + `cargo-deny` (mục "Giấy phép bên thứ ba") | – |
 | Q6 | Release published ngay hay tạo draft để owner bấm Publish? | Published ngay (rc đã dùng để thử) |
 | Q7 | Có gắn build provenance (`actions/attest-build-provenance`) để kiểm chứng exe build từ repo? | Không lúc này; thêm 1 bước nếu repo có người dùng ngoài |
