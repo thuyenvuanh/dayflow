@@ -275,13 +275,14 @@ Theo `Xung đột khi lưu · light.png`:
   bạn vẫn còn nguyên trong form."
 - Bảng 3 cột (Trường, Bản mới trên server, Chỉnh sửa của bạn) từ
   `conflict_rows`: chỉ các trường owner đã sửa hoặc server đã đổi; ô khác nhau
-  nền `bgColor-attention-muted`. Caption: "Ô vàng là chỗ khác nhau. “Áp lại”
-  đặt chỉnh sửa của bạn lên bản mới nhất để bạn xem lại trước khi lưu."
+  nền `bgColor-attention-muted`. Caption: "Ô vàng là chỗ khác nhau. “Áp lại và
+  lưu” đặt chỉnh sửa của bạn lên bản mới nhất rồi lưu." (đổi khi test PR #27)
 - Nút: "Xem bản mới" (đóng dialog + form, chọn event, mở popover bản mới) và
   "Áp lại chỉnh sửa của tôi" (primary: form nạp `fresh` làm `snapshot`,
   `base` = `fresh.occurrence_data(&key)` (V3), `fields =
   EditableFields::from_data(&base)` rồi `mine.apply_to_fields(&mut fields)`,
-  owner bấm Lưu lần nữa với ETag mới). **Không có nút ghi đè.**
+  rồi lưu ngay với ETag mới; owner chốt 2026-12-07 khi test PR #27, nút đổi tên
+  thành "Áp lại và lưu"). **Không có nút ghi đè.**
 - Hàng của bảng: `conflict_rows(&mine, &base_cũ, &base_mới, &zone.tz)`, cả hai
   `base` đều là dữ liệu **của lần đó** (V3). Lần đó không còn trong `fresh`
   (bị xoá một lần trên iPhone) → xử lý như `fresh = None` bên dưới.
@@ -398,8 +399,8 @@ danger, `trash`). "Nhân bản" (`copy`, gợi ý `Ctrl D`) thêm ở
 - [ ] Sửa tiêu đề event tạo từ iPhone có bản đồ → iPhone: bản đồ, nhắc nhở còn.
 - [ ] Sửa một lần trong chuỗi Work → chỉ lần đó đổi trên iPhone.
 - [ ] Xoá một lần, xoá event thường → iPhone khớp.
-- [ ] Mở form, sửa cùng event trên iPhone, bấm Lưu → dialog xung đột; "Áp lại"
-      rồi Lưu → iPhone có cả hai thay đổi ở trường không trùng.
+- [ ] Mở form, sửa cùng event trên iPhone, bấm Lưu → dialog xung đột; "Áp lại và
+      lưu" → form đóng, iPhone có cả hai thay đổi ở trường không trùng.
 - [ ] Rút mạng khi đang lưu → banner lỗi, form còn nguyên, chip quay lại.
 - [ ] Chỉ bàn phím: tạo event từ đầu tới Lưu không dùng chuột.
 - [ ] `dayflow.exe` release: không console, có icon ở taskbar và Explorer,
@@ -443,6 +444,9 @@ Lệch / quyết định nhỏ (theo PRP khi không rõ):
   nghi proxy trước server của owner cache `GET`. Cách sửa: `CalDavClient::get`
   đọc một resource bằng `calendar-multiget` `REPORT` (không bị cache); không
   còn request `GET` nào.
+- Owner chốt (2026-12-07): "Áp lại và lưu" lưu luôn, không cần bấm Lưu lần
+  hai (bảng khác biệt đã là bước xem lại). Kiểm tra local: `412` rồi `204`, form
+  đóng sau một lần bấm.
 
 Ghi chú môi trường: renderer phần mềm `tiny-skia` (máy không có GPU) vẽ bóng
 của dialog cao đè lên nội dung (iced 0.14 vẽ shadow bỏ qua clip). Trên Windows

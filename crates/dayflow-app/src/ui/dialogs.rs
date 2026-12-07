@@ -122,7 +122,7 @@ pub fn conflict<'a, M: Clone + 'a>(
         )),
         table,
         ty::small(
-            "Ô vàng là chỗ khác nhau. “Áp lại” đặt chỉnh sửa của bạn lên bản mới nhất để bạn xem lại trước khi lưu."
+            "Ô vàng là chỗ khác nhau. “Áp lại và lưu” đặt chỉnh sửa của bạn lên bản mới nhất rồi lưu."
         )
         .style(surface::muted),
     ]
@@ -133,7 +133,7 @@ pub fn conflict<'a, M: Clone + 'a>(
         footer: footer(
             focus,
             ("Xem bản mới", view_fresh),
-            ("Áp lại chỉnh sửa của tôi", reapply),
+            ("Áp lại và lưu", reapply),
             false,
         ),
     }

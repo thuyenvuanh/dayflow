@@ -298,7 +298,8 @@ impl Dayflow {
                 self.start_write(op, Some(*current), Origin::Quick, None)
             }
             (Modal::Conflict { fresh, mine, .. }, ModalMsg::Confirm) => {
-                // "Áp lại chỉnh sửa của tôi".
+                // "Áp lại và lưu": the owner saw the differences in the table,
+                // so the re-applied edit is saved right away (owner, PR #27).
                 let tz = self.zone.tz;
                 let items = self.main_mut().and_then(|m| {
                     let f = m.form.as_mut()?;
@@ -307,10 +308,13 @@ impl Dayflow {
                     f.reapply(*fresh, base, &mine, &tz);
                     Some(f.focus_items())
                 });
-                if let (Some(items), Some(m)) = (items, self.main_mut()) {
-                    m.focus.set_items(&items);
+                match (items, self.main_mut()) {
+                    (Some(items), Some(m)) => {
+                        m.focus.set_items(&items);
+                        self.save_form()
+                    }
+                    _ => Task::none(),
                 }
-                Task::none()
             }
             (Modal::Deleted, ModalMsg::Confirm) => {
                 // "Tạo lại từ chỉnh sửa của tôi".
