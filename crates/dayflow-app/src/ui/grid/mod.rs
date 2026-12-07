@@ -23,7 +23,10 @@ use crate::display::DisplayEvent;
 use crate::ui::kit::calendar::{CalendarPaint, CalendarPaint as Paint, resolve_color};
 use crate::ui::kit::metrics::{alpha, grid as g};
 use crate::ui::kit::theme::tokens;
-use model::{Cols, all_day_height, all_day_rects, chip_rect, hit, timed_rects, travel_rect};
+use model::{
+    Cols, all_day_height, all_day_rects, all_day_row_limit, chip_rect, hit, timed_rects,
+    travel_rect,
+};
 
 #[derive(Debug, Clone)]
 pub enum GridMsg {
@@ -46,6 +49,8 @@ pub struct GridData<'a> {
     pub selected: Option<&'a OccKey>,
     pub tz_label: &'a str,
     pub expanded: bool,
+    /// Window height, to cap the expanded all-day strip.
+    pub viewport_h: f32,
     /// Vertical scroll of the body: canvas `bounds` ignore it, popover anchors must not.
     pub scroll_y: f32,
 }
@@ -70,10 +75,14 @@ impl GridData<'_> {
         }
     }
 
+    fn row_limit(&self) -> u8 {
+        all_day_row_limit(self.expanded, self.viewport_h)
+    }
+
     pub fn header_height(&self) -> f32 {
         let c = self.cols(1000.0);
         g::DAY_HEADER_HEIGHT
-            + all_day_height(all_day_rects(c, &self.layout.all_day, self.expanded).rows_shown)
+            + all_day_height(all_day_rects(c, &self.layout.all_day, self.row_limit()).rows_shown)
     }
 }
 
@@ -224,7 +233,7 @@ impl HeaderProgram<'_> {
         all_day_rects(
             self.data.cols(width),
             &self.data.layout.all_day,
-            self.data.expanded,
+            self.data.row_limit(),
         )
     }
 

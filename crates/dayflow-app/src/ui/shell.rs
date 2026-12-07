@@ -13,7 +13,7 @@ use super::kit::action_list::{self, Leading};
 use super::kit::banner::{Severity, banner};
 use super::kit::button::{GroupItem, button_group, button_with, icon_button};
 use super::kit::calendar::resolve_color;
-use super::kit::icon::{Icon, icon};
+use super::kit::icon::{Icon, tinted};
 use super::kit::metrics::{self, grid as g};
 use super::kit::segmented::{Segment, segmented};
 use super::kit::spinner::spinner;
@@ -82,7 +82,7 @@ pub fn sidebar<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
         .collect();
 
     let top = column![
-        column![ty::title_small(who), ty::small(host).style(muted),].spacing(2),
+        column![ty::title_small(who), ty::small(host).style(muted),].spacing(metrics::SPACE_HALF),
         ty::small("Lịch").style(muted),
         action_list::action_list(items),
     ]
@@ -114,38 +114,25 @@ pub fn sidebar<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
 }
 
 fn status_line<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
-    let tint = |f: fn(&super::kit::tokens::Tokens) -> iced::Color| {
-        move |t: &Theme, _: iced::widget::svg::Status| iced::widget::svg::Style {
-            color: Some(f(tokens(t))),
-        }
-    };
     let angle = app.spinner.angle(Instant::now());
     let (glyph, text): (Element<'a, Message>, String) = match &m.sync.status {
         SyncStatus::Synced { at } => (
-            icon(Icon::Check, 16.0, iced::Color::BLACK)
-                .style(tint(|t| t.fg_success))
-                .into(),
+            tinted(Icon::Check, 16.0, |t| t.fg_success).into(),
             format!("Đã đồng bộ {}", local_hm(*at, &app.zone.tz)),
         ),
         SyncStatus::Connecting | SyncStatus::Loading => {
             (spinner(angle, 16.0).into(), "Đang đồng bộ…".into())
         }
         SyncStatus::Offline { .. } => (
-            icon(Icon::Alert, 16.0, iced::Color::BLACK)
-                .style(tint(|t| t.fg_attention))
-                .into(),
+            tinted(Icon::Alert, 16.0, |t| t.fg_attention).into(),
             "Ngoại tuyến".into(),
         ),
         SyncStatus::AuthFailed => (
-            icon(Icon::XCircle, 16.0, iced::Color::BLACK)
-                .style(tint(|t| t.fg_danger))
-                .into(),
+            tinted(Icon::XCircle, 16.0, |t| t.fg_danger).into(),
             "Lỗi đăng nhập".into(),
         ),
         SyncStatus::ConfigError(_) | SyncStatus::ServerError(_) => (
-            icon(Icon::Alert, 16.0, iced::Color::BLACK)
-                .style(tint(|t| t.fg_danger))
-                .into(),
+            tinted(Icon::Alert, 16.0, |t| t.fg_danger).into(),
             "Lỗi server".into(),
         ),
         SyncStatus::NotConfigured => (space().into(), String::new()),

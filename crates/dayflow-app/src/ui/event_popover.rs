@@ -7,9 +7,9 @@ use iced::widget::{column, container, row, space};
 use iced::{Color, Element, Size, Theme};
 
 use super::grid::paint::weekday_label;
-use super::kit::icon::{Icon, icon};
+use super::kit::icon::{Icon, tinted};
 use super::kit::label::{Tone, label};
-use super::kit::metrics::{self, SPACE_2};
+use super::kit::metrics::{self, SPACE_1, SPACE_2};
 use super::kit::theme::tokens;
 use super::kit::{surface, typography as ty};
 use crate::display::DisplayEvent;
@@ -59,11 +59,7 @@ pub fn view<'a, M: 'a + Clone>(
     let muted = |t: &Theme| iced::widget::text::Style {
         color: Some(tokens(t).fg_muted),
     };
-    let glyph = |i: Icon| {
-        icon(i, 16.0, Color::BLACK).style(|t: &Theme, _| iced::widget::svg::Style {
-            color: Some(tokens(t).fg_muted),
-        })
-    };
+    let glyph = |i: Icon| tinted(i, 16.0, |t| t.fg_muted);
     let line = |i: Icon, s: String| {
         row![glyph(i), ty::body(s)]
             .spacing(SPACE_2)
@@ -76,7 +72,8 @@ pub fn view<'a, M: 'a + Clone>(
         e.data.summary.clone()
     };
     let mut lines = 2.0;
-    let mut col = column![ty::title_small(title), ty::body(when_label(e)).style(muted)].spacing(4);
+    let mut col =
+        column![ty::title_small(title), ty::body(when_label(e)).style(muted)].spacing(SPACE_1);
     if let Some(c) = calendar {
         lines += 1.0;
         col = col.push(
@@ -134,7 +131,7 @@ pub fn view<'a, M: 'a + Clone>(
                 ty::small("Thuộc chuỗi lặp · thay đổi chỉ áp dụng cho lần này")
                     .style(surface::muted),
             ]
-            .spacing(4),
+            .spacing(SPACE_1),
         );
     }
     let height = metrics::SPACE_3 * 2.0 + lines * 24.0;

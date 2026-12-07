@@ -128,6 +128,16 @@ pub fn icon<'a>(icon: Icon, size: f32, color: Color) -> Svg<'a> {
         .style(move |_, _| svg::Style { color: Some(color) })
 }
 
+/// Icon tinted by a token of the active theme (follows light/dark).
+pub fn tinted<'a>(icon: Icon, size: f32, token: fn(&super::tokens::Tokens) -> Color) -> Svg<'a> {
+    svg(svg::Handle::from_memory(icon.bytes()))
+        .width(Length::Fixed(size))
+        .height(Length::Fixed(size))
+        .style(move |t: &iced::Theme, _| svg::Style {
+            color: Some(token(super::theme::tokens(t))),
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

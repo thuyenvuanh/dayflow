@@ -140,6 +140,8 @@ pub struct Dayflow {
     pub spinner: kit::spinner::SpinnerClock,
     pub tz_label: String,
     window: iced::Size,
+    /// The Main screen kept while Setup is open from the gear, so Cancel restores it as it was.
+    suspended: Option<Box<MainState>>,
 }
 
 impl Dayflow {
@@ -169,7 +171,8 @@ impl Dayflow {
             zone,
             today,
             mode: Mode::Light,
-            screen: Screen::Setup(Box::new(SetupState::new(None, false, None))),
+            screen: Screen::Setup(Box::new(SetupState::new(None, false, None, Vec::new()))),
+            suspended: None,
             spinner: kit::spinner::SpinnerClock::new(),
             tz_label: String::new(),
             window: iced::Size::new(1200.0, 800.0),
@@ -208,7 +211,11 @@ impl Dayflow {
         can_cancel: bool,
         notice: Option<String>,
     ) -> Task<Message> {
-        self.screen = Screen::Setup(Box::new(SetupState::new(server, can_cancel, notice)));
+        self.suspended = None;
+        let hidden = self.config.ui.hidden_calendars.clone();
+        self.screen = Screen::Setup(Box::new(SetupState::new(
+            server, can_cancel, notice, hidden,
+        )));
         Task::none()
     }
 
@@ -267,10 +274,18 @@ impl Dayflow {
                 Key::Named(Named::Escape) => Some(Message::Escape),
                 Key::Named(Named::ArrowLeft) if !modifiers.command() => Some(Message::Prev),
                 Key::Named(Named::ArrowRight) if !modifiers.command() => Some(Message::Next),
-                Key::Character("t") => Some(Message::Today),
-                Key::Character("d") => Some(Message::SetView(ViewKind::Day)),
-                Key::Character("w") => Some(Message::SetView(ViewKind::Week)),
-                Key::Character("r") if modifiers.command() => Some(Message::Refresh),
+                Key::Character(c) if modifiers.command() && c.eq_ignore_ascii_case("r") => {
+                    Some(Message::Refresh)
+                }
+                // Plain letters only: Ctrl+D etc. belong to later features.
+                Key::Character(c) if !modifiers.command() && !modifiers.alt() => {
+                    match c.to_ascii_lowercase().as_str() {
+                        "t" => Some(Message::Today),
+                        "d" => Some(Message::SetView(ViewKind::Day)),
+                        "w" => Some(Message::SetView(ViewKind::Week)),
+                        _ => None,
+                    }
+                }
                 _ => None,
             },
             _ => None,
@@ -349,7 +364,16 @@ impl Dayflow {
             }
             Message::OpenSettings => {
                 let server = self.config.server.clone();
-                return self.show_setup(server.as_ref(), true, None);
+                let hidden = self.config.ui.hidden_calendars.clone();
+                let setup = Screen::Setup(Box::new(SetupState::new(
+                    server.as_ref(),
+                    true,
+                    None,
+                    hidden,
+                )));
+                if let Screen::Main(m) = std::mem::replace(&mut self.screen, setup) {
+                    self.suspended = Some(m);
+                }
             }
             Message::Grid(msg) => {
                 if let Screen::Main(m) = &mut self.screen {
@@ -372,6 +396,11 @@ impl Dayflow {
             Message::Resized(size) => self.window = size,
             Message::Scrolled(y) => {
                 if let Screen::Main(m) = &mut self.screen {
+                    // The popover is anchored in window space: it would stay behind.
+                    if (m.scroll_y - y).abs() > 0.5 && m.popover.is_some() {
+                        m.popover = None;
+                        m.selected = None;
+                    }
                     m.scroll_y = y;
                 }
             }
@@ -451,15 +480,23 @@ impl Dayflow {
             } => Task::perform(setup::check_connection(server, password), move |r| {
                 Message::Setup(setup::Msg::Checked(attempt, r))
             }),
-            setup::Action::Cancel => {
-                // Back to the running Main screen: rebuild it from the stored credentials.
-                self.enter_initial_screen()
-            }
+            setup::Action::Cancel => match self.suspended.take() {
+                Some(mut m) => {
+                    // Same week, same cache; just catch up on what changed meanwhile.
+                    let actions = m.sync.refresh(false);
+                    let task = sync_driver::run(actions, &m.client, Message::Sync);
+                    self.screen = Screen::Main(m);
+                    self.rebuild();
+                    task
+                }
+                None => self.enter_initial_screen(),
+            },
             setup::Action::Finish(out) => self.finish_setup(out),
         }
     }
 
     fn finish_setup(&mut self, out: setup::Outcome) -> Task<Message> {
+        self.suspended = None;
         let Some(store) = &self.secrets else {
             return self.show_setup(
                 Some(&out.server),
@@ -671,6 +708,7 @@ impl Dayflow {
             selected: m.selected.as_ref(),
             tz_label: &self.tz_label,
             expanded: m.expanded,
+            viewport_h: self.window.height,
             scroll_y: m.scroll_y,
         };
         let body = scrollable(grid::body(data, &m.cache).map(Message::Grid))

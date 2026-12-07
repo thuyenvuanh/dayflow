@@ -10,6 +10,7 @@ pub const RADIUS_LARGE: f32 = 12.0;
 pub const CONTROL_SMALL: f32 = 28.0;
 pub const CONTROL_MEDIUM: f32 = 32.0;
 
+pub const SPACE_HALF: f32 = 2.0;
 pub const SPACE_1: f32 = 4.0;
 pub const SPACE_2: f32 = 8.0;
 pub const SPACE_3: f32 = 12.0;

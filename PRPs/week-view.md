@@ -498,3 +498,13 @@ README).
 **Đã kiểm**: `cargo test --workspace`, clippy `-D warnings`, fmt; chạy với Radicale local trên Linux (Xvfb): Setup, tuần, ngày, chip chồng nhau, travel, qua nửa đêm, cả ngày nhiều ngày, chuỗi lặp, popover, cuộn ban đầu. Ảnh: `docs/images/week-view/`.
 
 **Còn lại (owner trên Windows)**: toàn bộ checklist "Thủ công", S3, 960×640 và scale 125/150%, so với iPhone.
+
+### Sau review PR #22
+
+- Chuỗi lặp rất cũ: `rule_set` dùng `after(lower)`, không còn cắt theo `MAX_OCCURRENCES` từ DTSTART; RDATE khác múi giờ DTSTART được quy về wall-clock của DTSTART.
+- Setup mở từ nút ⚙ giữ danh sách lịch ẩn (`initial_hidden`) và giữ nguyên `MainState` (`suspended`); Huỷ khôi phục tuần đang xem rồi `refresh`.
+- Popover: `opaque` chặn click xuyên xuống; cuộn lưới sẽ đóng popover.
+- Phím tắt `t/d/w` chỉ khi không có Ctrl/Alt; so khớp không phân biệt hoa/thường.
+- Dải cả-ngày khi mở rộng giới hạn 40% chiều cao cửa sổ (tối thiểu 3 hàng), phần dư nằm sau "+N".
+- `dayflow-ical` chỉ còn là dev-dependency của app.
+- Spacing/icon: thêm `SPACE_HALF`, `kit::icon::tinted`; không còn `Color::BLACK`/px literal ngoài `kit/` ở shell, setup, event_popover.

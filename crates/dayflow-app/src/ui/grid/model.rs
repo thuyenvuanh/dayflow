@@ -82,20 +82,23 @@ pub struct AllDayPaint {
     pub rows_shown: u8,
 }
 
-/// All-day strip: bars of the first three rows; when `expanded` all rows.
-pub fn all_day_rects(c: Cols, layout: &AllDayLayout<usize>, expanded: bool) -> AllDayPaint {
-    let overflowing = !expanded && layout.rows > g::ALL_DAY_MAX_ROWS;
-    // Collapsed with overflow: row 3 of every day becomes the "+N" cell.
-    let keep_rows = if overflowing {
-        g::ALL_DAY_MAX_ROWS - 1
-    } else {
-        layout.rows
-    };
-    let rows_shown = if overflowing {
-        g::ALL_DAY_MAX_ROWS
-    } else {
-        layout.rows
-    };
+/// Rows the all-day strip may show: 3 collapsed; expanded, as many as fit in 40% of the
+/// window (never fewer than 3), the rest stays behind "+N" so the body keeps its room.
+pub fn all_day_row_limit(expanded: bool, viewport_h: f32) -> u8 {
+    if !expanded {
+        return g::ALL_DAY_MAX_ROWS;
+    }
+    let fit = ((viewport_h * 0.4 - g::ALL_DAY_PAD * 2.0) / g::ALL_DAY_ROW).floor();
+    // Bounded to u8 range first, so the cast cannot truncate.
+    (fit.clamp(0.0, 255.0) as u8).max(g::ALL_DAY_MAX_ROWS)
+}
+
+/// All-day strip: bars of the first `limit` rows; with more rows than that, the last
+/// visible row of every day becomes the "+N" cell.
+pub fn all_day_rects(c: Cols, layout: &AllDayLayout<usize>, limit: u8) -> AllDayPaint {
+    let overflowing = layout.rows > limit;
+    let keep_rows = if overflowing { limit - 1 } else { layout.rows };
+    let rows_shown = if overflowing { limit } else { layout.rows };
     let row_y = |row: u8| g::ALL_DAY_PAD + f32::from(row) * g::ALL_DAY_ROW;
     let mut bars = Vec::new();
     let mut hidden = vec![0usize; c.ndays];
@@ -255,7 +258,7 @@ mod tests {
             ],
             rows: 4,
         };
-        let p = all_day_rects(C, &layout, false);
+        let p = all_day_rects(C, &layout, 3);
         assert_eq!(p.rows_shown, 3);
         assert_eq!(p.bars.len(), 3, "rows 0 and 1 of Monday + the Wed-Thu bar");
         assert_eq!(p.overflow.len(), 1);
@@ -264,11 +267,26 @@ mod tests {
             (0, 2),
             "rows 2 and 3 hidden on Monday"
         );
-        let all = all_day_rects(C, &layout, true);
+        let all = all_day_rects(C, &layout, 4);
         assert_eq!(
             (all.rows_shown, all.bars.len(), all.overflow.len()),
             (4, 5, 0)
         );
+    }
+
+    #[test]
+    fn expanded_strip_is_capped_to_the_viewport() {
+        assert_eq!(all_day_row_limit(false, 900.0), 3);
+        assert_eq!(all_day_row_limit(true, 100.0), 3, "never below 3");
+        // 40% of 900 = 360 -> (360 - 8) / 22 = 16 rows.
+        assert_eq!(all_day_row_limit(true, 900.0), 16);
+        let layout = AllDayLayout {
+            bars: (0..6).map(|r| bar(r.into(), 0, 1, r)).collect(),
+            rows: 6,
+        };
+        let p = all_day_rects(C, &layout, 4);
+        assert_eq!((p.rows_shown, p.bars.len()), (4, 3));
+        assert_eq!(p.overflow[0].1, 3, "rows 3..6 hidden behind +N");
     }
 
     #[test]
@@ -277,7 +295,7 @@ mod tests {
             bars: vec![bar(0, 0, 1, 2)],
             rows: 3,
         };
-        let p = all_day_rects(C, &layout, false);
+        let p = all_day_rects(C, &layout, 3);
         assert!(p.overflow.is_empty());
         assert_eq!(p.bars.len(), 1);
         assert_eq!(all_day_height(0), all_day_height(1));

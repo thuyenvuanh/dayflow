@@ -16,7 +16,7 @@ use super::kit::banner::{Severity, banner};
 use super::kit::button::button_with;
 use super::kit::calendar::resolve_color;
 use super::kit::focus::FocusChain;
-use super::kit::icon::{Icon, icon};
+use super::kit::icon::{Icon, tinted};
 use super::kit::input::{SecureToggle, form_control, text_field};
 use super::kit::metrics::{self, DIALOG_WIDTH};
 use super::kit::theme::tokens;
@@ -98,6 +98,8 @@ pub struct SetupState {
     /// The three inputs as they were when the last check started.
     snapshot: Option<(String, String, String)>,
     choices: Vec<Choice>,
+    /// Calendars already hidden when Setup opened; kept unticked after the check.
+    initial_hidden: Vec<Url>,
     /// Opened from the gear or the auth banner: show "Huỷ".
     pub can_cancel: bool,
     /// Shown above the form (for example "cannot read the saved password").
@@ -118,7 +120,12 @@ impl fmt::Debug for SetupState {
 }
 
 impl SetupState {
-    pub fn new(server: Option<&ServerConfig>, can_cancel: bool, notice: Option<String>) -> Self {
+    pub fn new(
+        server: Option<&ServerConfig>,
+        can_cancel: bool,
+        notice: Option<String>,
+        hidden: Vec<Url>,
+    ) -> Self {
         Self {
             url: server.map(|s| s.url.to_string()).unwrap_or_default(),
             username: server.map(|s| s.username.clone()).unwrap_or_default(),
@@ -128,6 +135,7 @@ impl SetupState {
             attempt: 0,
             snapshot: None,
             choices: Vec::new(),
+            initial_hidden: hidden,
             can_cancel,
             notice,
             focus: FocusChain::new(&STOPS),
@@ -172,12 +180,15 @@ impl SetupState {
                 match result {
                     Ok(calendars) => {
                         // Keep the user's unticked choices when re-checking.
-                        let hidden: Vec<Url> = self
-                            .choices
-                            .iter()
-                            .filter(|c| !c.visible)
-                            .map(|c| c.calendar.url.clone())
-                            .collect();
+                        let hidden: Vec<Url> = if self.choices.is_empty() {
+                            self.initial_hidden.clone()
+                        } else {
+                            self.choices
+                                .iter()
+                                .filter(|c| !c.visible)
+                                .map(|c| c.calendar.url.clone())
+                                .collect()
+                        };
                         self.choices = calendars
                             .into_iter()
                             .map(|calendar| Choice {
@@ -297,7 +308,7 @@ impl SetupState {
                 ty::title_medium("Dayflow"),
                 ty::body("Kết nối server CalDAV để xem và xếp lịch mỗi tối.").style(surface::muted),
             ]
-            .spacing(2),
+            .spacing(metrics::SPACE_HALF),
         ]
         .spacing(metrics::SPACE_4);
 
@@ -321,15 +332,11 @@ impl SetupState {
             .push(form_control("Mật khẩu", true, pass_input, None, pass_error))
             .push(
                 row![
-                    icon(Icon::Lock, 12.0, iced::Color::BLACK).style(|t: &Theme, _| {
-                        iced::widget::svg::Style {
-                            color: Some(tokens(t).fg_muted),
-                        }
-                    }),
+                    tinted(Icon::Lock, 12.0, |t| t.fg_muted),
                     ty::caption("Mật khẩu lưu trong Windows Credential Manager.")
                         .style(surface::muted),
                 ]
-                .spacing(4)
+                .spacing(metrics::SPACE_1)
                 .align_y(iced::Center),
             );
 
@@ -386,11 +393,7 @@ impl SetupState {
             color: Some(tokens(t).fg_success),
         };
         let head = row![
-            icon(Icon::CheckCircle, 16.0, iced::Color::BLACK).style(|t: &Theme, _| {
-                iced::widget::svg::Style {
-                    color: Some(tokens(t).fg_success),
-                }
-            }),
+            tinted(Icon::CheckCircle, 16.0, |t| t.fg_success),
             ty::body(format!("Đã kết nối · tìm thấy {} lịch", self.choices.len())).style(t_ok),
         ]
         .spacing(metrics::SPACE_2)
@@ -598,7 +601,7 @@ mod tests {
     }
 
     fn state() -> SetupState {
-        let mut s = SetupState::new(None, false, None);
+        let mut s = SetupState::new(None, false, None, Vec::new());
         s.update(Msg::Url("cal.example.com".into()));
         s.update(Msg::User("alice".into()));
         s.update(Msg::Pass("hunter2".into()));
@@ -654,6 +657,32 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn reopening_setup_keeps_hidden_calendars() {
+        let cal = |n: &str| Calendar {
+            url: Url::parse(&format!("https://cal.example.com/a/{n}/")).unwrap(),
+            display_name: n.into(),
+            color: None,
+            ctag: None,
+        };
+        let hidden = vec![cal("holidays").url];
+        let mut s = SetupState::new(None, true, None, hidden);
+        s.update(Msg::Url("cal.example.com".into()));
+        s.update(Msg::User("alice".into()));
+        s.update(Msg::Pass("pw".into()));
+        let Action::Check { attempt, .. } = s.update(Msg::Check) else {
+            panic!()
+        };
+        s.update(Msg::Checked(
+            attempt,
+            Ok(vec![cal("work"), cal("holidays")]),
+        ));
+        let Action::Finish(out) = s.update(Msg::Continue) else {
+            panic!("expected finish");
+        };
+        assert_eq!(out.hidden, vec![cal("holidays").url]);
     }
 
     #[test]

@@ -227,7 +227,7 @@ fn wall_starts(
         };
 
     if let Some(rule) = &master.rrule {
-        match rule_set(rule, &master.start, dtstart, local_tz, upper) {
+        match rule_set(rule, &master.start, dtstart, local_tz, lower, upper) {
             Ok((dates, lim)) => {
                 limited = lim;
                 slots.extend(dates);
@@ -236,7 +236,7 @@ fn wall_starts(
         }
     }
     for r in &master.rdates {
-        slots.push(wall_of(r));
+        slots.push(rdate_wall(r, &master.start, local_tz));
     }
 
     slots.retain(|s| *s >= lower && *s <= upper);
@@ -250,17 +250,40 @@ fn rule_set(
     dtstart_kind: &EventTime,
     dtstart: NaiveDateTime,
     local_tz: &Tz,
+    lower: NaiveDateTime,
     upper: NaiveDateTime,
 ) -> Result<(Vec<NaiveDateTime>, bool), String> {
     let rule = normalise_until(rule, dtstart_kind, local_tz);
     let text = format!("DTSTART:{}Z\nRRULE:{rule}", fmt_wall(dtstart));
     let set = rrule::RRuleSet::from_str(&text).map_err(|e| e.to_string())?;
     let before = rrule::Tz::UTC.from_utc_datetime(&upper);
-    let result = set.before(before).all(MAX_OCCURRENCES);
+    // The limit must count only slots inside the window: a long series starting
+    // years ago would otherwise spend it all on the past and show nothing.
+    let after = rrule::Tz::UTC.from_utc_datetime(&lower);
+    let result = set.after(after).before(before).all(MAX_OCCURRENCES);
     Ok((
         result.dates.into_iter().map(|d| d.naive_utc()).collect(),
         result.limited,
     ))
+}
+
+/// Wall-clock slot of an `RDATE`, expressed in the zone of `DTSTART` (an RDATE may
+/// use another zone, for example UTC against a Berlin `DTSTART`).
+fn rdate_wall(rdate: &EventTime, dtstart: &EventTime, local_tz: &Tz) -> NaiveDateTime {
+    let same_kind = match (rdate, dtstart) {
+        (EventTime::Date(_), EventTime::Date(_))
+        | (EventTime::Floating(_), EventTime::Floating(_)) => true,
+        (EventTime::Utc(_), EventTime::Utc(_)) => true,
+        (EventTime::Zoned { tzid: a, .. }, EventTime::Zoned { tzid: b, .. }) => a == b,
+        _ => false,
+    };
+    if same_kind {
+        return wall_of(rdate);
+    }
+    match rdate.to_utc(local_tz) {
+        Some(instant) if !dtstart.is_all_day() => wall_of(&like(dtstart, instant, local_tz)),
+        _ => wall_of(rdate),
+    }
 }
 
 /// Rewrites `UNTIL` as a wall-clock time labelled `Z`, matching the fake-UTC `DTSTART`.

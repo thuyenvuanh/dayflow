@@ -343,3 +343,39 @@ fn non_recurring_and_range_edges() {
         0
     );
 }
+
+#[test]
+fn very_old_series_still_shows_this_week() {
+    let tz = Ho_Chi_Minh;
+    // 5000 daily slots are used up in 13.7 years; this one started 21 years ago.
+    let daily = parse(&wrap(
+        "BEGIN:VEVENT\nUID:o1\nDTSTAMP:20260101T000000Z\nSUMMARY:D\n\
+         DTSTART;TZID=Asia/Ho_Chi_Minh:20050101T100000\nDTEND;TZID=Asia/Ho_Chi_Minh:20050101T110000\n\
+         RRULE:FREQ=DAILY\nEND:VEVENT\n",
+    ));
+    let e = run(&daily, day(2026, 12, 7), day(2026, 12, 14), &tz);
+    assert_eq!(e.occurrences.len(), 7);
+    assert!(e.warnings.is_empty(), "{:?}", e.warnings);
+    // Hourly from 2020: tens of thousands of slots before the window.
+    let hourly = parse(&wrap(
+        "BEGIN:VEVENT\nUID:o2\nDTSTAMP:20260101T000000Z\nSUMMARY:H\n\
+         DTSTART;TZID=Asia/Ho_Chi_Minh:20200101T000000\nDTEND;TZID=Asia/Ho_Chi_Minh:20200101T003000\n\
+         RRULE:FREQ=HOURLY\nEND:VEVENT\n",
+    ));
+    let e = run(&hourly, day(2026, 12, 7), utc(2026, 12, 8, 0, 0), &tz);
+    assert_eq!(e.occurrences.len(), 24, "one day of hourly slots");
+}
+
+#[test]
+fn rdate_in_another_zone_lands_on_the_right_instant() {
+    let r = parse(&wrap(
+        "BEGIN:VEVENT\nUID:rz\nDTSTAMP:20260101T000000Z\nSUMMARY:X\n\
+         DTSTART;TZID=Europe/Berlin:20261207T090000\nDTEND;TZID=Europe/Berlin:20261207T100000\n\
+         RRULE:FREQ=WEEKLY;COUNT=1\nRDATE:20261210T030000Z\nEND:VEVENT\n",
+    ));
+    let e = run(&r, day(2026, 12, 6), day(2026, 12, 14), &Berlin);
+    assert_eq!(
+        starts(&e, &Berlin),
+        vec![utc(2026, 12, 7, 8, 0), utc(2026, 12, 10, 3, 0)]
+    );
+}
