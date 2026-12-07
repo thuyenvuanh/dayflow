@@ -32,4 +32,4 @@ Mật khẩu không nằm trong file này; sẽ lưu ở Windows Credential Mana
 - [docs/PRD.md](docs/PRD.md), [docs/DESIGN.md](docs/DESIGN.md)
 - [PRPs/](PRPs/): plan cho từng feature
 
-© Dayflow owner. All rights reserved. Giấy phép thư viện bên thứ ba: `THIRD_PARTY_LICENSES.html` trong mỗi bản phát hành.
+© thuyenvuanh. All rights reserved. Giấy phép thư viện bên thứ ba: `THIRD_PARTY_LICENSES.html` trong mỗi bản phát hành.
