@@ -197,6 +197,7 @@ Trạng thái PRP (2026-12-07): `ics-lossless`, `caldav-read`, `ui-kit` xong;
 trong `event-form` Q1: chuyển TRV-2 sang `event-form` vì form trong design đã
 có trường travel time. P1-NOTIF, P1-DARK, OPS-4 chưa thuộc PRP nào.
 2026-12-07: thêm OPS-5 và PRP `release` (approved); OPS-4 (installer) sẽ gắn vào workflow release sau.
+2026-12-07: OPS-5 đã implement (workflow, CRT tĩnh, cargo-deny/about, runbook); còn bước thử tag `v0.1.0-rc.1` trên GitHub.
 
 ## Quyết định của owner
 
