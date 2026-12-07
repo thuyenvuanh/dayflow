@@ -93,7 +93,7 @@ trả lời. Câu trả lời của owner ghi vào PRP tương ứng.
 | Q4 | Dải cả ngày quá 3 hàng: bấm "+N" để mở rộng, hay chỉ tooltip? | Bấm mở rộng |
 | Q5 | Lịch bỏ chọn ở màn hình thiết lập có ghi vào `hidden_calendars`? | Có |
 
-### `safe-write`
+### `safe-write` (đã chốt 2026-12-07: tất cả theo đề xuất, PRP approved)
 
 | # | Câu hỏi | Đề xuất |
 |---|---|---|
@@ -101,6 +101,7 @@ trả lời. Câu trả lời của owner ghi vào PRP tương ứng.
 | Q2 | Đổi lịch của event đã có: dùng `MOVE` hay khoá ô Lịch? | `MOVE` nếu test Radicale đạt, không thì khoá |
 | Q3 | Bỏ "index theo ngày" khỏi CORE-2 tới khi đo thấy chậm? | Bỏ |
 | Q4 | `SEQUENCE` tăng với mọi thay đổi hay chỉ khi đổi giờ? | Mọi thay đổi |
+| Q5 | (thêm 2026-12-07 sau week-view) Không xác định được múi giờ PC (đang hiện `UTC`): cho tạo event / đổi giờ không? | Không; vẫn cho sửa chữ |
 
 ### `event-form`
 

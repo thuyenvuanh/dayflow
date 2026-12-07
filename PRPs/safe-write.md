@@ -1,6 +1,6 @@
 # PRP: Safe write (ghi an toàn, không mất dữ liệu)
 
-Status: draft (chờ owner duyệt)
+Status: approved 2026-12-07 (owner chốt Q1–Q5 theo đề xuất). Đã rà lại theo code `week-view` (PR #22) ngày 2026-12-07, xem "Cập nhật sau week-view"
 PRD ref: R3 (tạo/sửa/xoá: phần dữ liệu), R7 (sửa/xoá một lần), R8 (giữ nguyên dữ liệu lạ, ETag); mục tiêu 3 "không mất dữ liệu"
 Features: ICS-3, ICS-4, ICS-5, DAV-4, DAV-5, CORE-2, REC-2, REC-3
 Milestone: M3 (Sửa an toàn). Cỡ: ~3 tuần (cộng từ FEATURES: 13–17 ngày), 2 PR:
@@ -60,12 +60,33 @@ debug `edit` (giống `probe`). Form, dialog xung đột, banner "Lưu thất b�
   preset + tuỳ chỉnh, ghi `X-APPLE-TRAVEL-DURATION`, không tính bản đồ; ghi
   bằng patch, không regenerate.
 
+### Cập nhật sau week-view (2026-12-07)
+
+`week-view` (PR #22) đã merge. Những điểm của code thật ảnh hưởng PRP này (đã
+sửa vào các mục bên dưới):
+
+| # | Code hiện có | Ảnh hưởng tới `safe-write` |
+|---|---|---|
+| U1 | `dayflow-ical` chỉ còn là **dev-dependency** của app; app chỉ dùng `dayflow-core` + `dayflow-caldav` | App không tự parse/patch `.ics`. `dayflow-caldav::save` có thêm `prepare()` trả cả body lẫn `EventResource` đã parse lại (bản `after` cho CORE-2), mục 6–7. `CLAUDE.md` sửa câu "`app` may use `ical` directly" |
+| U2 | Model **không lưu** `RANGE` của `RECURRENCE-ID`; `recur::expand` không cảnh báo (PRP week-view, "Lệch so với PRP") | `edit.rs` tự đọc param `RANGE` trên `Document`. PR A thêm `EventData.range_this_and_future: bool` (map.rs) để `expand` ghi warning và form biết trước mà khoá (mục 3, REC-2 bước 4) |
+| U3 | Một lần cụ thể được định danh bằng `OccKey { href, recurrence_id: Option<EventTime> }` (`core::model`); popover và lưới dùng khoá này | `Target` dựng thẳng từ `OccKey`: `recurrence_id = None` → `Master`, `Some(rid)` → `Occurrence(rid)` (mục 2) |
+| U4 | `SyncState.generation` là **một số chung**, tăng mỗi vòng refresh; `on_events` bỏ mọi kết quả khác generation hiện tại; cache `stale` bị `clear()` ở lần fetch kế | Fetch cũ hơn một vòng đã tự bị bỏ. Ca còn lại: fetch **cùng generation** bắt đầu trước khi ghi xong. `upsert`/`remove` nhớ generation lúc ghi; fetch cùng generation đó không ghi đè/hồi sinh (mục 7) |
+| U5 | `ErrorKind` có 4 biến thể, `sync.rs` match **đầy đủ** ở `severity()` và `on_error` | Thêm `Conflict`, `Rejected` phải sửa hai match đó (coi như `Server`; thực tế không bao giờ tới vì `SyncState` không nhận lỗi ghi) |
+| U6 | Zone PC: `app::localtz::LocalZone { tz, fallback }`, ghi đè bằng `[ui] timezone`; `fallback = true` → `UTC` | `WriteCtx.local_tz` lấy từ `LocalZone.tz`. Khi `fallback` thì không được tạo event / đổi giờ (sẽ ghi `TZID=UTC` sai), xem Q5. Spike S3 (tên zone trên Windows) **chưa chạy**: phải chạy trước checklist thủ công `edit --create` |
+| U7 | Danh sách hiển thị dựng ở `app::display::build(m.sync.resources(), …)` (`app.rs`) | Chỗ nối `PendingWrites::overlay` là đây. Việc nối thuộc `event-form` (PRP này không có UI) |
+| U8 | Fixture hiện có: `all-day`, `apple-recurring` (có `X-APPLE-STRUCTURED-LOCATION`, travel), `apple-simple`, `duration`, `exdate-comma`, `floating`, `lf-only`, `mozilla-tzid`, `multi-uid`, `quoted-param`, `utf8-fold`, `vtodo-only` | Thiếu fixture cho: alarm `PT9H` cả ngày kiểu Apple, `RELATED=END`, > 1 alarm thấy được, override `RANGE=THISANDFUTURE`. PR A thêm (tự viết, ẩn danh) |
+| U9 | `scripts/radicale-test.sh` chỉ tạo lịch đọc-ghi, chưa có `rights` | Test "`PUT` vào lịch chỉ đọc → `Forbidden`" cần thêm file `rights` + một lịch chỉ đọc vào script (PR B) |
+
+Không đổi: `send_dav` vẫn như PRP mô tả (chỉ `207`, `403 → Unauthorized`), nên
+S1 (`send_write` riêng) vẫn đúng.
+
 ## Thiết kế
 
 ### 1. Module
 
 ```
 dayflow-ical/src/
+  map.rs         + EventData.range_this_and_future (U2)
   edit.rs        ICS-3, REC-2, REC-3: EventChange, Target, apply_change, delete_occurrence
   create.rs      ICS-5: new_event, duplicate
   vtimezone.rs   VTIMEZONE từ chrono-tz
@@ -98,6 +119,7 @@ pub enum Timing {
     AllDay { first: NaiveDate, last: NaiveDate },   // cả hai tính, DTEND = last + 1
 }
 pub enum Target { Master, Occurrence(EventTime) }   // EventTime = RECURRENCE-ID
+impl From<&OccKey> for Target   // recurrence_id None → Master (U3)
 ```
 
 `EventChange::diff(before: &EventData, after: &EditableFields, local_tz)` dựng
@@ -167,9 +189,11 @@ Apple/Thunderbird; vị trí không ảnh hưởng ngữ nghĩa.
 4. Resource có override mang `RECURRENCE-ID;RANGE=THISANDFUTURE` (iPhone sửa
    "các lần sau"): **đọc được, không ghi**. Mọi sửa/xoá một lần trên chuỗi đó
    → `EditError::UnsupportedRange`; app hiện "Chuỗi này được sửa theo kiểu
-   'các lần sau' trên iPhone, hãy sửa trên iPhone." REC-1 (week-view) chỉ
-   match theo instant nên cần ghi warning khi gặp `RANGE`, không cố áp cho
-   các lần sau.
+   'các lần sau' trên iPhone, hãy sửa trên iPhone." `edit.rs` đọc param
+   `RANGE` trực tiếp trên `Document`. Model hiện chưa lưu `RANGE` (U2), nên
+   PR A thêm `EventData.range_this_and_future` trong `map.rs`; `recur::expand`
+   ghi warning khi gặp, không cố áp cho các lần sau; form dùng cờ này để khoá
+   sửa trước khi owner gõ.
 
 **REC-3: xoá một lần** (`delete_occurrence(doc, rid, ctx) -> DeleteOutcome`):
 
@@ -313,22 +337,29 @@ struct Pending { op: u64, before: Option<EventResource>, after: Option<EventReso
 
 - `begin(op, before, after)`: hiện ngay `after` (cập nhật lạc quan; `after =
   None` cho xoá, `before = None` cho tạo). `after` là bản parse lại từ body vừa
-  dựng, nên view hiện đúng thứ sẽ lên server.
+  dựng, nên view hiện đúng thứ sẽ lên server. App không phụ thuộc
+  `dayflow-ical` (U1), nên bản `after` do caldav dựng:
+  `save::prepare(current, &op, ctx) -> Prepared { body, after: Option<EventResource> }`;
+  `save()` gửi `Prepared` đó.
 - `commit(op, fresh)` / `rollback(op)`: bỏ lớp chờ; `op` cũ bị bỏ qua.
 - `overlay(base) -> impl Iterator<Item = &EventResource>`: view = cache của
-  `SyncState` đè bởi lớp chờ. Layout (CORE-3) đọc qua `overlay`.
+  `SyncState` đè bởi lớp chờ. App đưa `overlay(m.sync.resources())` vào
+  `display::build` thay cho `m.sync.resources()` (nối ở `event-form`, U7).
 - **Một lần ghi đang bay cho mỗi href.** Thao tác thứ hai trên cùng event (vd.
   kéo tiếp khi lần trước chưa xong) xếp hàng và chạy sau khi lần đầu xong, dùng
   ETag mới. Hàng đợi tối đa 1 (thao tác mới thay thao tác đang đợi).
 - **`SyncState` thêm `upsert(resource)` / `remove(href)`**, và một refresh
   khởi động **trước** lần ghi mà về **sau** không được ghi đè bản mới:
-  - `upsert`: nhớ `generation` hiện tại cho href; kết quả `Fetch` của
-    generation ≤ số đó giữ bản đã upsert.
+  - `upsert`: nhớ `generation` hiện tại cho href. `on_events` đã bỏ mọi
+    kết quả khác generation hiện tại (U4), nên chỉ còn ca fetch **cùng
+    generation** (bắt đầu trước khi ghi xong): giữ bản đã upsert. Fetch của
+    generation sau thì server thắng.
   - `remove`: hiện `on_events` chỉ `insert`, nên một `Fetch` cũ sẽ **hồi sinh**
     event vừa xoá. Thêm **tombstone** theo href (cùng cơ chế generation):
     `Fetch` cũ trả về href đã có tombstone thì bỏ qua; tombstone hết hiệu lực
     sau khi một `Fetch` bắt đầu **sau** lần xoá hoàn tất cho lịch đó (khi đó
-    server là nguồn đúng). Cũng áp dụng khi cache bị xoá do `stale`.
+    server là nguồn đúng). Cũng áp dụng khi cache bị xoá do `stale`
+    (`on_events` gọi `resources.clear()` rồi chèn lại kết quả fetch).
   - Xoá một lần (REC-3) là `upsert` master đã sửa, nên được bảo vệ như sửa.
   - Test: fetch cũ không ghi đè upsert; fetch cũ không hồi sinh event đã
     `remove`; fetch cũ không hồi sinh lần đã xoá (REC-3); fetch mới sau khi
@@ -360,6 +391,8 @@ khi test xong.
 
 **PR A (không mạng, ~1,5 tuần)**
 
+0. Fixture mới (U8) + `EventData.range_this_and_future` và warning trong
+   `recur::expand` (U2).
 1. `change.rs` (core): `EventChange`, `Timing`, `EditableFields`, `diff`,
    `conflict_rows` + test.
 2. `edit.rs` ICS-3 cho master (từng trường, alarm được/không được hỗ trợ) + test byte.
@@ -368,7 +401,8 @@ khi test xong.
 
 **PR B (CalDAV, ~1,5 tuần)**
 
-5. Test Radicale cho `MOVE` trước tiên (quyết định giữ hay bỏ `move_to`).
+5. Test Radicale cho `MOVE` trước tiên (quyết định giữ hay bỏ `move_to`);
+   thêm `rights` + lịch chỉ đọc vào `scripts/radicale-test.sh` (U9).
 6. Tách helper redirect, `send_write`, `write.rs` DAV-4 + lỗi mới + test
    wiremock từng status.
 7. `sync.rs` `upsert`/`remove` + tombstone, chống ghi đè/hồi sinh bởi fetch
@@ -447,6 +481,8 @@ và dời giờ trong bộ nhớ, kiểm diff dòng như bảng trên. Owner ch�
 
 ## Rủi ro / câu hỏi mở
 
+**Owner đã chốt 2026-12-07: Q1–Q5 đều theo cột "Đề xuất".**
+
 | # | Rủi ro / câu hỏi | Đề xuất |
 |---|---|---|
 | R1 | iPhone hiểu sai override do Dayflow tạo (vd. thiếu dòng nào đó) | Override là bản sao master nên đủ dòng; kiểm thủ công trên iPhone là tiêu chí hoàn thành |
@@ -457,3 +493,4 @@ và dời giờ trong bộ nhớ, kiểm diff dòng như bảng trên. Owner ch�
 | Q2 | **Owner chốt**: đổi lịch cho event đã có (chọn lịch khác trong form) dùng `MOVE`, hay khoá ô Lịch khi sửa? Với một lần trong chuỗi luôn khoá | Dùng `MOVE` cho event thường nếu test Radicale (bước 5) chạy; không thì khoá ô Lịch khi sửa |
 | Q3 | **Owner chốt**: bỏ "index theo ngày" khỏi CORE-2 cho tới khi đo thấy chậm? | Bỏ, ghi lại trong FEATURES |
 | Q4 | **Owner chốt**: `SEQUENCE` tăng với **mọi** thay đổi (đơn giản, theo FEATURES) hay chỉ khi đổi giờ (đúng RFC hơn)? | Mọi thay đổi; không hại vì owner không dùng mời họp |
+| Q5 | **Owner chốt** (mới, U6): khi app không xác định được múi giờ PC (`LocalZone.fallback`, đang hiện `UTC`), có cho tạo event / đổi giờ không? | Không: khoá tạo và đổi giờ, vẫn cho sửa tiêu đề/địa điểm/ghi chú; banner gợi ý đặt `[ui] timezone`. Phần UI làm ở `event-form` |
