@@ -140,4 +140,6 @@ set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug
   example `edit`, 12 Radicale write tests, ADR D7. Finding: Radicale 3.9.3 ignores
   `If-Match` on `MOVE` (`move_to` checks the ETag itself). Pending owner: manual
   checklist on a scratch calendar, spike S3 (Windows zone name), `DAYFLOW_REAL_ICS` run.
+- 2026-12-07: PRP `event-form` re-checked against the safe-write code (section
+  "Cập nhật sau safe-write", V1-V17; new questions Q9-Q10). Owner review pending.
 - Next: `event-form` (wires `prepare`/`save_op`, `PendingWrites::overlay`, conflict dialog).
