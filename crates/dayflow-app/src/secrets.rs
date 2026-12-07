@@ -1,6 +1,3 @@
-// Wired into the app by CFG-1 (week-view).
-#![allow(dead_code)]
-
 //! Password storage. The password lives in Windows Credential Manager under
 //! service `Dayflow`, account `username@host`; it is never written to the
 //! config file or to logs.

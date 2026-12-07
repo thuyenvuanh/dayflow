@@ -12,6 +12,8 @@ use super::typography::body;
 
 pub enum Leading {
     Checkbox(bool),
+    /// Checkbox followed by a 10px calendar dot (sidebar, setup).
+    CheckboxDot(bool, Color),
     /// 10px calendar dot.
     Dot(Color),
     Icon(Icon),
@@ -75,6 +77,21 @@ impl<'a, M: Clone + 'a> From<Item<'a, M>> for Element<'a, M> {
         let mut r = row![].spacing(8).align_y(iced::Center);
         match it.leading {
             Some(Leading::Checkbox(c)) => r = r.push(check_box(c, disabled)),
+            Some(Leading::CheckboxDot(c, color)) => {
+                r = r.push(check_box(c, disabled)).push(
+                    container(space())
+                        .width(10)
+                        .height(10)
+                        .style(move |_: &Theme| container::Style {
+                            background: Some(Background::Color(color)),
+                            border: Border {
+                                radius: 5.0.into(),
+                                ..Border::default()
+                            },
+                            ..container::Style::default()
+                        }),
+                )
+            }
             Some(Leading::Dot(color)) => {
                 r = r.push(
                     container(space())

@@ -2,8 +2,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod display;
+mod localtz;
 mod logging;
 mod secrets;
+mod sync_driver;
 mod ui;
 
 fn main() -> anyhow::Result<()> {

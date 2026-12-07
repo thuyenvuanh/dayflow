@@ -443,9 +443,9 @@ mod tests {
         let bar = |k: u32| w.bars.iter().find(|b| b.key == k).expect("bar");
         assert_eq!(w.bars.len(), 4);
         assert_eq!((bar(1).first_day, bar(1).span), (0, 3));
-        assert_eq!(bar(4).clipped_before, true);
+        assert!(bar(4).clipped_before);
         assert_eq!((bar(4).first_day, bar(4).span), (0, 1));
-        assert_eq!(bar(3).clipped_after, true);
+        assert!(bar(3).clipped_after);
         assert_eq!(bar(3).span, 3);
         // 1 (Mon-Wed) takes row 0; 4 (Mon) row 1; 2 (Tue) reuses row 1.
         assert_eq!(w.rows, 2);

@@ -25,6 +25,8 @@ tracing-appender.workspace = true
 tracing-subscriber.workspace = true
 iana-time-zone = "0.1.65"
 chrono-tz.workspace = true
+tokio.workspace = true
+dayflow-ical.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 keyring-core = "1"

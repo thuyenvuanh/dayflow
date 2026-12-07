@@ -25,7 +25,12 @@ pub fn detect(override_name: Option<&str>) -> LocalZone {
 fn resolve(override_name: Option<&str>, system: impl FnOnce() -> Option<String>) -> LocalZone {
     if let Some(name) = override_name {
         match Tz::from_str(name) {
-            Ok(tz) => return LocalZone { tz, fallback: false },
+            Ok(tz) => {
+                return LocalZone {
+                    tz,
+                    fallback: false,
+                };
+            }
             Err(_) => tracing::warn!("config time zone {name:?} is not an IANA name; ignoring"),
         }
     }
@@ -33,14 +38,23 @@ fn resolve(override_name: Option<&str>, system: impl FnOnce() -> Option<String>)
         Some(name) => match Tz::from_str(&name) {
             Ok(tz) => {
                 tracing::info!("system time zone: {name}");
-                LocalZone { tz, fallback: false }
+                LocalZone {
+                    tz,
+                    fallback: false,
+                }
             }
             Err(_) => {
                 tracing::warn!("system time zone {name:?} is unknown to chrono-tz; using UTC");
-                LocalZone { tz: Tz::UTC, fallback: true }
+                LocalZone {
+                    tz: Tz::UTC,
+                    fallback: true,
+                }
             }
         },
-        None => LocalZone { tz: Tz::UTC, fallback: true },
+        None => LocalZone {
+            tz: Tz::UTC,
+            fallback: true,
+        },
     }
 }
 
@@ -51,7 +65,13 @@ mod tests {
     #[test]
     fn override_wins_over_system() {
         let z = resolve(Some("Asia/Ho_Chi_Minh"), || Some("Europe/Berlin".into()));
-        assert_eq!(z, LocalZone { tz: chrono_tz::Asia::Ho_Chi_Minh, fallback: false });
+        assert_eq!(
+            z,
+            LocalZone {
+                tz: chrono_tz::Asia::Ho_Chi_Minh,
+                fallback: false
+            }
+        );
     }
 
     #[test]
