@@ -83,9 +83,9 @@ Cập nhật theo tổng cỡ trong `FEATURES.md`, không cắt phạm vi:
 Cột "Đề xuất" là mặc định: người implement làm theo cột này nếu owner chưa
 trả lời. Câu trả lời của owner ghi vào PRP tương ứng.
 
-### `week-view`
+### `week-view` (đã chốt 2026-12-07: tất cả theo đề xuất, PRP approved)
 
-| # | Câu hỏi | Đề xuất |
+| # | Câu hỏi | Quyết định |
 |---|---|---|
 | Q1 | Chia 2 PR hay 1 PR? | 2 PR |
 | Q2 | Nút "Tạo" ở M2: hiện nhưng tắt, hay ẩn? | Hiện nhưng tắt |
