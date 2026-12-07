@@ -7,6 +7,7 @@ use iced::widget::{column, container, row, space};
 use iced::{Color, Element, Size, Theme};
 
 use super::grid::paint::weekday_label;
+use super::kit::button::button_with;
 use super::kit::icon::{Icon, tinted};
 use super::kit::label::{Tone, label};
 use super::kit::metrics::{self, SPACE_1, SPACE_2};
@@ -50,11 +51,20 @@ pub fn alarm_labels(e: &DisplayEvent) -> Vec<String> {
         .collect()
 }
 
+/// "Sửa" / "Xoá" row. `None` messages draw the button disabled; `reason`
+/// says why (offline, saving, edited as "this and following" on the iPhone).
+pub struct Actions<M> {
+    pub edit: Option<M>,
+    pub delete: Option<M>,
+    pub reason: Option<&'static str>,
+}
+
 /// Content and its fixed size (height is estimated from the number of lines).
 pub fn view<'a, M: 'a + Clone>(
     e: &'a DisplayEvent,
     calendar: Option<&'a Calendar>,
     color: Color,
+    actions: Option<Actions<M>>,
 ) -> (Element<'a, M>, Size) {
     let muted = |t: &Theme| iced::widget::text::Style {
         color: Some(tokens(t).fg_muted),
@@ -134,7 +144,30 @@ pub fn view<'a, M: 'a + Clone>(
             .spacing(SPACE_1),
         );
     }
-    let height = metrics::SPACE_3 * 2.0 + lines * 24.0;
+    let mut extra = 0.0;
+    if let Some(a) = actions {
+        let delete = if e.key.recurrence_id.is_some() {
+            "Xoá lần này"
+        } else {
+            "Xoá"
+        };
+        extra += metrics::CONTROL_MEDIUM + metrics::SPACE_3;
+        col = col.push(space().height(metrics::SPACE_2)).push(
+            row![
+                button_with("Sửa").icon(Icon::Pencil).on_press_maybe(a.edit),
+                button_with(delete)
+                    .invisible_danger()
+                    .icon(Icon::Trash)
+                    .on_press_maybe(a.delete),
+            ]
+            .spacing(SPACE_2),
+        );
+        if let Some(r) = a.reason {
+            extra += 20.0;
+            col = col.push(ty::small(r).style(surface::muted));
+        }
+    }
+    let height = metrics::SPACE_3 * 2.0 + lines * 24.0 + extra;
     (col.into(), Size::new(WIDTH, height))
 }
 

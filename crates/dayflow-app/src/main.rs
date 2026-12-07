@@ -8,6 +8,7 @@ mod logging;
 mod secrets;
 mod sync_driver;
 mod ui;
+mod write_driver;
 
 fn main() -> anyhow::Result<()> {
     let _log_guard = logging::init();
@@ -31,8 +32,20 @@ fn main() -> anyhow::Result<()> {
         .theme(app::Dayflow::theme)
         .subscription(app::Dayflow::subscription)
         .default_font(ui::kit::typography::default_font())
-        .window_size((1200.0, 800.0))
-        .centered()
+        .window(iced::window::Settings {
+            size: iced::Size::new(1200.0, 800.0),
+            position: iced::window::Position::Centered,
+            icon: window_icon(),
+            ..Default::default()
+        })
         .run()?;
     Ok(())
+}
+
+/// OPS-3: title bar / taskbar icon (64x64 RGBA from `scripts/gen-app-icon.sh`).
+fn window_icon() -> Option<iced::window::Icon> {
+    const RGBA: &[u8] = include_bytes!("../assets/dayflow-64.rgba");
+    iced::window::icon::from_rgba(RGBA.to_vec(), 64, 64)
+        .map_err(|e| tracing::warn!("window icon: {e}"))
+        .ok()
 }

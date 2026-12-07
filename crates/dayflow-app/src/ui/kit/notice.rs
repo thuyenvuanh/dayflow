@@ -90,6 +90,33 @@ impl<M> Notices<M> {
     }
 }
 
+/// The current notice alone (bottom-right), or an empty layer; for a root
+/// `stack` with a fixed number of layers.
+pub fn layer<'a, M: Clone + 'a>(
+    notices: &'a Notices<M>,
+    on_dismiss: M,
+    on_hover: impl Fn(bool) -> M + 'a,
+) -> Element<'a, M> {
+    let Some(n) = notices.current() else {
+        return iced::widget::space().into();
+    };
+    let mut b = banner::<M>(n.severity, n.title.clone())
+        .dismiss(on_dismiss)
+        .floating();
+    if let Some((label, m)) = &n.action {
+        b = b.action(label.clone(), m.clone());
+    }
+    let card: Element<'a, M> = mouse_area(Element::from(b))
+        .on_enter(on_hover(true))
+        .on_exit(on_hover(false))
+        .into();
+    container(column![card])
+        .align_right(Length::Fill)
+        .align_bottom(Length::Fill)
+        .padding(Padding::from(16.0))
+        .into()
+}
+
 /// Overlay the current notice on `base`.
 pub fn view<'a, M: Clone + 'a>(
     base: impl Into<Element<'a, M>>,

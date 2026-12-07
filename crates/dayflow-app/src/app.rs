@@ -1,5 +1,7 @@
 //! Application state and the Elm-style update loop.
 
+mod edit;
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -7,11 +9,12 @@ use std::time::Duration;
 use chrono::{NaiveDate, Timelike, Utc};
 use chrono_tz::Tz;
 use dayflow_caldav::{
-    CalDavClient, Credentials, REFRESH_INTERVAL, SyncState, SyncStatus, TimeRange,
+    CalDavClient, Credentials, REFRESH_INTERVAL, SaveError, SaveOp, Saved, SyncState, SyncStatus,
+    TimeRange,
 };
 use dayflow_core::layout::{self, WeekLayout};
 use dayflow_core::view::{self, ViewKind};
-use dayflow_core::{AppConfig, OccKey, ServerConfig};
+use dayflow_core::{AppConfig, EventResource, OccKey, ServerConfig};
 use iced::keyboard::{self, Key, key::Named};
 use iced::widget::{canvas, column, container, row, scrollable, stack};
 use iced::{Color, Element, Fill, Rectangle, Subscription, Task, Theme};
@@ -21,12 +24,17 @@ use crate::display::{self, DisplayEvent};
 use crate::localtz::{self, LocalZone};
 use crate::secrets::{self, SecretStore, account_key};
 use crate::sync_driver::{self, SyncEvent};
+use crate::ui::form::{self as form_ui, FormState};
 use crate::ui::grid::{self, GridData, GridMsg};
 use crate::ui::kit::calendar::resolve_color;
 use crate::ui::kit::focus::FocusChain;
+use crate::ui::kit::notice::Notices;
 use crate::ui::kit::{self, Mode, metrics};
 use crate::ui::setup::{self, SetupState};
-use crate::ui::{event_popover, shell};
+use crate::ui::{dialogs, event_popover, shell};
+use crate::write_driver::Writes;
+
+pub use edit::{Modal, ModalMsg, write_blocker};
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -52,6 +60,28 @@ pub enum Message {
     Tab(bool),
     Activate,
     Escape,
+    /// Arrow keys: (dx, dy).
+    Arrow(i64, i64),
+    /// PageUp (`false`) / PageDown.
+    Page(bool),
+    AltDown,
+    /// Ctrl+Enter: save the form.
+    CtrlEnter,
+    /// "Tạo" in the header.
+    Create,
+    /// "Sửa" / "Xoá" in the popover.
+    EditSelected,
+    DeleteSelected,
+    Form(form_ui::Msg),
+    Modal(ModalMsg),
+    Saved(u64, Box<Result<Saved, SaveError>>),
+    RetryWrite,
+    NoticeExpired(u64),
+    NoticeHover(bool),
+    NoticeDismiss,
+    /// Result of a focus lookup for an arrow key (time field steps).
+    FocusedArrow(iced::widget::Id, i64),
+    FocusedAltDown(iced::widget::Id),
 }
 
 /// Tab stops of the main screen, in order (PRP: sidebar -> gear -> header).
@@ -63,17 +93,19 @@ pub enum FocusStop {
     Next,
     Day,
     Week,
+    Create,
     Refresh,
 }
 
 impl FocusStop {
-    pub const ALL: [FocusStop; 7] = [
+    pub const ALL: [FocusStop; 8] = [
         FocusStop::Gear,
         FocusStop::Prev,
         FocusStop::Today,
         FocusStop::Next,
         FocusStop::Day,
         FocusStop::Week,
+        FocusStop::Create,
         FocusStop::Refresh,
     ];
 
@@ -85,6 +117,7 @@ impl FocusStop {
             FocusStop::Next => "next",
             FocusStop::Day => "day",
             FocusStop::Week => "week",
+            FocusStop::Create => "create",
             FocusStop::Refresh => "refresh",
         }
     }
@@ -97,6 +130,7 @@ impl FocusStop {
             FocusStop::Next => Message::Next,
             FocusStop::Day => Message::SetView(ViewKind::Day),
             FocusStop::Week => Message::SetView(ViewKind::Week),
+            FocusStop::Create => Message::Create,
             FocusStop::Refresh => Message::Refresh,
         }
     }
@@ -127,6 +161,13 @@ pub struct MainState {
     pub scroll_y: f32,
     pub cache: canvas::Cache,
     pub focus: FocusChain,
+    /// Writes in flight and their optimistic layer (CORE-2).
+    pub writes: Writes,
+    pub form: Option<Box<FormState>>,
+    pub modal: Option<Modal>,
+    pub notices: Notices<Message>,
+    /// "Thử lại" of the last failed write without a form.
+    retry: Option<(SaveOp, Option<Box<EventResource>>)>,
 }
 
 pub struct Dayflow {
@@ -254,6 +295,11 @@ impl Dayflow {
             scroll_y: 0.0,
             cache: canvas::Cache::new(),
             focus: FocusChain::new(&FocusStop::ALL.map(FocusStop::id)),
+            writes: Writes::default(),
+            form: None,
+            modal: None,
+            notices: Notices::default(),
+            retry: None,
         }));
         task
     }
@@ -270,10 +316,16 @@ impl Dayflow {
         let keys = keyboard::listen().filter_map(|event| match event {
             keyboard::Event::KeyPressed { key, modifiers, .. } => match key.as_ref() {
                 Key::Named(Named::Tab) => Some(Message::Tab(modifiers.shift())),
+                Key::Named(Named::Enter) if modifiers.command() => Some(Message::CtrlEnter),
                 Key::Named(Named::Enter | Named::Space) => Some(Message::Activate),
                 Key::Named(Named::Escape) => Some(Message::Escape),
-                Key::Named(Named::ArrowLeft) if !modifiers.command() => Some(Message::Prev),
-                Key::Named(Named::ArrowRight) if !modifiers.command() => Some(Message::Next),
+                Key::Named(Named::ArrowDown) if modifiers.alt() => Some(Message::AltDown),
+                Key::Named(Named::ArrowLeft) if !modifiers.command() => Some(Message::Arrow(-1, 0)),
+                Key::Named(Named::ArrowRight) if !modifiers.command() => Some(Message::Arrow(1, 0)),
+                Key::Named(Named::ArrowUp) => Some(Message::Arrow(0, -1)),
+                Key::Named(Named::ArrowDown) => Some(Message::Arrow(0, 1)),
+                Key::Named(Named::PageUp) => Some(Message::Page(false)),
+                Key::Named(Named::PageDown) => Some(Message::Page(true)),
                 Key::Character(c) if modifiers.command() && c.eq_ignore_ascii_case("r") => {
                     Some(Message::Refresh)
                 }
@@ -299,6 +351,16 @@ impl Dayflow {
                 subs.push(iced::time::every(REFRESH_INTERVAL).map(|_| Message::AutoRefresh));
             }
             subs.push(iced::time::every(Duration::from_secs(60)).map(|_| Message::Minute));
+            if m.modal_open() {
+                // A text field swallows Esc (it only blurs); the dialog still closes.
+                subs.push(iced::event::listen_with(|event, status, _| match event {
+                    iced::Event::Keyboard(keyboard::Event::KeyPressed {
+                        key: Key::Named(Named::Escape),
+                        ..
+                    }) if status == iced::event::Status::Captured => Some(Message::Escape),
+                    _ => None,
+                }));
+            }
         }
         if self.is_busy() {
             subs.push(iced::time::every(Duration::from_millis(50)).map(|_| Message::Frame));
@@ -312,12 +374,104 @@ impl Dayflow {
             Screen::Setup(s) => s.is_checking(),
             Screen::Main(m) => {
                 matches!(m.sync.status, SyncStatus::Connecting | SyncStatus::Loading)
+                    || m.form.as_ref().is_some_and(|f| f.saving)
             }
         }
     }
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
+        // While the form or a dialog is open, the page behind it does not move.
+        if let Screen::Main(m) = &self.screen
+            && m.modal_open()
+            && matches!(
+                message,
+                Message::Prev
+                    | Message::Next
+                    | Message::Today
+                    | Message::SetView(_)
+                    | Message::Grid(_)
+                    | Message::Create
+                    | Message::EditSelected
+                    | Message::DeleteSelected
+                    | Message::OpenSettings
+                    | Message::ToggleCalendar(_)
+            )
+        {
+            return Task::none();
+        }
         match message {
+            Message::Arrow(dx, dy) => {
+                if let Screen::Main(m) = &self.screen {
+                    if m.modal_open() {
+                        return self.form_arrow(dx, dy);
+                    }
+                    if dy == 0 {
+                        return self.update(if dx < 0 { Message::Prev } else { Message::Next });
+                    }
+                }
+            }
+            Message::Page(forward) => {
+                if let Screen::Main(m) = &mut self.screen
+                    && m.modal.is_none()
+                    && let Some(f) = m.form.as_mut()
+                {
+                    f.page(forward);
+                }
+            }
+            Message::AltDown => {
+                if let Screen::Main(m) = &self.screen
+                    && m.form.is_some()
+                    && m.modal.is_none()
+                {
+                    return self.form_alt_down();
+                }
+            }
+            Message::CtrlEnter => {
+                if let Screen::Main(m) = &self.screen
+                    && m.form.is_some()
+                    && m.modal.is_none()
+                {
+                    return self.update_form(form_ui::Msg::Save);
+                }
+            }
+            Message::Create => return self.open_create(),
+            Message::EditSelected => return self.open_edit(),
+            Message::DeleteSelected => return self.ask_delete(false),
+            Message::Form(msg) => {
+                if let Screen::Main(m) = &self.screen
+                    && m.modal.is_some()
+                {
+                    return Task::none();
+                }
+                return self.update_form(msg);
+            }
+            Message::Modal(ModalMsg::Cancel) => return self.modal_cancel(),
+            Message::Modal(ModalMsg::Confirm) => return self.modal_confirm(),
+            Message::Saved(id, result) => return self.on_saved(id, *result),
+            Message::RetryWrite => return self.retry_write(),
+            Message::NoticeExpired(id) => {
+                if let Screen::Main(m) = &mut self.screen
+                    && m.notices.expire(id)
+                {
+                    return Task::perform(
+                        tokio::time::sleep(crate::ui::kit::notice::TTL),
+                        move |_| Message::NoticeExpired(id),
+                    );
+                }
+            }
+            Message::NoticeHover(h) => {
+                if let Screen::Main(m) = &mut self.screen {
+                    m.notices.set_hovered(h);
+                }
+            }
+            Message::NoticeDismiss => {
+                if let Screen::Main(m) = &mut self.screen {
+                    m.notices.dismiss();
+                    m.retry = None;
+                }
+            }
+            Message::FocusedArrow(id, dy) => return self.form_focused_arrow(id, dy),
+            Message::FocusedAltDown(id) => return self.form_focused_alt_down(id),
             Message::Setup(msg) => return self.update_setup(msg),
             Message::Sync(ev) => return self.update_sync(ev),
             Message::Prev | Message::Next => {
@@ -405,6 +559,9 @@ impl Dayflow {
                 }
             }
             Message::Tab(back) => {
+                if let Some(t) = self.form_tab(back) {
+                    return t;
+                }
                 if let Screen::Main(m) = &mut self.screen {
                     if back {
                         m.focus.prev();
@@ -425,6 +582,11 @@ impl Dayflow {
                 }
             }
             Message::Activate => {
+                if let Screen::Main(m) = &self.screen
+                    && m.modal_open()
+                {
+                    return self.form_activate().unwrap_or_else(Task::none);
+                }
                 if let Screen::Main(m) = &self.screen
                     && let Some(stop) = FocusStop::ALL.into_iter().find(|s| m.focus.ring(s.id()))
                 {
@@ -448,6 +610,11 @@ impl Dayflow {
                 }
             }
             Message::Escape => {
+                if let Screen::Main(m) = &self.screen
+                    && m.modal_open()
+                {
+                    return self.form_escape().unwrap_or_else(Task::none);
+                }
                 if let Screen::Main(m) = &mut self.screen {
                     if m.popover.is_some() {
                         m.popover = None;
@@ -605,7 +772,12 @@ impl Dayflow {
         let Some(range) = view::utc_range(&m.days, &tz) else {
             return;
         };
-        m.events = display::build(m.sync.resources(), &hidden, range, &tz);
+        m.events = display::build(
+            m.writes.pending.overlay(m.sync.resources()),
+            &hidden,
+            range,
+            &tz,
+        );
         let items: Vec<_> = m
             .events
             .iter()
@@ -765,26 +937,86 @@ impl Dayflow {
                 .style(kit::surface::page)
                 .into();
 
-        // Same two-child stack with and without a popover, so scroll state survives.
-        let popup = match (&m.selected, m.popover) {
-            (Some(key), Some(anchor)) => m.events.iter().find(|e| &e.key == key).map(|ev| {
-                let cal = m.sync.calendars.iter().find(|c| c.url == ev.calendar);
-                let color = m
-                    .colors
-                    .get(&ev.calendar)
-                    .copied()
-                    .unwrap_or_else(|| resolve_color(None, ev.calendar.as_str()));
-                let (content, size) = event_popover::view::<Message>(ev, cal, color);
-                (content, anchor, size)
-            }),
-            _ => None,
+        // Fixed four-layer stack (page, popover/form, dialog, notice): a changing
+        // tree shape would reset the grid's scroll offset (V16).
+        let layer1: Element<'a, Message> = if let Some(f) = &m.form {
+            let ctx = form_ui::view::Ctx {
+                calendars: &m.sync.calendars,
+                colors: &m.colors,
+                focus: &m.focus,
+                today: self.today,
+                spinner: self.spinner.angle(std::time::Instant::now()),
+            };
+            kit::dialog::dialog_layer(
+                form_ui::view::title(f),
+                form_ui::view::body(f, &ctx).map(Message::Form),
+                form_ui::view::footer(f, &ctx).map(Message::Form),
+                (!f.saving).then_some(Message::Form(form_ui::Msg::Cancel)),
+                false,
+                metrics::DIALOG_WIDTH,
+            )
+        } else {
+            self.popover_layer(m)
+                .unwrap_or_else(|| iced::widget::space().into())
         };
-        match popup {
-            Some((content, anchor, size)) => {
-                kit::popover::popover(base, content, anchor, size, self.window)
+        let layer2: Element<'a, Message> = match &m.modal {
+            None => iced::widget::space().into(),
+            Some(modal) => {
+                let cancel = Message::Modal(ModalMsg::Cancel);
+                let confirm = Message::Modal(ModalMsg::Confirm);
+                let (d, width) = match modal {
+                    Modal::Delete { title, day, .. } => (
+                        dialogs::confirm_delete(
+                            title.clone(),
+                            day.as_deref(),
+                            &m.focus,
+                            cancel.clone(),
+                            confirm,
+                        ),
+                        metrics::DIALOG_WIDTH,
+                    ),
+                    Modal::Discard => (
+                        dialogs::discard(&m.focus, cancel.clone(), confirm),
+                        metrics::DIALOG_WIDTH,
+                    ),
+                    Modal::Conflict { summary, rows, .. } => (
+                        dialogs::conflict(summary, rows, &m.focus, cancel.clone(), confirm),
+                        metrics::DIALOG_WIDE,
+                    ),
+                    Modal::Deleted => (
+                        dialogs::conflict_deleted(&m.focus, cancel.clone(), confirm),
+                        metrics::DIALOG_WIDTH,
+                    ),
+                };
+                kit::dialog::dialog_layer(d.title, d.body, d.footer, Some(cancel), false, width)
             }
-            None => stack![base, iced::widget::space()].into(),
-        }
+        };
+        let layer3 = kit::notice::layer(&m.notices, Message::NoticeDismiss, Message::NoticeHover);
+        stack![base, layer1, layer2, layer3].into()
+    }
+
+    fn popover_layer<'a>(&'a self, m: &'a MainState) -> Option<Element<'a, Message>> {
+        let (key, anchor) = (m.selected.as_ref()?, m.popover?);
+        let ev = m.events.iter().find(|e| &e.key == key)?;
+        let cal = m.sync.calendars.iter().find(|c| c.url == ev.calendar);
+        let color = m
+            .colors
+            .get(&ev.calendar)
+            .copied()
+            .unwrap_or_else(|| resolve_color(None, ev.calendar.as_str()));
+        let reason = m.edit_blocker(key);
+        let actions = event_popover::Actions {
+            edit: reason.is_none().then_some(Message::EditSelected),
+            delete: reason.is_none().then_some(Message::DeleteSelected),
+            reason,
+        };
+        let (content, size) = event_popover::view::<Message>(ev, cal, color, Some(actions));
+        Some(kit::popover::popover_layer(
+            content,
+            anchor,
+            size,
+            self.window,
+        ))
     }
 }
 

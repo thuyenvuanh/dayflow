@@ -18,6 +18,8 @@ pub enum Variant {
     Primary,
     Danger,
     Invisible,
+    /// Invisible with danger text ("Xoá" in a form footer or popover).
+    InvisibleDanger,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -73,6 +75,10 @@ impl<'a, M> Button<'a, M> {
     }
     pub fn invisible(mut self) -> Self {
         self.variant = Variant::Invisible;
+        self
+    }
+    pub fn invisible_danger(mut self) -> Self {
+        self.variant = Variant::InvisibleDanger;
         self
     }
     pub fn small(mut self) -> Self {
@@ -177,6 +183,19 @@ fn palette(
                 t.fg_disabled
             } else {
                 t.fg_default
+            };
+            (bg, Color::TRANSPARENT, fg)
+        }
+        Variant::InvisibleDanger => {
+            let bg = match status {
+                Active | Disabled => None,
+                Hovered => Some(t.bg_danger_muted),
+                Pressed => Some(t.danger_bg_active),
+            };
+            let fg = match status {
+                Disabled => t.danger_fg_disabled,
+                Pressed => t.primary_fg,
+                _ => t.danger_fg_rest,
             };
             (bg, Color::TRANSPARENT, fg)
         }

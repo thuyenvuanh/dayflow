@@ -40,13 +40,23 @@ pub fn popover<'a, M: 'a>(
     size: Size,
     viewport: Size,
 ) -> Element<'a, M> {
+    stack![base.into(), popover_layer(content, anchor, size, viewport)].into()
+}
+
+/// The positioned card alone, for a root `stack` with a fixed number of layers.
+pub fn popover_layer<'a, M: 'a>(
+    content: impl Into<Element<'a, M>>,
+    anchor: Rectangle,
+    size: Size,
+    viewport: Size,
+) -> Element<'a, M> {
     let at = place(anchor, size, viewport);
     let card = container(content.into())
         .width(Length::Fixed(size.width))
         .padding(Padding::from(12.0))
         .style(overlay_style);
     // `opaque` stops clicks on the card from reaching the widgets underneath.
-    stack![base.into(), pin(opaque(card)).position(at)].into()
+    pin(opaque(card)).position(at).into()
 }
 
 #[cfg(test)]

@@ -287,6 +287,10 @@ pub struct ConflictRow {
     pub mine: String,
     /// The two values differ (a real conflict).
     pub differs: bool,
+    /// The owner changed this field in the form.
+    pub mine_changed: bool,
+    /// The server's value is not the one the owner started from.
+    pub server_changed: bool,
 }
 
 /// Rows for every field the owner changed or the server changed since `base`.
@@ -316,6 +320,8 @@ pub fn conflict_rows(
             rows.push(ConflictRow {
                 field,
                 differs: fresh_v != mine_v,
+                mine_changed: changed_by_me,
+                server_changed: base_v != fresh_v,
                 server: fresh_v,
                 mine: mine_v,
             });
@@ -799,6 +805,7 @@ mod tests {
             ("Theirs", "Mine")
         );
         assert!(title.differs);
+        assert!(title.mine_changed && title.server_changed);
         // Only I changed the location; the server still has the old one.
         let loc = get(Field::Location).expect("location row");
         assert_eq!(
