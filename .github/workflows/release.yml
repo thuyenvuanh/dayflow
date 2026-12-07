@@ -1,0 +1,92 @@
+name: Release
+
+# Push a tag like v0.2.0 (or v0.2.0-rc.1 for a prerelease) to publish a GitHub
+# Release with dayflow.exe zipped. See docs/RELEASING.md.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    runs-on: windows-latest
+    permissions:
+      contents: write # only this job may create the Release
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history to check the tag is on master
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Verify tag
+        run: |
+          set -euo pipefail
+          ver="${TAG#v}"
+          base="${ver%%-*}"
+          cargo_ver=$(cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name == "dayflow-app") | .version')
+          if [ "$base" != "$cargo_ver" ]; then
+            echo "::error::tag $TAG but Cargo.toml version is $cargo_ver"
+            exit 1
+          fi
+          git fetch origin master
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
+            echo "::error::tag $TAG is not on master"
+            exit 1
+          fi
+          echo "VER=$ver" >> "$GITHUB_ENV"
+          if [[ "$ver" == *-* ]]; then
+            echo "PRERELEASE=--prerelease" >> "$GITHUB_ENV"
+          else
+            echo "PRERELEASE=" >> "$GITHUB_ENV"
+          fi
+
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: cargo build --release -p dayflow-app --locked
+
+      - name: Install cargo-about
+        run: cargo install cargo-about --locked --version "^0.9" --features cli
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          name="dayflow-${VER}-windows-x64"
+          mkdir -p "dist/$name"
+          cp target/release/dayflow.exe README.md "dist/$name/"
+          cargo about generate --locked about.hbs -o "dist/$name/THIRD_PARTY_LICENSES.html"
+          (cd dist && 7z a -tzip "$name.zip" "$name" > /dev/null)
+          rm -rf "dist/$name"
+          (cd dist && sha256sum "$name.zip" > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Create release
+        run: |
+          set -euo pipefail
+          cat > notes-header.md <<'NOTES'
+          **Windows SmartScreen:** the exe is not code-signed. On first run click
+          "More info" then "Run anyway". Verify the zip with `SHA256SUMS.txt`.
+
+          ---
+          NOTES
+          gh release create "$TAG" dist/* \
+            --verify-tag --generate-notes --notes-file notes-header.md \
+            --title "Dayflow $VER" $PRERELEASE

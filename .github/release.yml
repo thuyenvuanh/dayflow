@@ -1,0 +1,16 @@
+# Release notes grouping for `gh release create --generate-notes`.
+changelog:
+  exclude:
+    labels:
+      - docs
+      - chore
+    authors:
+      - dependabot
+      - github-actions
+  categories:
+    - title: Tính năng
+      labels: [feature]
+    - title: Sửa lỗi
+      labels: [bug]
+    - title: Khác
+      labels: ["*"]

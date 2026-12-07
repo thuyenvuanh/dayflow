@@ -51,10 +51,14 @@ cargo test --workspace                      # all tests
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all
 cargo build --release -p dayflow-app        # target/release/dayflow.exe
+cargo deny check licenses                   # dependency license allowlist (deny.toml)
+git tag v0.2.0 && git push origin v0.2.0    # publish a release (see docs/RELEASING.md)
 ```
 
 CI (`.github/workflows/ci.yml`) runs fmt on Linux and clippy/test/release build
-on `windows-latest`, uploading `dayflow.exe` as an artifact.
+on `windows-latest`, uploading `dayflow.exe` as an artifact, and `cargo deny
+check licenses` on Linux. Pushing a tag `v*` runs `release.yml` (GitHub Release
+with zip + checksum); runbook in `docs/RELEASING.md`.
 
 Radicale integration tests (`dayflow-caldav/tests/radicale.rs`, all `#[ignore]`):
 
@@ -111,4 +115,5 @@ screenshots work with `Xvfb :99` + `DISPLAY=:99`. UI kit gallery (debug only):
   `planning-interactions`, `plan-mode` drafted (owner review pending; open
   questions listed at the end of each PRP).
 - 2026-12-07: PRP `release` approved (OPS-5: tag `v*` -> GitHub Release with zip).
+- 2026-12-07: PRP `release` implemented (OPS-5): `release.yml`, static CRT, cargo-deny/about, `docs/RELEASING.md`. Pending: trial tag `v0.1.0-rc.1` by owner.
 - Next: owner review of `ui-kit` and the drafted PRPs, then implement `week-view`.

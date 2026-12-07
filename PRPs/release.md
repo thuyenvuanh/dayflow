@@ -1,6 +1,6 @@
 # PRP: Release tự động (tag → GitHub Release)
 
-Status: approved (owner duyệt 2026-12-07, chốt Q1–Q7 theo đề xuất; Q5: giữ bản quyền)
+Status: implemented 2026-12-07 (bước 1–5, 7; bước 6 = owner đẩy tag thử `v0.1.0-rc.1`). Owner duyệt 2026-12-07, chốt Q1–Q7 theo đề xuất; Q5: giữ bản quyền
 PRD ref: P1 "Bộ cài đặt (installer)" (mục P1); không có R nào trong P0
 Features: OPS-5 (mới); chuẩn bị chỗ cho OPS-4 (bộ cài) gắn vào sau
 Milestone: M3 (khi owner bắt đầu dùng thật, cùng lúc OPS-3). Làm được ngay, không phụ thuộc PRP nào. Cỡ: ~1–2 ngày, 1 PR.
