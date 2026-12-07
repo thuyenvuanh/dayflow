@@ -52,7 +52,7 @@ pub fn compare_table<'a, M: 'a>(
         };
         col = col.push(separator::<M>()).push(
             row![
-                container(typography::TITLE_SMALL.text(r.field))
+                container(body(r.field).font(typography::font(iced::font::Weight::Semibold)))
                     .padding(pad)
                     .width(FIELD_COLUMN),
                 cell(r.left, r.left_marked),

@@ -60,7 +60,9 @@ impl<'a, M: Clone + 'a> From<DatePicker<'a, M>> for Element<'a, M> {
                 )
             })));
         }
-        container(column![head, weeks].spacing(8))
+        // Fixed width: the title is `Fill`, so without it the popup would take
+        // the whole window.
+        container(column![head, weeks].spacing(8).width(7.0 * DAY_CELL))
             .padding(Padding::from(8.0))
             .style(overlay_style)
             .into()
