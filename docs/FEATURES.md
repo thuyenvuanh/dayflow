@@ -135,7 +135,7 @@ control lấy từ KIT. Quyết định từ design v1:
 | ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
 |---|---|---|---|---|---|
 | TRV-1 | Đọc `X-APPLE-TRAVEL-DURATION` (cả trên override của chuỗi lặp), vẽ dải mờ trước event | R6 | ICS-2, REC-1, UI-2 | S | M2 |
-| TRV-2 | Chọn travel time trong form: Không / 5 / 15 / 30 phút / 1 giờ / 1 giờ 30 / 2 giờ / tuỳ chỉnh; ghi `X-APPLE-TRAVEL-DURATION` + `X-APPLE-TRAVEL-ADVISORY-BEHAVIOR:DISABLED` | R6 | UI-7, ICS-3 | S | M4 |
+| TRV-2 | Chọn travel time trong form: Không / 5 / 15 / 30 phút / 1 giờ / 1 giờ 30 / 2 giờ / tuỳ chỉnh; ghi `X-APPLE-TRAVEL-DURATION` + `X-APPLE-TRAVEL-ADVISORY-BEHAVIOR:DISABLED` | R6 | UI-7, ICS-3 | S | M3 |
 | TRV-3 | Cảnh báo khi travel time chồng lên event trước (cùng ngày, các lịch đang hiện) | R6 | CORE-3, TRV-1 | S | M4 |
 
 ## OPS: CI, test, đóng gói
@@ -186,9 +186,9 @@ sang `week-view` vì cần control của KIT:
 | `ui-kit` | KIT-1..KIT-8 (~1–1,5 tuần) | M2 |
 | `week-view` | CORE-3, UI-1..UI-5, CFG-1, CFG-3, REC-1, TRV-1; nối `SyncState` (DAV-3) và mật khẩu (CFG-2) vào app | M2 |
 | `safe-write` | ICS-3, ICS-4, ICS-5, DAV-4, DAV-5, CORE-2, REC-2, REC-3 | M3 |
-| `event-form` | UI-6, UI-7, UI-8, OPS-3 | M3 |
+| `event-form` | UI-6, UI-7, UI-8, OPS-3, TRV-2 | M3 |
 | `release` | OPS-5 (làm được bất cứ lúc nào, không phụ thuộc) | M3 |
-| `planning-interactions` | INT-1..INT-6, TRV-2, TRV-3 | M4 |
+| `planning-interactions` | INT-1..INT-6, TRV-3 | M4 |
 | `plan-mode` | PLAN-1..PLAN-4 | M5 |
 
 Trạng thái PRP (2026-12-07): `ics-lossless`, `caldav-read`, `ui-kit` xong;
@@ -197,6 +197,7 @@ Trạng thái PRP (2026-12-07): `ics-lossless`, `caldav-read`, `ui-kit` xong;
 trong `event-form` Q1: chuyển TRV-2 sang `event-form` vì form trong design đã
 có trường travel time. P1-NOTIF, P1-DARK, OPS-4 chưa thuộc PRP nào.
 2026-12-07: thêm OPS-5 và PRP `release` (approved); OPS-4 (installer) sẽ gắn vào workflow release sau.
+2026-12-07: PRP `event-form` approved (Q1–Q10 theo đề xuất): TRV-2 chuyển sang `event-form` (M3).
 2026-12-07: OPS-5 đã implement (workflow, CRT tĩnh, cargo-deny/about, runbook); còn bước thử tag `v0.1.0-rc.1` trên GitHub.
 2026-12-07: `week-view` xong (PR #22, chờ owner kiểm trên Windows). PRP kế tiếp: `safe-write` (đã rà lại theo code week-view, approved, Q1–Q5 theo đề xuất).
 

@@ -2,7 +2,7 @@
 
 Status: draft (chờ owner duyệt)
 PRD ref: R3 (click-kéo tạo nhanh), R4 (kéo thả), R5 (nhân bản), R6 (cảnh báo travel chồng); user story 1–4
-Features: INT-1, INT-2, INT-3, INT-4, INT-5, INT-6, TRV-3 (TRV-2 chuyển sang `event-form` nếu owner đồng ý, xem `event-form` Q1; nếu không thì làm ở đây theo mục 5 của PRP đó)
+Features: INT-1, INT-2, INT-3, INT-4, INT-5, INT-6, TRV-3 (TRV-2 đã chuyển sang `event-form`, owner chốt Q1 2026-12-07)
 Milestone: M4 (Lên kế hoạch). Cỡ: ~2,5 tuần (FEATURES: 12–13 ngày, không cắt phạm vi), 1 PR. Cần `event-form` xong trước.
 
 ## Mục tiêu

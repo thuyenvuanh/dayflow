@@ -1,8 +1,8 @@
 # PRP: Event form (tạo, sửa, xoá)
 
-Status: draft (chờ owner duyệt). Đã rà lại theo code `safe-write` (PR #24) ngày 2026-12-07, xem "Cập nhật sau safe-write"
+Status: approved 2026-12-07 (owner merge PR #25 và bảo implement; Q1–Q10 theo cột "Đề xuất"). Đã rà lại theo code `safe-write` (PR #24) ngày 2026-12-07, xem "Cập nhật sau safe-write"
 PRD ref: R3 (tạo/sửa/xoá), R6 (chọn travel time), R7 (sửa/xoá một lần), R8 (xung đột); trường hợp biên "xung đột ETag", "lưu thất bại"
-Features: UI-6, UI-7, UI-8, OPS-3; đề xuất kéo TRV-2 từ `planning-interactions` sang đây (Q1); UI của DAV-5
+Features: UI-6, UI-7, UI-8, OPS-3, TRV-2 (chuyển từ `planning-interactions`, Q1); UI của DAV-5
 Milestone: M3 (Sửa an toàn). Cỡ: ~2 tuần (FEATURES: 8–10 ngày + dialog xung đột + TRV-2), 1 PR. Cần `safe-write` xong trước.
 
 ## Mục tiêu
@@ -427,6 +427,11 @@ danger, `trash`). "Nhân bản" (`copy`, gợi ý `Ctrl D`) thêm ở
 | Q8 | **Owner chốt**: icon app: owner tự vẽ hay dùng tạm Octicon `calendar`? | Tạm Octicon, đổi sau |
 | Q9 | **Owner chốt** (mới, V9): sửa event **và** đổi lịch trong cùng một lần Lưu: cho phép (hai bước `Edit` rồi `Move`, nếu `Move` lỗi thì phần sửa vẫn giữ và có "Thử lại"), hay chỉ cho đổi lịch khi không sửa gì khác? | Cho phép, hai bước như V9 |
 | Q10 | **Owner chốt** (mới, V2): form mở lâu, refresh 5 phút mang về bản mới từ iPhone. Lưu bằng ảnh chụp lúc mở (ra dialog xung đột) hay âm thầm áp lên bản mới? | Ảnh chụp lúc mở; owner luôn thấy dialog khi có thay đổi từ nơi khác |
+
+**Owner đã chốt 2026-12-07: Q1–Q10 đều theo cột "Đề xuất".** TRV-2 thuộc PRP này;
+không vẽ thêm màn hình; lịch dùng gần nhất + không nhắc; tiêu đề trống không
+cho lưu; Esc hỏi "Bỏ thay đổi?"; ô giờ không dropdown; có "Tạo lại"; icon tạm
+Octicon; sửa + đổi lịch = `Edit` rồi `Move`; lưu bằng ảnh chụp lúc mở form.
 
 ### Owner trả lời theo số
 
