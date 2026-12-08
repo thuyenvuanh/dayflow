@@ -141,5 +141,5 @@ set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug
   `If-Match` on `MOVE` (`move_to` checks the ETag itself). Pending owner: manual
   checklist on a scratch calendar, spike S3 (Windows zone name), `DAYFLOW_REAL_ICS` run.
 - 2026-12-07: PRP `event-form` re-checked against the safe-write code (section
-  "Cập nhật sau safe-write", V1-V17; new questions Q9-Q10). Owner review pending.
+  "Cập nhật sau safe-write", V1-V17), then approved (Q1-Q10 defaults; TRV-2 moved into it).
 - Next: `event-form` (wires `prepare`/`save_op`, `PendingWrites::overlay`, conflict dialog).
