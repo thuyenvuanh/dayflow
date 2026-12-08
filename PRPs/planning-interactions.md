@@ -1,6 +1,6 @@
 # PRP: Planning interactions (kéo thả, nhân bản, phím tắt)
 
-Status: draft (chờ owner duyệt). Đã rà lại theo code `event-form` (PR #27) ngày 2026-12-08, xem "Cập nhật sau event-form" (X1–X14, câu hỏi mới Q6–Q7)
+Status: approved 2026-12-08 (owner duyệt Q1–Q7 theo cột "Đề xuất"). Đã rà lại theo code `event-form` (PR #27) ngày 2026-12-08, xem "Cập nhật sau event-form" (X1–X14, câu hỏi mới Q6–Q7)
 PRD ref: R3 (click-kéo tạo nhanh), R4 (kéo thả), R5 (nhân bản), R6 (cảnh báo travel chồng); user story 1–4
 Features: INT-1, INT-2, INT-3, INT-4, INT-5, INT-6, TRV-3 (TRV-2 đã chuyển sang `event-form`, owner chốt Q1 2026-12-07)
 Milestone: M4 (Lên kế hoạch). Cỡ: ~2,5 tuần (FEATURES: 12–13 ngày, không cắt phạm vi), 1 PR. Cần `event-form` xong trước.

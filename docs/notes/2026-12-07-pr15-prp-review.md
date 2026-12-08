@@ -116,7 +116,7 @@ trả lời. Câu trả lời của owner ghi vào PRP tương ứng.
 | Q7 | Có nút "Tạo lại từ chỉnh sửa của tôi" khi event bị xoá ở thiết bị khác? | Có |
 | Q8 | Icon app? | Tạm dùng Octicon `calendar` |
 
-### `planning-interactions`
+### `planning-interactions` (đã chốt 2026-12-08: tất cả theo đề xuất, PRP approved)
 
 | # | Câu hỏi | Đề xuất |
 |---|---|---|
