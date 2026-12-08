@@ -1,6 +1,6 @@
 # PRP: Plan mode (hôm nay → ngày mai)
 
-Status: draft (chờ owner duyệt). Đã rà lại theo code `planning-interactions` (PR #28) ngày 2026-12-08, xem "Cập nhật sau planning-interactions" (Y1–Y14, câu hỏi mới Q6–Q7). P1: làm sau khi M2–M4 xong và owner đã dùng thật một thời gian.
+Status: approved 2026-12-08 (owner duyệt Q1–Q7 theo cột "Đề xuất"; Q5 = có làm). Đã rà lại theo code `planning-interactions` (PR #28) ngày 2026-12-08, xem "Cập nhật sau planning-interactions" (Y1–Y14, câu hỏi mới Q6–Q7). P1: làm sau khi M2–M4 xong và owner đã dùng thật một thời gian.
 PRD ref: P1 "Plan mode"; user story 7; định vị "nghi thức lên kế hoạch buổi tối"
 Features: PLAN-1, PLAN-2, PLAN-3, PLAN-4
 Milestone: M5 (P1). Cỡ: ~1 tuần, 1 PR. Cần `planning-interactions` xong trước.

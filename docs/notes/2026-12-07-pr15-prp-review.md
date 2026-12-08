@@ -128,7 +128,7 @@ trả lời. Câu trả lời của owner ghi vào PRP tương ứng.
 | Q6 | (thêm 2026-12-08) Kéo event đang lưu: chặn hay xếp hàng? | Chặn |
 | Q7 | (thêm 2026-12-08) Bật cả `Ctrl`+kéo để copy? | Có |
 
-### `plan-mode`
+### `plan-mode` (đã chốt 2026-12-08: tất cả theo đề xuất, Q5 = có làm, PRP approved)
 
 | # | Câu hỏi | Đề xuất |
 |---|---|---|
