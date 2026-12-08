@@ -118,6 +118,7 @@ control lấy từ KIT. Quyết định từ design v1:
 | UI-6 | Widget chọn ngày và giờ (bước 15 phút, gõ tay được) | R3 | KIT-4, KIT-6 | M | M3 |
 | UI-7 | Form tạo/sửa: tiêu đề, thời gian, cả ngày, lịch, địa điểm, ghi chú, nhắc nhở | R3 | UI-6, KIT-5, KIT-6, ICS-3, ICS-5, DAV-4 | M | M3 |
 | UI-8 | Xoá có xác nhận; với event lặp chỉ có "chỉ lần này" | R3, R7 | KIT-6, DAV-4, REC-3 | S | M3 |
+| UI-9 | Bỏ thanh tiêu đề Windows, dùng thanh tiêu đề riêng như GitHub Desktop. Đề xuất mặc định: `decorations: false`, tự vẽ nút thu nhỏ/phóng to/đóng ngay trên hàng tiêu đề (cạnh "Tạo"/đồng bộ), kéo cửa sổ bằng `window::drag`. Đánh đổi: mất Snap Layouts, bóng cửa sổ, kéo mép để đổi cỡ (phải tự làm). **Làm sau**, chưa có PRP | – | UI-1, KIT-* | M | sau M5 |
 
 ## INT: tương tác lên kế hoạch
 
@@ -156,8 +157,8 @@ control lấy từ KIT. Quyết định từ design v1:
 | PLAN-2 | Kéo event từ hôm nay sang mai = nhân bản | P1 | PLAN-1, INT-5 | S | M5 |
 | PLAN-3 | Tổng thời gian đã xếp và tổng travel time của ngày mai | P1 | PLAN-1, TRV-1 | S | M5 |
 | PLAN-4 | Chế độ "3 ngày tới"; gợi ý mở Plan mode giờ cố định (mặc định tắt) | P1 | PLAN-1 | S | M5 |
-| P1-NOTIF | Thông báo nhắc nhở (toast Windows) | P1 | ICS-2 | M | M5 |
-| P1-DARK | Nút chuyển dark mode (token dark đã có từ KIT-1), nhớ lựa chọn trong config | P1 | KIT-1, UI-* | S | M5 |
+| ~~P1-NOTIF~~ | ~~Thông báo nhắc nhở (toast Windows)~~. **Bỏ** (owner 2026-12-08): Apple Calendar trên các thiết bị khác đã nhắc | – | – | – | – |
+| P1-DARK | Nút chuyển dark mode (token dark đã có từ KIT-1), nhớ lựa chọn trong config. Làm **sau** OPS-4 | P1 | KIT-1, UI-* | S | M5 |
 
 ## Đường găng và đề xuất chia PRP
 
@@ -190,6 +191,9 @@ sang `week-view` vì cần control của KIT:
 | `release` | OPS-5 (làm được bất cứ lúc nào, không phụ thuộc) | M3 |
 | `planning-interactions` | INT-1..INT-6, TRV-3 | M4 |
 | `plan-mode` | PLAN-1..PLAN-4 | M5 |
+| `installer` (chưa viết) | OPS-4 | M5 |
+| `dark-mode` (chưa viết) | P1-DARK | M5 |
+| (sau, chưa lên lịch) | UI-9 | sau M5 |
 
 Trạng thái PRP (2026-12-07): `ics-lossless`, `caldav-read`, `ui-kit` xong;
 `week-view`, `safe-write`, `event-form`, `planning-interactions`, `plan-mode`
@@ -200,6 +204,7 @@ có trường travel time. P1-NOTIF, P1-DARK, OPS-4 chưa thuộc PRP nào.
 2026-12-07: PRP `event-form` approved (Q1–Q10 theo đề xuất): TRV-2 chuyển sang `event-form` (M3).
 2026-12-07: OPS-5 đã implement (workflow, CRT tĩnh, cargo-deny/about, runbook); còn bước thử tag `v0.1.0-rc.1` trên GitHub.
 2026-12-07: `week-view` xong (PR #22, chờ owner kiểm trên Windows). PRP kế tiếp: `safe-write` (đã rà lại theo code week-view, approved, Q1–Q5 theo đề xuất).
+2026-12-08: mọi PRP trên đã implement. Owner chốt: bỏ P1-NOTIF (Apple Calendar đã nhắc); OPS-4 (bộ cài) làm trước P1-DARK; thêm UI-9 (làm sau). Việc nhỏ chưa thành feature nằm ở `docs/to-do.md`.
 
 ## Quyết định của owner
 

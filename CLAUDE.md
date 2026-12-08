@@ -36,7 +36,7 @@ crates/
   dayflow-ical/    lossless iCalendar tree (byte-identical round trip) + mapping to core model + patch writer (edit.rs), new_event/duplicate (create.rs), VTIMEZONE.
   dayflow-caldav/  CalDAV client (PROPFIND/REPORT, PUT/DELETE/MOVE with If-Match, save flow). Depends on core + ical.
   dayflow-app/     iced desktop app, binary `dayflow`. app.rs = state/update (app/edit.rs = form/dialog flow), write_driver.rs = every write, ui/ = views, ui/form/ = event form, ui/kit/ = Primer UI kit.
-docs/              PRD.md, DESIGN.md, FEATURES.md, images/
+docs/              PRD.md, DESIGN.md, FEATURES.md, to-do.md, images/
 PRPs/              feature plans
 ```
 
@@ -163,4 +163,7 @@ set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug
   read-only "Hôm nay" column + own time column), `app/plan.rs` + `ui/plan.rs`
   (key `P`, `1`/`3`, `[`, `Esc`; drag today -> tomorrow copies; `[plan] reminder`
   banner). Pending owner check on Windows (PRP "Thủ công").
-- Next: all PRPs implemented; waiting for owner checks on Windows.
+- 2026-12-08: roadmap update: P1-NOTIF dropped (Apple Calendar already notifies),
+  OPS-4 (installer) before P1-DARK, new UI-9 custom title bar (later, no PRP).
+  Small unplanned items live in `docs/to-do.md`.
+- Next: all PRPs implemented; waiting for owner checks on Windows. Next PRP: `installer` (OPS-4).
