@@ -1,6 +1,6 @@
 # PRP: Event form (tạo, sửa, xoá)
 
-Status: approved 2026-12-07 (owner merge PR #25 và bảo implement; Q1–Q10 theo cột "Đề xuất"). Đã rà lại theo code `safe-write` (PR #24) ngày 2026-12-07, xem "Cập nhật sau safe-write"
+Status: implemented 2026-12-07 (chờ owner kiểm trên Windows, xem "Kết quả triển khai"). Approved 2026-12-07 (owner merge PR #25 và bảo implement; Q1–Q10 theo cột "Đề xuất"). Đã rà lại theo code `safe-write` (PR #24) ngày 2026-12-07, xem "Cập nhật sau safe-write"
 PRD ref: R3 (tạo/sửa/xoá), R6 (chọn travel time), R7 (sửa/xoá một lần), R8 (xung đột); trường hợp biên "xung đột ETag", "lưu thất bại"
 Features: UI-6, UI-7, UI-8, OPS-3, TRV-2 (chuyển từ `planning-interactions`, Q1); UI của DAV-5
 Milestone: M3 (Sửa an toàn). Cỡ: ~2 tuần (FEATURES: 8–10 ngày + dialog xung đột + TRV-2), 1 PR. Cần `safe-write` xong trước.
@@ -275,13 +275,14 @@ Theo `Xung đột khi lưu · light.png`:
   bạn vẫn còn nguyên trong form."
 - Bảng 3 cột (Trường, Bản mới trên server, Chỉnh sửa của bạn) từ
   `conflict_rows`: chỉ các trường owner đã sửa hoặc server đã đổi; ô khác nhau
-  nền `bgColor-attention-muted`. Caption: "Ô vàng là chỗ khác nhau. “Áp lại”
-  đặt chỉnh sửa của bạn lên bản mới nhất để bạn xem lại trước khi lưu."
+  nền `bgColor-attention-muted`. Caption: "Ô vàng là chỗ khác nhau. “Áp lại và
+  lưu” đặt chỉnh sửa của bạn lên bản mới nhất rồi lưu." (đổi khi test PR #27)
 - Nút: "Xem bản mới" (đóng dialog + form, chọn event, mở popover bản mới) và
   "Áp lại chỉnh sửa của tôi" (primary: form nạp `fresh` làm `snapshot`,
   `base` = `fresh.occurrence_data(&key)` (V3), `fields =
   EditableFields::from_data(&base)` rồi `mine.apply_to_fields(&mut fields)`,
-  owner bấm Lưu lần nữa với ETag mới). **Không có nút ghi đè.**
+  rồi lưu ngay với ETag mới; owner chốt 2026-12-07 khi test PR #27, nút đổi tên
+  thành "Áp lại và lưu"). **Không có nút ghi đè.**
 - Hàng của bảng: `conflict_rows(&mine, &base_cũ, &base_mới, &zone.tz)`, cả hai
   `base` đều là dữ liệu **của lần đó** (V3). Lần đó không còn trong `fresh`
   (bị xoá một lần trên iPhone) → xử lý như `fresh = None` bên dưới.
@@ -398,12 +399,58 @@ danger, `trash`). "Nhân bản" (`copy`, gợi ý `Ctrl D`) thêm ở
 - [ ] Sửa tiêu đề event tạo từ iPhone có bản đồ → iPhone: bản đồ, nhắc nhở còn.
 - [ ] Sửa một lần trong chuỗi Work → chỉ lần đó đổi trên iPhone.
 - [ ] Xoá một lần, xoá event thường → iPhone khớp.
-- [ ] Mở form, sửa cùng event trên iPhone, bấm Lưu → dialog xung đột; "Áp lại"
-      rồi Lưu → iPhone có cả hai thay đổi ở trường không trùng.
+- [ ] Mở form, sửa cùng event trên iPhone, bấm Lưu → dialog xung đột; "Áp lại và
+      lưu" → form đóng, iPhone có cả hai thay đổi ở trường không trùng.
 - [ ] Rút mạng khi đang lưu → banner lỗi, form còn nguyên, chip quay lại.
 - [ ] Chỉ bàn phím: tạo event từ đầu tới Lưu không dùng chuột.
 - [ ] `dayflow.exe` release: không console, có icon ở taskbar và Explorer,
       Properties có version.
+
+## Kết quả triển khai (2026-12-07)
+
+Code trên cloud (rule mới của owner), một PR. Đã chạy: `cargo test --workspace`,
+clippy `-D warnings`, chạy app với Radicale local qua Xvfb + lavapipe (wgpu):
+tạo, sửa, sửa + đổi lịch (Edit rồi Move, giữ VALARM/travel), xoá, xung đột
+(curl sửa file khi form mở → dialog → "Áp lại" → lưu, `SEQUENCE` tăng),
+validation, "Bỏ thay đổi?". Ảnh: `docs/images/event-form/` (chỉ light: app
+chưa có dark mode, P1-DARK).
+
+Đã làm theo PRP, gồm 2 mục hoãn từ safe-write: VALARM hỏng (không TRIGGER,
+TRIGGER sai) → `broken_alarms`, nhắc nhở khoá (Unsupported/Multiple), patcher
+cũng từ chối; VTIMEZONE vùng có DST có `STANDARD` mở đầu từ 1970. Test file
+thật (`DAYFLOW_REAL_ICS`) giờ sửa lần thứ 2 của mỗi chuỗi lặp.
+
+Lệch / quyết định nhỏ (theo PRP khi không rõ):
+
+- Xoá từ chân form: đóng form rồi xoá như từ popover (lỗi hiện ở notice có "Thử lại").
+- "Xem bản mới" (dialog xung đột): đóng form, chọn event nhưng không mở popover
+  (popover cần toạ độ ô trên lưới, lúc này không có).
+- Esc trên dialog xung đột: đóng dialog, form còn nguyên. Esc bị text field
+  nuốt nên app nghe thêm `event::listen_with` khi form/dialog mở.
+- Ô ngày: click icon lịch (hoặc `Alt+↓`) mở lịch tháng; click phần chữ để gõ.
+- OPS-3: `build.rs` + `winresource` (chỉ khi build trên Windows): icon, version,
+  "All rights reserved."; icon cửa sổ từ `assets/dayflow-64.rgba`;
+  tạo lại icon: `scripts/gen-app-icon.sh`.
+- Sửa thêm khi chạy thử: lịch tháng chiếm cả chiều ngang (thiếu width cố định).
+- Sửa lỗi owner thấy khi test PR (có từ week-view): cuộn lưới xuống thì vài chip
+  mất nền và vạch màu, chỉ còn chữ. Nguyên nhân: sọc travel vẽ bằng
+  `with_clip` thành mesh riêng; iced_wgpu 0.14.0 khi bỏ qua mesh nằm ngoài vùng
+  thấy thì không tăng `index_offset`, các mesh sau (nền chip) đọc sai index.
+  Cách sửa: cắt sọc travel bằng tay (`paint::hatch_segments`), canvas không còn
+  mesh có clip riêng. Đừng dùng lại `Frame::with_clip` cho hình (chữ thì được).
+- Sửa lỗi owner thấy khi test PR: "Áp lại chỉnh sửa của tôi" xung đột mãi. Lưu
+  xong, app đọc lại event bằng `GET` nhưng nhận bản cũ (travel vẫn 15 phút, ETag
+  cũ) nên mọi lần lưu sau đều `412`. Trên Radicale local không tái hiện được:
+  nghi proxy trước server của owner cache `GET`. Cách sửa: `CalDavClient::get`
+  đọc một resource bằng `calendar-multiget` `REPORT` (không bị cache); không
+  còn request `GET` nào.
+- Owner chốt (2026-12-07): "Áp lại và lưu" lưu luôn, không cần bấm Lưu lần
+  hai (bảng khác biệt đã là bước xem lại). Kiểm tra local: `412` rồi `204`, form
+  đóng sau một lần bấm.
+
+Ghi chú môi trường: renderer phần mềm `tiny-skia` (máy không có GPU) vẽ bóng
+của dialog cao đè lên nội dung (iced 0.14 vẽ shadow bỏ qua clip). Trên Windows
+dùng wgpu thì không bị; nếu owner thấy vệt tối quanh form thì báo lại.
 
 ## Tiêu chí hoàn thành
 

@@ -460,6 +460,8 @@ impl Gallery {
         let select = Select {
             current: ["Công việc", "Cá nhân", "Gia đình"][self.select_pick].into(),
             dot: Some(CALENDAR_PALETTE[self.select_pick]),
+            icon: None,
+            disabled: false,
             options: ["Công việc", "Cá nhân", "Gia đình"]
                 .iter()
                 .enumerate()

@@ -20,6 +20,22 @@ pub const SPACE_6: f32 = 24.0;
 pub const GRID_GAP: f32 = 6.0;
 
 pub const DIALOG_WIDTH: f32 = 480.0;
+/// The conflict dialog's three-column table needs more room.
+pub const DIALOG_WIDE: f32 = 640.0;
+/// Taller dialogs scroll their body.
+pub const DIALOG_MAX_HEIGHT: f32 = 760.0;
+
+/// Event form (UI-7): the "Bắt đầu"/"Kết thúc" label column and the time field.
+pub mod form {
+    pub const ROW_LABEL: f32 = 72.0;
+    pub const TIME_FIELD: f32 = 96.0;
+    /// "Tuỳ chỉnh" travel minutes.
+    pub const MINUTES_FIELD: f32 = 120.0;
+    /// Date picker: day cell (square).
+    pub const DAY_CELL: f32 = 32.0;
+    /// Conflict table: first column.
+    pub const FIELD_COLUMN: f32 = 140.0;
+}
 pub const NOTICE_WIDTH: f32 = 400.0;
 
 /// Week grid constants (drawn by `week-view`, defined here so they live with the tokens).

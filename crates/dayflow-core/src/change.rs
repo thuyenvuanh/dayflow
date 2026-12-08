@@ -106,11 +106,17 @@ pub fn is_supported_alarm(a: &Alarm) -> bool {
 }
 
 /// Alarms of `data` that the owner sees (`ACTION:NONE` is Apple's placeholder).
+/// An alarm that could not be read counts as an unsupported one (it still
+/// rings on the phone, and adding ours would make two).
 pub fn reminder_state(data: &EventData) -> ReminderState {
     let mut visible = data.alarms.iter().filter(|a| a.is_user_visible());
+    let broken = data.broken_alarms as usize;
     match (visible.next(), visible.next()) {
+        (_, Some(_)) => ReminderState::Locked(LockReason::Multiple),
+        (Some(_), None) if broken > 0 => ReminderState::Locked(LockReason::Multiple),
+        (None, None) if broken > 1 => ReminderState::Locked(LockReason::Multiple),
+        (None, None) if broken == 1 => ReminderState::Locked(LockReason::Unsupported),
         (None, _) => ReminderState::Editable(None),
-        (Some(_), Some(_)) => ReminderState::Locked(LockReason::Multiple),
         (Some(a), None) => match &a.trigger {
             AlarmTrigger::Relative {
                 from_end: false,
@@ -239,8 +245,8 @@ fn timing_change(before: &EventData, when: &FormWhen, tz: &Tz) -> Option<Timing>
             Some(Timing::AllDay { first, last })
         }
         FormWhen::Timed { start, end } => {
-            let s = EventTime::Floating(start).to_utc(tz)?;
-            let e = EventTime::Floating(end).to_utc(tz)?;
+            let s = exact_utc(start, tz)?;
+            let e = exact_utc(end, tz)?;
             if before.start.to_utc(tz) == Some(s) && before.end.to_utc(tz) == Some(e) {
                 return None;
             }
@@ -281,6 +287,10 @@ pub struct ConflictRow {
     pub mine: String,
     /// The two values differ (a real conflict).
     pub differs: bool,
+    /// The owner changed this field in the form.
+    pub mine_changed: bool,
+    /// The server's value is not the one the owner started from.
+    pub server_changed: bool,
 }
 
 /// Rows for every field the owner changed or the server changed since `base`.
@@ -310,6 +320,8 @@ pub fn conflict_rows(
             rows.push(ConflictRow {
                 field,
                 differs: fresh_v != mine_v,
+                mine_changed: changed_by_me,
+                server_changed: base_v != fresh_v,
                 server: fresh_v,
                 mine: mine_v,
             });
@@ -416,6 +428,27 @@ impl FormWhen {
     fn of(d: &EventData, tz: &Tz) -> Self {
         EditableFields::from_data(d, tz).when
     }
+
+    /// The instants this form time means in `local_tz`. `None` when a wall
+    /// time does not exist there (it falls in a DST gap): the form reports it
+    /// instead of silently moving the event.
+    pub fn to_timing(&self, local_tz: &Tz) -> Option<Timing> {
+        match *self {
+            Self::AllDay { first, last } => Some(Timing::AllDay { first, last }),
+            Self::Timed { start, end } => Some(Timing::Timed {
+                start: exact_utc(start, local_tz)?,
+                end: exact_utc(end, local_tz)?,
+            }),
+        }
+    }
+}
+
+/// Like [`EventTime::to_utc`] for a floating time, but `None` in a DST gap.
+fn exact_utc(wall: NaiveDateTime, tz: &Tz) -> Option<DateTime<Utc>> {
+    use chrono::TimeZone;
+    tz.from_local_datetime(&wall)
+        .earliest()
+        .map(|t| t.with_timezone(&Utc))
 }
 
 #[cfg(test)]
@@ -443,6 +476,7 @@ mod tests {
             end_source: EndSource::DtEnd,
             travel_time: None,
             alarms: vec![],
+            broken_alarms: 0,
             rrule: None,
             rdates: vec![],
             exdates: vec![],
@@ -649,6 +683,27 @@ mod tests {
     }
 
     #[test]
+    fn broken_alarm_locks_the_reminder() {
+        let mut ev = timed();
+        ev.broken_alarms = 1;
+        assert_eq!(
+            reminder_state(&ev),
+            ReminderState::Locked(LockReason::Unsupported)
+        );
+        ev.alarms = vec![alarm(TimeDelta::minutes(-15), false, AlarmAction::Display)];
+        assert_eq!(
+            reminder_state(&ev),
+            ReminderState::Locked(LockReason::Multiple)
+        );
+        // A placeholder next to it does not count.
+        ev.alarms = vec![alarm(TimeDelta::zero(), false, AlarmAction::None)];
+        assert_eq!(
+            reminder_state(&ev),
+            ReminderState::Locked(LockReason::Unsupported)
+        );
+    }
+
+    #[test]
     fn locked_reminder_never_produces_a_change() {
         let mut ev = timed();
         ev.alarms = vec![alarm(TimeDelta::hours(9), false, AlarmAction::Display)];
@@ -667,6 +722,37 @@ mod tests {
         let c = EventChange::diff(&ev, &f, &Ho_Chi_Minh);
         assert_eq!(c.reminder, Some(None));
         assert_eq!(c.travel, Some(Some(TimeDelta::minutes(30))));
+    }
+
+    #[test]
+    fn to_timing_refuses_a_time_in_the_dst_gap() {
+        let gap = FormWhen::Timed {
+            start: dt(2026, 3, 29, 2, 30),
+            end: dt(2026, 3, 29, 3, 30),
+        };
+        assert_eq!(gap.to_timing(&Berlin), None);
+        let ok = FormWhen::Timed {
+            start: dt(2026, 3, 29, 3, 30),
+            end: dt(2026, 3, 29, 4, 0),
+        };
+        assert_eq!(
+            ok.to_timing(&Berlin),
+            Some(Timing::Timed {
+                start: dt(2026, 3, 29, 1, 30).and_utc(),
+                end: dt(2026, 3, 29, 2, 0).and_utc(),
+            })
+        );
+        let day = FormWhen::AllDay {
+            first: d(2026, 3, 29),
+            last: d(2026, 3, 29),
+        };
+        assert_eq!(
+            day.to_timing(&Berlin),
+            Some(Timing::AllDay {
+                first: d(2026, 3, 29),
+                last: d(2026, 3, 29)
+            })
+        );
     }
 
     #[test]
@@ -719,6 +805,7 @@ mod tests {
             ("Theirs", "Mine")
         );
         assert!(title.differs);
+        assert!(title.mine_changed && title.server_changed);
         // Only I changed the location; the server still has the old one.
         let loc = get(Field::Location).expect("location row");
         assert_eq!(

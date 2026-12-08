@@ -28,6 +28,21 @@ pub(crate) const PROPFIND_CALENDARS: &str = r#"<?xml version="1.0" encoding="utf
   </d:prop>
 </d:propfind>"#;
 
+/// `calendar-multiget` for one resource path (already percent-encoded).
+pub(crate) fn multiget_body(path: &str) -> String {
+    let escaped = path
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    format!(
+        r#"<?xml version="1.0" encoding="utf-8"?>
+<c:calendar-multiget xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+  <d:prop><d:getetag/><c:calendar-data/></d:prop>
+  <d:href>{escaped}</d:href>
+</c:calendar-multiget>"#
+    )
+}
+
 /// Properties of one `<d:response>`, merged over its successful `propstat`s.
 /// A property in a non-2xx propstat (e.g. 404) counts as absent.
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -201,6 +216,45 @@ fn merge(into: &mut Response, p: Response) {
     into.calendar_data = p.calendar_data.or(into.calendar_data.take());
     into.principal = p.principal.or(into.principal.take());
     into.home_set = p.home_set.or(into.home_set.take());
+}
+
+/// Test server side of [`multiget_body`]: answers with one resource whose
+/// `href` is echoed from the request.
+#[cfg(test)]
+pub(crate) struct Multiget {
+    pub body: String,
+    pub etag: String,
+}
+
+#[cfg(test)]
+impl Multiget {
+    pub(crate) fn new(body: &str, etag: &str) -> Self {
+        Self {
+            body: body.to_owned(),
+            etag: etag.to_owned(),
+        }
+    }
+}
+
+#[cfg(test)]
+impl wiremock::Respond for Multiget {
+    fn respond(&self, req: &wiremock::Request) -> wiremock::ResponseTemplate {
+        let text = String::from_utf8_lossy(&req.body);
+        let href = text
+            .split_once("<d:href>")
+            .and_then(|(_, rest)| rest.split_once("</d:href>"))
+            .map_or("", |(h, _)| h);
+        let esc = |s: &str| {
+            s.replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;")
+        };
+        wiremock::ResponseTemplate::new(207).set_body_string(format!(
+            r#"<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>{href}</d:href><d:propstat><d:prop><d:getetag>{}</d:getetag><c:calendar-data>{}</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>"#,
+            esc(&self.etag),
+            esc(&self.body)
+        ))
+    }
 }
 
 #[cfg(test)]

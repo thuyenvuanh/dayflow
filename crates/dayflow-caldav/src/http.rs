@@ -39,11 +39,10 @@ pub(crate) struct Followed {
     pub url: Url,
 }
 
-/// Result of a write-side request (`PUT`, `DELETE`, `GET`, `MOVE`).
+/// Result of a write-side request (`PUT`, `DELETE`, `MOVE`).
 #[derive(Debug)]
 pub(crate) struct WriteResponse {
     pub etag: Option<String>,
-    pub body: String,
 }
 
 impl CalDavClient {
@@ -157,10 +156,22 @@ impl CalDavClient {
             })
             .await?;
         let status = resp.status();
+        // ETags are opaque version tags, not secrets; they make 412s traceable.
+        let if_match = headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("If-Match"))
+            .map_or("-", |(_, v)| v.as_str());
+        let new_etag = resp
+            .headers()
+            .get(header::ETAG)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("-");
         tracing::debug!(
             method,
             url = %dayflow_core::redact_url(&current),
             status = status.as_u16(),
+            if_match,
+            etag = new_etag,
             "write request"
         );
         match status.as_u16() {
@@ -170,8 +181,7 @@ impl CalDavClient {
                     .get(header::ETAG)
                     .and_then(|v| v.to_str().ok())
                     .map(str::to_owned);
-                let body = resp.text().await.map_err(Error::from_reqwest)?;
-                Ok(WriteResponse { etag, body })
+                Ok(WriteResponse { etag })
             }
             401 => Err(Error::Unauthorized),
             403 => Err(Error::Forbidden),

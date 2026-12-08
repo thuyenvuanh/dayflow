@@ -164,10 +164,20 @@ pub fn header<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
             app.main_ring(FocusStop::Refresh),
         )
     };
-    let create = tooltip::tip(
-        button_with::<Message>("Tạo").primary().icon(Icon::Plus),
-        "Có ở bản sau",
-    );
+    let blocked = crate::app::write_blocker(m).or_else(|| {
+        app.zone
+            .fallback
+            .then_some("Chưa xác định được múi giờ của máy")
+    });
+    let button = button_with::<Message>("Tạo")
+        .primary()
+        .icon(Icon::Plus)
+        .on_press_maybe(blocked.is_none().then_some(Message::Create))
+        .focused(app.main_ring(FocusStop::Create));
+    let create: Element<'a, Message> = match blocked {
+        Some(why) => tooltip::tip(button, why),
+        None => button.into(),
+    };
     container(
         row![
             ty::title_medium(title_label(view, &m.days)),

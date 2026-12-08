@@ -109,6 +109,15 @@ impl FocusChain {
     pub fn in_dialog(&self) -> bool {
         !self.saved.is_empty()
     }
+
+    /// The current screen's stops changed (a field appeared or went away):
+    /// replace them, keeping focus when its id is still there.
+    pub fn set_items(&mut self, items: &[FocusId]) {
+        self.items = items.to_vec();
+        if self.current.is_some_and(|c| !self.items.contains(&c)) {
+            self.current = None;
+        }
+    }
 }
 
 /// Draw the 2px focus ring *inside* `content`'s bounds (no layout shift).
@@ -210,6 +219,20 @@ mod tests {
         assert!(!c.in_dialog());
         assert_eq!(c.current(), Some("today"));
         assert_eq!(c.next(), Some("next"));
+    }
+
+    #[test]
+    fn set_items_keeps_focus_when_possible() {
+        let mut c = FocusChain::new(&["page"]);
+        c.open_dialog(&["a", "b", "c"]);
+        c.next();
+        assert_eq!(c.current(), Some("b"));
+        c.set_items(&["a", "b"]);
+        assert_eq!(c.current(), Some("b"));
+        c.set_items(&["a"]);
+        assert_eq!(c.current(), None);
+        c.close_dialog();
+        assert_eq!(c.current(), None, "page had no focus");
     }
 
     #[test]

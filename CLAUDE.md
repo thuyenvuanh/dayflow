@@ -35,7 +35,7 @@ crates/
   dayflow-core/    domain model (Calendar, Event) + AppConfig. No IO beyond config file.
   dayflow-ical/    lossless iCalendar tree (byte-identical round trip) + mapping to core model + patch writer (edit.rs), new_event/duplicate (create.rs), VTIMEZONE.
   dayflow-caldav/  CalDAV client (PROPFIND/REPORT, PUT/DELETE/MOVE with If-Match, save flow). Depends on core + ical.
-  dayflow-app/     iced desktop app, binary `dayflow`. app.rs = state/update, ui/ = views, ui/kit/ = Primer UI kit.
+  dayflow-app/     iced desktop app, binary `dayflow`. app.rs = state/update (app/edit.rs = form/dialog flow), write_driver.rs = every write, ui/ = views, ui/form/ = event form, ui/kit/ = Primer UI kit.
 docs/              PRD.md, DESIGN.md, FEATURES.md, images/
 PRPs/              feature plans
 ```
@@ -142,4 +142,13 @@ set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug
   checklist on a scratch calendar, spike S3 (Windows zone name), `DAYFLOW_REAL_ICS` run.
 - 2026-12-07: PRP `event-form` re-checked against the safe-write code (section
   "Cập nhật sau safe-write", V1-V17), then approved (Q1-Q10 defaults; TRV-2 moved into it).
-- Next: `event-form` (wires `prepare`/`save_op`, `PendingWrites::overlay`, conflict dialog).
+- 2026-12-07: PRP `event-form` implemented (M3 UI): create/edit form (`ui/form/`:
+  date/time/travel fields, validation, keyboard), `write_driver.rs` (prepare/save,
+  optimistic overlay, Edit then Move, conflict/failure reactions), dialogs
+  (delete, discard, conflict compare table), popover Sửa/Xoá, header "Tạo",
+  OPS-3 (exe icon + version, `scripts/gen-app-icon.sh`). Pending owner check on Windows
+  (checklist in the PR / PRP "Thủ công").
+- Headless screenshots: install `mesa-vulkan-drivers` and run with
+  `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json` (wgpu on lavapipe);
+  the tiny-skia fallback draws tall dialogs' shadows over their content.
+- Next: `planning-interactions`.

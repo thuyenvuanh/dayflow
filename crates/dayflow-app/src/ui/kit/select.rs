@@ -21,6 +21,10 @@ pub struct SelectOption<M> {
 pub struct Select<M> {
     pub current: String,
     pub dot: Option<Color>,
+    /// Leading glyph (clock, bell) when there is no dot.
+    pub icon: Option<Icon>,
+    /// Greyed out, does not open.
+    pub disabled: bool,
     pub options: Vec<SelectOption<M>>,
     pub selected: Option<usize>,
     pub open: bool,
@@ -31,18 +35,37 @@ pub struct Select<M> {
 
 impl<'a, M: Clone + 'a> From<Select<M>> for Element<'a, M> {
     fn from(s: Select<M>) -> Self {
-        let open = s.open;
+        let open = s.open && !s.disabled;
+        let disabled = s.disabled;
         let mut label = row![].spacing(8).align_y(iced::Center);
         if let Some(c) = s.dot {
             label = label.push(action_dot(c));
-        }
-        label = label.push(body(s.current).width(Length::Fill)).push(
-            icon(Icon::TriangleDown, 16.0, Color::BLACK).style(|theme: &Theme, _| {
+        } else if let Some(i) = s.icon {
+            label = label.push(icon(i, 16.0, Color::BLACK).style(|theme: &Theme, _| {
                 iced::widget::svg::Style {
                     color: Some(tokens(theme).fg_muted),
                 }
-            }),
-        );
+            }));
+        }
+        label = label
+            .push(
+                body(s.current)
+                    .width(Length::Fill)
+                    .style(move |theme: &Theme| iced::widget::text::Style {
+                        color: Some(if disabled {
+                            tokens(theme).fg_disabled
+                        } else {
+                            tokens(theme).fg_default
+                        }),
+                    }),
+            )
+            .push(
+                icon(Icon::TriangleDown, 16.0, Color::BLACK).style(|theme: &Theme, _| {
+                    iced::widget::svg::Style {
+                        color: Some(tokens(theme).fg_muted),
+                    }
+                }),
+            );
         let trigger = button(container(label).center_y(Length::Fill))
             .width(Length::Fill)
             .height(CONTROL_MEDIUM)
@@ -51,17 +74,15 @@ impl<'a, M: Clone + 'a> From<Select<M>> for Element<'a, M> {
                 right: 8.0,
                 ..Padding::ZERO
             })
-            .on_press(s.on_toggle)
+            .on_press_maybe((!disabled).then_some(s.on_toggle))
             .style(move |theme: &Theme, status| {
                 let t = tokens(theme);
                 button::Style {
-                    background: Some(Background::Color(
-                        if matches!(status, button::Status::Hovered) {
-                            t.control_bg_hover
-                        } else {
-                            t.control_bg_rest
-                        },
-                    )),
+                    background: Some(Background::Color(match status {
+                        button::Status::Disabled => t.control_bg_disabled,
+                        button::Status::Hovered => t.control_bg_hover,
+                        _ => t.control_bg_rest,
+                    })),
                     text_color: t.fg_default,
                     border: Border {
                         color: if open {

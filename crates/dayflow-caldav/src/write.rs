@@ -1,4 +1,4 @@
-//! DAV-4: `PUT`, `DELETE`, `GET` and `MOVE` of single resources.
+//! DAV-4: `PUT`, `DELETE`, read (multiget) and `MOVE` of single resources.
 //!
 //! Every `PUT`/`DELETE`/`MOVE` carries `If-Match` (or `If-None-Match: *` for
 //! a create). A resource without an ETag is refused ([`Error::NoEtag`]); there
@@ -6,8 +6,7 @@
 
 use url::Url;
 
-use crate::http::WriteResponse;
-use crate::{CalDavClient, Error, Result};
+use crate::{CalDavClient, Error, Result, xml};
 
 /// Result of a successful `PUT` / `MOVE`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,10 +98,34 @@ impl CalDavClient {
         }
     }
 
-    /// `GET` one resource. `404` is [`Error::NotFound`].
+    /// Read one resource (body + ETag). Missing is [`Error::NotFound`].
+    ///
+    /// Sent as a `calendar-multiget` `REPORT` on the parent collection, not a
+    /// `GET`: a caching proxy in front of the server can answer a `GET` with
+    /// an old copy (old body, old ETag), and every later `If-Match` then fails
+    /// with `412` (seen on the owner's server). `REPORT` is never cached.
     pub async fn get(&self, href: &Url) -> Result<Fetched> {
-        let WriteResponse { body, etag, .. } = self.send_write("GET", href, &[], None).await?;
-        Ok(Fetched { body, etag })
+        let parent = href
+            .join("./")
+            .map_err(|_| Error::Rejected { status: 400 })?;
+        let resp = self
+            .send_dav("REPORT", &parent, 1, &xml::multiget_body(href.path()))
+            .await?;
+        for r in xml::parse_multistatus(&resp.body)? {
+            let same = resp
+                .url
+                .join(&r.href)
+                .is_ok_and(|u| u.path() == href.path());
+            if let (true, Some(body)) = (same, r.calendar_data) {
+                tracing::debug!(
+                    url = %dayflow_core::redact_url(href),
+                    etag = r.etag.as_deref().unwrap_or("-"),
+                    "read one"
+                );
+                return Ok(Fetched { body, etag: r.etag });
+            }
+        }
+        Err(Error::not_found(href))
     }
 
     /// Move a resource to another calendar (`MOVE`, `Overwrite: F`).
@@ -156,7 +179,9 @@ impl CalDavClient {
 
 #[cfg(test)]
 mod tests {
-    use wiremock::matchers::{body_string, header, header_exists, method, path};
+    use wiremock::matchers::{
+        body_string, body_string_contains, header, header_exists, method, path,
+    };
     use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
     use super::*;
@@ -399,13 +424,18 @@ mod tests {
     #[tokio::test]
     async fn get_returns_body_and_etag_and_maps_404() {
         let server = MockServer::start().await;
-        Mock::given(method("GET"))
-            .and(path("/c/e.ics"))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .insert_header("ETag", "\"e9\"")
-                    .set_body_string(BODY),
-            )
+        Mock::given(method("REPORT"))
+            .and(path("/c/"))
+            .and(body_string_contains("/c/e.ics"))
+            .respond_with(crate::xml::Multiget::new(BODY, "\"e9\""))
+            .mount(&server)
+            .await;
+        Mock::given(method("REPORT"))
+            .and(path("/c/"))
+            .and(body_string_contains("/c/missing.ics"))
+            .respond_with(ResponseTemplate::new(207).set_body_string(
+                r#"<d:multistatus xmlns:d="DAV:"><d:response><d:href>/c/missing.ics</d:href><d:status>HTTP/1.1 404 Not Found</d:status></d:response></d:multistatus>"#,
+            ))
             .mount(&server)
             .await;
         let c = client(&server);
@@ -421,13 +451,9 @@ mod tests {
     #[tokio::test]
     async fn move_checks_etag_first_then_sends_headers() {
         let server = MockServer::start().await;
-        Mock::given(method("GET"))
-            .and(path("/a/e.ics"))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .insert_header("ETag", "\"e1\"")
-                    .set_body_string(BODY),
-            )
+        Mock::given(method("REPORT"))
+            .and(path("/a/"))
+            .respond_with(crate::xml::Multiget::new(BODY, "\"e1\""))
             .mount(&server)
             .await;
         Mock::given(method("MOVE"))
@@ -458,12 +484,8 @@ mod tests {
     #[tokio::test]
     async fn move_with_stale_etag_is_a_conflict_and_sends_no_move() {
         let server = MockServer::start().await;
-        Mock::given(method("GET"))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .insert_header("ETag", "\"newer\"")
-                    .set_body_string(BODY),
-            )
+        Mock::given(method("REPORT"))
+            .respond_with(crate::xml::Multiget::new(BODY, "\"newer\""))
             .mount(&server)
             .await;
         Mock::given(method("MOVE"))
@@ -485,12 +507,8 @@ mod tests {
     #[tokio::test]
     async fn move_412_means_destination_exists_not_a_conflict() {
         let server = MockServer::start().await;
-        Mock::given(method("GET"))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .insert_header("ETag", "\"e1\"")
-                    .set_body_string(BODY),
-            )
+        Mock::given(method("REPORT"))
+            .respond_with(crate::xml::Multiget::new(BODY, "\"e1\""))
             .mount(&server)
             .await;
         Mock::given(method("MOVE"))

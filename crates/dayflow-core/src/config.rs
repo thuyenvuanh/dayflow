@@ -44,6 +44,9 @@ pub struct UiState {
     /// IANA name overriding the PC's zone (for example `Asia/Ho_Chi_Minh`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub timezone: Option<String>,
+    /// Calendar of the last event created or moved; the default for "Tạo".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_calendar: Option<Url>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,6 +124,7 @@ mod tests {
                     Url::parse("https://cal.example.com/alice/holidays/").unwrap(),
                 ],
                 timezone: Some("Asia/Ho_Chi_Minh".into()),
+                last_calendar: Some(Url::parse("https://cal.example.com/alice/work/").unwrap()),
             },
         };
         config.save(&path).unwrap();

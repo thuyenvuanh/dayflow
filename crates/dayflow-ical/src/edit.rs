@@ -14,7 +14,7 @@ use thiserror::Error;
 use url::Url;
 
 use crate::document::{Component, Document, LineEnding, Node, Property};
-use crate::map::{alarm_of, map_resource, time_of};
+use crate::map::{alarm_of, is_broken_visible_alarm, map_resource, time_of};
 use crate::value::{escape_text, parse_duration};
 use crate::vtimezone::vtimezone;
 
@@ -575,8 +575,15 @@ fn patch_reminder(
             _ => None,
         })
         .collect();
-    if visible.len() > 1 {
+    let broken = ev
+        .components_named("VALARM")
+        .filter(|c| is_broken_visible_alarm(c))
+        .count();
+    if visible.len() + broken > 1 {
         return Err(EditError::MultipleAlarms);
+    }
+    if broken > 0 {
+        return Err(EditError::UnsupportedAlarm);
     }
     let existing = match visible.first() {
         Some((i, a)) if is_supported_alarm(a) => Some(*i),

@@ -135,6 +135,10 @@ pub struct EventData {
     /// `X-APPLE-TRAVEL-DURATION`.
     pub travel_time: Option<TimeDelta>,
     pub alarms: Vec<Alarm>,
+    /// `VALARM`s that are not `ACTION:NONE` but could not be read (missing or
+    /// broken `TRIGGER`). They still ring on other devices, so the reminder is
+    /// locked while any exist.
+    pub broken_alarms: u32,
     /// Raw `RRULE` value, expanded later.
     pub rrule: Option<String>,
     pub rdates: Vec<EventTime>,
@@ -316,6 +320,7 @@ mod tests {
                 end_source: EndSource::Implicit,
                 travel_time: None,
                 alarms: vec![],
+                broken_alarms: 0,
                 rrule: rrule.map(str::to_owned),
                 rdates: vec![],
                 exdates: vec![],

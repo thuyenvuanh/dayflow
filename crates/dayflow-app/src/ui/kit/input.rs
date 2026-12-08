@@ -49,6 +49,7 @@ pub struct TextInput<'a, M> {
     error: bool,
     secure: Option<SecureToggle<M>>,
     id: Option<iced::widget::Id>,
+    leading: Option<Icon>,
 }
 
 pub struct SecureToggle<M> {
@@ -65,6 +66,7 @@ pub fn text_field<'a, M>(placeholder: &'a str, value: &'a str) -> TextInput<'a, 
         error: false,
         secure: None,
         id: None,
+        leading: None,
     }
 }
 
@@ -89,12 +91,18 @@ impl<'a, M: Clone + 'a> TextInput<'a, M> {
         self.id = Some(id.into());
         self
     }
+    /// A 16px glyph inside the field on the left (the date field's calendar).
+    pub fn leading(mut self, icon: Icon) -> Self {
+        self.leading = Some(icon);
+        self
+    }
 }
 
 impl<'a, M: Clone + 'a> From<TextInput<'a, M>> for Element<'a, M> {
     fn from(f: TextInput<'a, M>) -> Self {
         let error = f.error;
         let has_toggle = f.secure.is_some();
+        let leading = f.leading;
         let mut input = text_input(f.placeholder, f.value)
             .size(BODY_MEDIUM.size)
             .line_height(iced::widget::text::LineHeight::Absolute(
@@ -104,7 +112,7 @@ impl<'a, M: Clone + 'a> From<TextInput<'a, M>> for Element<'a, M> {
             .padding(Padding {
                 top: 5.0,
                 bottom: 5.0,
-                left: 12.0,
+                left: if leading.is_some() { 36.0 } else { 12.0 },
                 right: if has_toggle { 36.0 } else { 12.0 },
             })
             .width(Length::Fill)
@@ -120,6 +128,20 @@ impl<'a, M: Clone + 'a> From<TextInput<'a, M>> for Element<'a, M> {
         }
         if let Some(sec) = &f.secure {
             input = input.secure(sec.hidden);
+        }
+        if let Some(i) = leading {
+            let glyph =
+                icon(i, 16.0, Color::BLACK).style(|theme: &Theme, _| iced::widget::svg::Style {
+                    color: Some(tokens(theme).fg_muted),
+                });
+            return stack![
+                input,
+                container(glyph).center_y(CONTROL_MEDIUM).padding(Padding {
+                    left: 12.0,
+                    ..Padding::ZERO
+                })
+            ]
+            .into();
         }
         match f.secure {
             None => input.into(),
@@ -163,9 +185,40 @@ pub fn textarea<'a, M: Clone + 'a>(
     on_action: impl Fn(text_editor::Action) -> M + 'a,
     error: bool,
 ) -> Element<'a, M> {
-    text_editor(content)
-        .placeholder(placeholder)
-        .on_action(on_action)
+    textarea_with(content, placeholder, Some(on_action), error, None, None)
+}
+
+/// [`textarea`] that can be read-only (`on_action: None`) and sends `on_submit`
+/// on Ctrl+Enter instead of inserting a line break.
+pub fn textarea_with<'a, M: Clone + 'a>(
+    content: &'a text_editor::Content,
+    placeholder: &'a str,
+    on_action: Option<impl Fn(text_editor::Action) -> M + 'a>,
+    error: bool,
+    on_submit: Option<M>,
+    id: Option<&'static str>,
+) -> Element<'a, M> {
+    let mut editor = text_editor(content).placeholder(placeholder);
+    if let Some(id) = id {
+        editor = editor.id(id);
+    }
+    if let Some(f) = on_action {
+        editor = editor.on_action(f);
+    }
+    if let Some(submit) = on_submit {
+        editor = editor.key_binding(move |press| {
+            let enter = matches!(
+                press.key.as_ref(),
+                iced::keyboard::Key::Named(iced::keyboard::key::Named::Enter)
+            );
+            if enter && press.modifiers.command() {
+                Some(text_editor::Binding::Custom(submit.clone()))
+            } else {
+                text_editor::Binding::from_key_press(press)
+            }
+        });
+    }
+    editor
         .size(BODY_MEDIUM.size)
         .line_height(iced::widget::text::LineHeight::Absolute(
             BODY_MEDIUM.line_height.into(),
@@ -229,22 +282,7 @@ pub fn form_control<'a, M: Clone + 'a>(
     }
     let mut col = column![head, input.into()].spacing(4);
     if let Some(e) = error {
-        col = col.push(
-            row![
-                icon(Icon::Alert, 12.0, Color::BLACK).style(|theme: &Theme, _| {
-                    iced::widget::svg::Style {
-                        color: Some(tokens(theme).fg_danger),
-                    }
-                }),
-                CAPTION
-                    .text(e)
-                    .style(|theme: &Theme| iced::widget::text::Style {
-                        color: Some(tokens(theme).fg_danger)
-                    }),
-            ]
-            .spacing(4)
-            .align_y(iced::Center),
-        );
+        col = col.push(field_error(e));
     } else if let Some(c) = caption {
         col = col.push(
             CAPTION
@@ -255,4 +293,42 @@ pub fn form_control<'a, M: Clone + 'a>(
         );
     }
     col.into()
+}
+
+/// Red alert glyph + message under a field ("Nhập giờ dạng 09:30").
+pub fn field_error<'a, M: 'a>(e: &'a str) -> Element<'a, M> {
+    row![
+        icon(Icon::Alert, 12.0, Color::BLACK).style(|theme: &Theme, _| {
+            iced::widget::svg::Style {
+                color: Some(tokens(theme).fg_danger),
+            }
+        }),
+        CAPTION
+            .text(e)
+            .style(|theme: &Theme| iced::widget::text::Style {
+                color: Some(tokens(theme).fg_danger)
+            }),
+    ]
+    .spacing(4)
+    .align_y(iced::Center)
+    .into()
+}
+
+/// Field label alone (a group like "Thời gian"), same style as [`form_control`]'s.
+pub fn field_label<'a, M: 'a>(label: &'a str) -> Element<'a, M> {
+    typography::TITLE_SMALL
+        .text(label)
+        .size(14)
+        .line_height(iced::widget::text::LineHeight::Absolute(20.0.into()))
+        .into()
+}
+
+/// Muted caption under a field.
+pub fn field_caption<'a, M: 'a>(c: &'a str) -> Element<'a, M> {
+    CAPTION
+        .text(c)
+        .style(|theme: &Theme| iced::widget::text::Style {
+            color: Some(tokens(theme).fg_muted),
+        })
+        .into()
 }
