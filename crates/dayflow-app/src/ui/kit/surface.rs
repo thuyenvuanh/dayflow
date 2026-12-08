@@ -56,3 +56,23 @@ pub fn muted(theme: &Theme) -> text::Style {
         color: Some(tokens(theme).fg_muted),
     }
 }
+
+/// Small floating bar over the grid (shortcut hint): page color, border, soft shadow.
+pub fn floating(theme: &Theme) -> container::Style {
+    let t = tokens(theme);
+    container::Style {
+        background: Some(Background::Color(t.bg_default)),
+        text_color: Some(t.fg_default),
+        border: Border {
+            color: t.border_default,
+            width: 1.0,
+            radius: RADIUS_MEDIUM.into(),
+        },
+        shadow: iced::Shadow {
+            color: t.shadow,
+            offset: iced::Vector::new(0.0, 1.0),
+            blur_radius: 3.0,
+        },
+        ..container::Style::default()
+    }
+}

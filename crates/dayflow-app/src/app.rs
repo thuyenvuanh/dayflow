@@ -1,12 +1,13 @@
 //! Application state and the Elm-style update loop.
 
+mod drag;
 mod edit;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use chrono::{NaiveDate, Timelike, Utc};
+use chrono::{NaiveDate, NaiveDateTime, Timelike, Utc};
 use chrono_tz::Tz;
 use dayflow_caldav::{
     CalDavClient, Credentials, REFRESH_INTERVAL, SaveError, SaveOp, Saved, SyncState, SyncStatus,
@@ -25,6 +26,7 @@ use crate::localtz::{self, LocalZone};
 use crate::secrets::{self, SecretStore, account_key};
 use crate::sync_driver::{self, SyncEvent};
 use crate::ui::form::{self as form_ui, FormState};
+use crate::ui::grid::interaction::{Gesture, GridPoint};
 use crate::ui::grid::{self, GridData, GridMsg};
 use crate::ui::kit::calendar::resolve_color;
 use crate::ui::kit::focus::FocusChain;
@@ -56,7 +58,14 @@ pub enum Message {
     OpenSettings,
     Grid(GridMsg),
     Resized(iced::Size),
-    Scrolled(f32),
+    /// Body scrolled: (offset, viewport height).
+    Scrolled(f32, f32),
+    /// Alt/Ctrl/Shift changed (Alt+drag copies).
+    Modifiers(keyboard::Modifiers),
+    /// Animation frame while a drag sits at the top/bottom edge.
+    AutoScroll,
+    /// `Ctrl+D` / "Nhân bản" in the popover.
+    DuplicateSelected,
     Tab(bool),
     Activate,
     Escape,
@@ -95,10 +104,12 @@ pub enum FocusStop {
     Week,
     Create,
     Refresh,
+    /// The time grid: Tab walks the events (PRP Q3).
+    Grid,
 }
 
 impl FocusStop {
-    pub const ALL: [FocusStop; 8] = [
+    pub const ALL: [FocusStop; 9] = [
         FocusStop::Gear,
         FocusStop::Prev,
         FocusStop::Today,
@@ -107,6 +118,7 @@ impl FocusStop {
         FocusStop::Week,
         FocusStop::Create,
         FocusStop::Refresh,
+        FocusStop::Grid,
     ];
 
     pub fn id(self) -> &'static str {
@@ -119,6 +131,7 @@ impl FocusStop {
             FocusStop::Week => "week",
             FocusStop::Create => "create",
             FocusStop::Refresh => "refresh",
+            FocusStop::Grid => "grid",
         }
     }
 
@@ -132,6 +145,7 @@ impl FocusStop {
             FocusStop::Week => Message::SetView(ViewKind::Week),
             FocusStop::Create => Message::Create,
             FocusStop::Refresh => Message::Refresh,
+            FocusStop::Grid => Message::EditSelected,
         }
     }
 }
@@ -168,6 +182,19 @@ pub struct MainState {
     pub notices: Notices<Message>,
     /// "Thử lại" of the last failed write without a form.
     retry: Option<(SaveOp, Option<Box<EventResource>>)>,
+    /// M4: the pointer gesture on the grid.
+    pub gesture: Gesture,
+    /// Last pointer position of the gesture (auto-scroll moves it).
+    pub last_point: Option<GridPoint>,
+    pub modifiers: keyboard::Modifiers,
+    /// Height of the scrolling body (from the scrollable's viewport).
+    pub viewport_h: f32,
+    /// Per event of `events`: why it cannot be dragged now.
+    pub locks: Vec<Option<&'static str>>,
+    /// TRV-3: event index -> the event its travel runs into.
+    pub warnings: HashMap<usize, usize>,
+    /// Range of a create form opened from the grid (drawn while it is open).
+    pub pending_create: Option<(NaiveDateTime, NaiveDateTime)>,
 }
 
 pub struct Dayflow {
@@ -300,6 +327,13 @@ impl Dayflow {
             modal: None,
             notices: Notices::default(),
             retry: None,
+            gesture: Gesture::Idle,
+            last_point: None,
+            modifiers: keyboard::Modifiers::default(),
+            viewport_h: 0.0,
+            locks: Vec::new(),
+            warnings: HashMap::new(),
+            pending_create: None,
         }));
         task
     }
@@ -314,7 +348,9 @@ impl Dayflow {
 
     pub fn subscription(&self) -> Subscription<Message> {
         let keys = keyboard::listen().filter_map(|event| match event {
+            keyboard::Event::ModifiersChanged(m) => Some(Message::Modifiers(m)),
             keyboard::Event::KeyPressed { key, modifiers, .. } => match key.as_ref() {
+                Key::Named(Named::Delete | Named::Backspace) => Some(Message::DeleteSelected),
                 Key::Named(Named::Tab) => Some(Message::Tab(modifiers.shift())),
                 Key::Named(Named::Enter) if modifiers.command() => Some(Message::CtrlEnter),
                 Key::Named(Named::Enter | Named::Space) => Some(Message::Activate),
@@ -329,12 +365,16 @@ impl Dayflow {
                 Key::Character(c) if modifiers.command() && c.eq_ignore_ascii_case("r") => {
                     Some(Message::Refresh)
                 }
-                // Plain letters only: Ctrl+D etc. belong to later features.
+                Key::Character(c) if modifiers.command() && c.eq_ignore_ascii_case("d") => {
+                    Some(Message::DuplicateSelected)
+                }
+                // Plain letters only.
                 Key::Character(c) if !modifiers.command() && !modifiers.alt() => {
                     match c.to_ascii_lowercase().as_str() {
                         "t" => Some(Message::Today),
                         "d" => Some(Message::SetView(ViewKind::Day)),
                         "w" => Some(Message::SetView(ViewKind::Week)),
+                        "n" => Some(Message::Create),
                         _ => None,
                     }
                 }
@@ -351,6 +391,9 @@ impl Dayflow {
                 subs.push(iced::time::every(REFRESH_INTERVAL).map(|_| Message::AutoRefresh));
             }
             subs.push(iced::time::every(Duration::from_secs(60)).map(|_| Message::Minute));
+            if m.autoscroll_dir() != 0 {
+                subs.push(iced::window::frames().map(|_| Message::AutoScroll));
+            }
             if m.modal_open() {
                 // A text field swallows Esc (it only blurs); the dialog still closes.
                 subs.push(iced::event::listen_with(|event, status, _| match event {
@@ -393,6 +436,7 @@ impl Dayflow {
                     | Message::Create
                     | Message::EditSelected
                     | Message::DeleteSelected
+                    | Message::DuplicateSelected
                     | Message::OpenSettings
                     | Message::ToggleCalendar(_)
             )
@@ -437,6 +481,14 @@ impl Dayflow {
             Message::Create => return self.open_create(),
             Message::EditSelected => return self.open_edit(),
             Message::DeleteSelected => return self.ask_delete(false),
+            Message::DuplicateSelected => return self.duplicate_selected(),
+            Message::AutoScroll => return self.auto_scroll(),
+            Message::Modifiers(mods) => {
+                if let Screen::Main(m) = &mut self.screen {
+                    m.modifiers = mods;
+                    m.gesture.set_copy(drag::copy_held(mods));
+                }
+            }
             Message::Form(msg) => {
                 if let Screen::Main(m) = &self.screen
                     && m.modal.is_some()
@@ -529,27 +581,11 @@ impl Dayflow {
                     self.suspended = Some(m);
                 }
             }
-            Message::Grid(msg) => {
-                if let Screen::Main(m) = &mut self.screen {
-                    match msg {
-                        GridMsg::Select(Some((i, rect))) => {
-                            if let Some(e) = m.events.get(i) {
-                                m.selected = Some(e.key.clone());
-                                m.popover = Some(rect);
-                            }
-                        }
-                        GridMsg::Select(None) => {
-                            m.selected = None;
-                            m.popover = None;
-                        }
-                        GridMsg::ExpandAllDay => m.expanded = true,
-                        GridMsg::CollapseAllDay => m.expanded = false,
-                    }
-                }
-            }
+            Message::Grid(msg) => return self.on_grid(msg),
             Message::Resized(size) => self.window = size,
-            Message::Scrolled(y) => {
+            Message::Scrolled(y, h) => {
                 if let Screen::Main(m) = &mut self.screen {
+                    m.viewport_h = h;
                     // The popover is anchored in window space: it would stay behind.
                     if (m.scroll_y - y).abs() > 0.5 && m.popover.is_some() {
                         m.popover = None;
@@ -561,6 +597,9 @@ impl Dayflow {
             Message::Tab(back) => {
                 if let Some(t) = self.form_tab(back) {
                     return t;
+                }
+                if self.grid_tab(back) {
+                    return Task::none();
                 }
                 if let Screen::Main(m) = &mut self.screen {
                     if back {
@@ -596,6 +635,12 @@ impl Dayflow {
                     }
                     return task;
                 }
+                // INT-1: Enter on a selected event opens the form.
+                if let Screen::Main(m) = &self.screen
+                    && m.selected.is_some()
+                {
+                    return self.open_edit();
+                }
                 if let Screen::Setup(s) = &self.screen {
                     let msg = match s.focus.current().filter(|id| s.focus.ring(id)) {
                         Some("eye") => Some(setup::Msg::ToggleShow),
@@ -616,8 +661,13 @@ impl Dayflow {
                     return self.form_escape().unwrap_or_else(Task::none);
                 }
                 if let Screen::Main(m) = &mut self.screen {
-                    if m.popover.is_some() {
+                    // Innermost first: a drag, the popover, the selection, focus.
+                    if !m.gesture.is_idle() {
+                        m.gesture.cancel();
+                        m.last_point = None;
+                    } else if m.popover.is_some() {
                         m.popover = None;
+                    } else if m.selected.is_some() {
                         m.selected = None;
                     } else {
                         m.focus.clear();
@@ -785,6 +835,25 @@ impl Dayflow {
             .map(|(i, e)| e.layout_item(i))
             .collect();
         m.layout = layout::layout(&items, &m.days);
+        m.warnings = layout::travel_conflicts(&items).into_iter().collect();
+        let fallback = self.zone.fallback;
+        let locks = m
+            .events
+            .iter()
+            .map(|e| {
+                if fallback {
+                    Some(drag::NO_ZONE)
+                } else {
+                    m.edit_blocker(&e.key)
+                }
+            })
+            .collect();
+        m.locks = locks;
+        if let Some(k) = m.gesture.dragged()
+            && !m.events.iter().any(|e| &e.key == k)
+        {
+            m.gesture.cancel();
+        }
         m.colors = m
             .sync
             .calendars
@@ -882,10 +951,14 @@ impl Dayflow {
             expanded: m.expanded,
             viewport_h: self.window.height,
             scroll_y: m.scroll_y,
+            gesture: &m.gesture,
+            locks: &m.locks,
+            warnings: &m.warnings,
+            pending_create: m.pending_create,
         };
         let body = scrollable(grid::body(data, &m.cache).map(Message::Grid))
             .id(SCROLL_ID)
-            .on_scroll(|v| Message::Scrolled(v.absolute_offset().y))
+            .on_scroll(|v| Message::Scrolled(v.absolute_offset().y, v.bounds().height))
             .height(Fill);
 
         let loading = matches!(m.sync.status, SyncStatus::Connecting | SyncStatus::Loading);
@@ -903,8 +976,14 @@ impl Dayflow {
             )
         } else if matches!(m.sync.status, SyncStatus::Synced { .. }) {
             let (title, desc) = match self.config.ui.view {
-                ViewKind::Week => ("Tuần này chưa có gì", "Không có event nào trong tuần này."),
-                ViewKind::Day => ("Ngày này chưa có gì", "Không có event nào trong ngày này."),
+                ViewKind::Week => (
+                    "Tuần này chưa có gì",
+                    "Không có event nào trong tuần này. Kéo vào lưới để tạo event.",
+                ),
+                ViewKind::Day => (
+                    "Ngày này chưa có gì",
+                    "Không có event nào trong ngày này. Kéo vào lưới để tạo event.",
+                ),
             };
             Some(kit::blankslate::blankslate::<Message>(
                 kit::icon::Icon::Calendar,
@@ -916,9 +995,22 @@ impl Dayflow {
             None
         };
         // Always a stack: a changing tree shape would reset the scroll offset.
+        let hint: Element<'a, Message> = if m.selected.is_some() && m.form.is_none() {
+            container(shell::shortcut_hint())
+                .padding(iced::Padding {
+                    left: metrics::grid::TIME_COLUMN + metrics::SPACE_2,
+                    ..iced::Padding::new(metrics::SPACE_2)
+                })
+                .align_bottom(Fill)
+                .align_left(Fill)
+                .into()
+        } else {
+            iced::widget::space().into()
+        };
         let body: Element<'a, Message> = stack![
             body,
-            container(overlay.unwrap_or_else(|| iced::widget::space().into())).center(Fill)
+            container(overlay.unwrap_or_else(|| iced::widget::space().into())).center(Fill),
+            hint
         ]
         .into();
 
@@ -1008,6 +1100,8 @@ impl Dayflow {
         let actions = event_popover::Actions {
             edit: reason.is_none().then_some(Message::EditSelected),
             delete: reason.is_none().then_some(Message::DeleteSelected),
+            duplicate: (reason.is_none() && !self.zone.fallback)
+                .then_some(Message::DuplicateSelected),
             reason,
         };
         let (content, size) = event_popover::view::<Message>(ev, cal, color, Some(actions));
@@ -1031,3 +1125,6 @@ fn time_range(days: &[NaiveDate], tz: &Tz) -> TimeRange {
     });
     TimeRange::new(s, e)
 }
+
+#[cfg(test)]
+mod tests;

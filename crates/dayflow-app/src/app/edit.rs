@@ -1,7 +1,7 @@
 //! M3 wiring: the event form, delete / conflict / discard dialogs, and the
 //! write results (`write_driver`) inside the main screen.
 
-use chrono::{NaiveTime, Utc};
+use chrono::{NaiveDateTime, NaiveTime, Utc};
 use dayflow_caldav::{SaveError, SaveOp, Saved, SyncStatus};
 use dayflow_core::change::{ConflictRow, EventChange, Target, conflict_rows};
 use dayflow_core::{EventResource, OccKey};
@@ -12,6 +12,7 @@ use super::{Dayflow, MainState, Message, Screen};
 use crate::sync_driver;
 use crate::ui::dialogs;
 use crate::ui::form::{self, EditTarget, FormBanner, FormState, Menu, Submission, next_quarter};
+use crate::ui::grid::SAVING;
 use crate::ui::kit::banner::Severity;
 use crate::ui::kit::focus::FocusId;
 use crate::ui::kit::notice::TTL;
@@ -67,10 +68,10 @@ impl MainState {
             return Some(r);
         }
         if self.writes.is_pending(&key.href) {
-            return Some("Đang lưu…");
+            return Some(SAVING);
         }
         match self.resource(&key.href) {
-            None => Some("Đang lưu…"),
+            None => Some(SAVING),
             Some(r) if r.overrides.iter().any(|o| o.range_this_and_future) => {
                 Some("Chuỗi này được sửa kiểu 'các lần sau' trên iPhone, hãy sửa trên iPhone")
             }
@@ -83,7 +84,7 @@ impl MainState {
     }
 }
 
-fn delay(id: u64) -> Task<Message> {
+pub(super) fn delay(id: u64) -> Task<Message> {
     Task::perform(
         async move {
             tokio::time::sleep(TTL).await;
@@ -109,6 +110,14 @@ impl Dayflow {
     }
 
     pub(super) fn open_create(&mut self) -> Task<Message> {
+        self.open_create_at(None)
+    }
+
+    /// The create form, on `range` when the owner picked one in the grid (INT-6).
+    pub(super) fn open_create_at(
+        &mut self,
+        range: Option<(NaiveDateTime, NaiveDateTime)>,
+    ) -> Task<Message> {
         let tz = self.zone.tz;
         let today = self.today;
         let fallback = self.zone.fallback;
@@ -142,7 +151,11 @@ impl Dayflow {
         let Some(calendar) = calendar else {
             return Task::none();
         };
-        let f = FormState::create(start, calendar, false);
+        let f = match range {
+            Some((s, e)) => FormState::create_range(s, e, calendar, false),
+            None => FormState::create(start, calendar, false),
+        };
+        m.pending_create = range;
         self.show_form(f)
     }
 
@@ -192,6 +205,7 @@ impl Dayflow {
             && m.form.take().is_some()
         {
             m.focus.close_dialog();
+            m.pending_create = None;
         }
     }
 
@@ -467,6 +481,18 @@ impl Dayflow {
         let kind = Kind::of(&op);
         match m.writes.begin(op, current.as_ref(), origin, then_move, tz) {
             Ok((id, send)) => {
+                // INT-4/5: the copy is selected right away, ready to drag.
+                if origin == Origin::Quick
+                    && kind == Kind::Create
+                    && let write_driver::Send::Prepared(p) = &send
+                    && let Some(href) = p.after_href()
+                {
+                    m.selected = Some(OccKey {
+                        href: href.clone(),
+                        recurrence_id: None,
+                    });
+                    m.popover = None;
+                }
                 if origin == Origin::Form
                     && let Some(f) = m.form.as_mut()
                 {
@@ -533,8 +559,13 @@ impl Dayflow {
             Origin::Quick => {
                 let (title, action) = if failure.retryable() {
                     m.retry = retry;
+                    let title = if kind == Kind::Create {
+                        "Không tạo được bản sao."
+                    } else {
+                        "Không lưu được. Đã hoàn tác."
+                    };
                     (
-                        "Không lưu được. Đã hoàn tác.".to_owned(),
+                        title.to_owned(),
                         Some(("Thử lại".to_owned(), Message::RetryWrite)),
                     )
                 } else {

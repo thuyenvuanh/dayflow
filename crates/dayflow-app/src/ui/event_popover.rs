@@ -56,6 +56,8 @@ pub fn alarm_labels(e: &DisplayEvent) -> Vec<String> {
 pub struct Actions<M> {
     pub edit: Option<M>,
     pub delete: Option<M>,
+    /// "Nhân bản" (INT-4, `Ctrl D`).
+    pub duplicate: Option<M>,
     pub reason: Option<&'static str>,
 }
 
@@ -155,6 +157,9 @@ pub fn view<'a, M: 'a + Clone>(
         col = col.push(space().height(metrics::SPACE_2)).push(
             row![
                 button_with("Sửa").icon(Icon::Pencil).on_press_maybe(a.edit),
+                button_with("Nhân bản")
+                    .icon(Icon::Copy)
+                    .on_press_maybe(a.duplicate),
                 button_with(delete)
                     .invisible_danger()
                     .icon(Icon::Trash)

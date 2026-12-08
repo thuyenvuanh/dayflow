@@ -304,7 +304,16 @@ pub fn reminder_label(r: Option<TimeDelta>) -> String {
 impl FormState {
     /// "Tạo": `start` (already on a quarter hour), one hour long.
     pub fn create(start: NaiveDateTime, calendar: Url, time_locked: bool) -> Self {
-        let end = start + TimeDelta::hours(1);
+        Self::create_range(start, start + TimeDelta::hours(1), calendar, time_locked)
+    }
+
+    /// "Tạo" on a range picked in the grid (INT-6).
+    pub fn create_range(
+        start: NaiveDateTime,
+        end: NaiveDateTime,
+        calendar: Url,
+        time_locked: bool,
+    ) -> Self {
         Self::build(
             FormMode::Create,
             String::new(),

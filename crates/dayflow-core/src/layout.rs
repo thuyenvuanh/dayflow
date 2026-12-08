@@ -235,6 +235,32 @@ fn layout_all_day<K: Clone>(items: &[LayoutItem<K>], days: &[NaiveDate]) -> AllD
     }
 }
 
+/// TRV-3: events whose travel time runs into the event before them.
+/// Returns `(event, previous)` pairs; the previous one is the timed event
+/// (not itself) that ends latest after `start - travel` and starts before
+/// `start`. All-day events never count. Callers pass only visible calendars.
+pub fn travel_conflicts<K: Clone>(items: &[LayoutItem<K>]) -> Vec<(K, K)> {
+    let mut out = Vec::new();
+    for (i, a) in items.iter().enumerate() {
+        let Some(travel) = a.travel.filter(|t| *t > TimeDelta::zero()) else {
+            continue;
+        };
+        if a.all_day {
+            continue;
+        }
+        let leave = a.start - travel;
+        let prev = items
+            .iter()
+            .enumerate()
+            .filter(|(j, b)| *j != i && !b.all_day && b.end > leave && b.start < a.start)
+            .max_by_key(|(_, b)| (b.end, b.start));
+        if let Some((_, b)) = prev {
+            out.push((a.key.clone(), b.key.clone()));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -462,5 +488,50 @@ mod tests {
         assert_eq!(w.days.len(), 1);
         assert_eq!(w.days[0].timed.len(), 1);
         assert_eq!(w.all_day.bars.len(), 1);
+    }
+
+    fn travel(key: u32, s: NaiveDateTime, e: NaiveDateTime, min: i64) -> LayoutItem<u32> {
+        LayoutItem {
+            travel: Some(TimeDelta::minutes(min)),
+            ..item(key, s, e)
+        }
+    }
+
+    #[test]
+    fn travel_conflicts_pick_the_latest_previous_event() {
+        let at = |day, h, m| d(day).and_hms_opt(h, m, 0).unwrap();
+        // No overlap: lunch ends 13:00, travel 30 min before 13:30.
+        let items = [
+            item(1, at(10, 12, 0), at(10, 13, 0)),
+            travel(2, at(10, 13, 30), at(10, 14, 0), 30),
+        ];
+        assert!(travel_conflicts(&items).is_empty());
+        // One minute too long.
+        let items = [
+            item(1, at(10, 12, 0), at(10, 13, 0)),
+            travel(2, at(10, 13, 30), at(10, 14, 0), 31),
+        ];
+        assert_eq!(travel_conflicts(&items), vec![(2, 1)]);
+        // Two before: the one ending later; all-day and itself never count.
+        let items = [
+            item(1, at(10, 11, 0), at(10, 12, 30)),
+            item(3, at(10, 12, 0), at(10, 12, 45)),
+            all_day(4, 10, 11),
+            travel(2, at(10, 13, 0), at(10, 14, 0), 60),
+        ];
+        assert_eq!(travel_conflicts(&items), vec![(2, 3)]);
+        // Travel across midnight reaches the evening before.
+        let items = [
+            item(1, at(9, 22, 0), at(9, 23, 45)),
+            travel(2, at(10, 0, 15), at(10, 1, 0), 60),
+        ];
+        assert_eq!(travel_conflicts(&items), vec![(2, 1)]);
+        // An event that started earlier and is still running counts too;
+        // one starting at the same time does not.
+        let items = [
+            item(1, at(10, 13, 0), at(10, 15, 0)),
+            travel(2, at(10, 13, 0), at(10, 14, 0), 15),
+        ];
+        assert!(travel_conflicts(&items).is_empty());
     }
 }

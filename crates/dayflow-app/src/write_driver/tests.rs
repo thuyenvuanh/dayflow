@@ -497,3 +497,69 @@ fn patch_errors_classify() {
         "Server không nhận bản ghi (HTTP 409)."
     );
 }
+
+fn duplicate_op(e: &Env) -> SaveOp {
+    let at = |h| Utc.with_ymd_and_hms(2026, 9, 29, h, 0, 0).unwrap();
+    SaveOp::Duplicate {
+        calendar: cal_url(&e.server, "c"),
+        from: Target::Master,
+        timing: dayflow_core::change::Timing::Timed {
+            start: at(2),
+            end: at(3),
+        },
+    }
+}
+
+#[tokio::test]
+async fn duplicate_keeps_the_source_visible_and_editable() {
+    let mut e = env().await;
+    let cur = cached(&e);
+    let (id, send) = e
+        .writes
+        .begin(
+            duplicate_op(&e),
+            Some(&cur),
+            Origin::Quick,
+            None,
+            Ho_Chi_Minh,
+        )
+        .expect("prepared");
+    assert!(matches!(send, Send::Prepared(_)));
+    let shown: Vec<_> = e
+        .writes
+        .pending
+        .overlay(e.sync.resources())
+        .map(|r| r.href.clone())
+        .collect();
+    assert_eq!(shown.len(), 2, "source and copy both shown");
+    assert!(shown.contains(&cur.href));
+    assert!(!e.writes.is_pending(&cur.href));
+    // The new file already exists (412 on If-None-Match): the source stays cached.
+    Mock::given(method("PUT"))
+        .and(header("If-None-Match", "*"))
+        .respond_with(ResponseTemplate::new(412))
+        .mount(&e.server)
+        .await;
+    let result = run(e.client.clone(), send, Ho_Chi_Minh).await;
+    e.writes.finish(id, result, &mut e.sync).expect("job");
+    assert_eq!(e.sync.resources().count(), 1, "source not removed");
+    assert_eq!(cached(&e).href, cur.href);
+}
+
+#[tokio::test]
+async fn duplicate_of_a_source_without_etag_is_still_optimistic() {
+    let mut e = env().await;
+    let mut cur = cached(&e);
+    cur.etag = None;
+    let (_, send) = e
+        .writes
+        .begin(
+            duplicate_op(&e),
+            Some(&cur),
+            Origin::Quick,
+            None,
+            Ho_Chi_Minh,
+        )
+        .expect("prepared");
+    assert!(matches!(send, Send::Prepared(_)));
+}

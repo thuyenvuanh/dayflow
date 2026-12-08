@@ -1,6 +1,6 @@
 # PRP: Planning interactions (kéo thả, nhân bản, phím tắt)
 
-Status: draft (chờ owner duyệt)
+Status: implemented 2026-12-08 (chờ owner kiểm trên Windows, xem "Kết quả triển khai"). Approved 2026-12-08 (owner duyệt Q1–Q7 theo cột "Đề xuất"). Đã rà lại theo code `event-form` (PR #27) ngày 2026-12-08, xem "Cập nhật sau event-form" (X1–X14, câu hỏi mới Q6–Q7)
 PRD ref: R3 (click-kéo tạo nhanh), R4 (kéo thả), R5 (nhân bản), R6 (cảnh báo travel chồng); user story 1–4
 Features: INT-1, INT-2, INT-3, INT-4, INT-5, INT-6, TRV-3 (TRV-2 đã chuyển sang `event-form`, owner chốt Q1 2026-12-07)
 Milestone: M4 (Lên kế hoạch). Cỡ: ~2,5 tuần (FEATURES: 12–13 ngày, không cắt phạm vi), 1 PR. Cần `event-form` xong trước.
@@ -28,10 +28,10 @@ quan), lỗi thì hoàn tác và báo.
 
 ## Bối cảnh
 
-- **Đã có**: lưới canvas với bảng hit-test (`ui/grid/hit.rs`), `OccKey`,
+- **Đã có**: lưới canvas với hit-test (`ui/grid/model.rs`: `hit`, `timed_rects`), `OccKey`,
   `selected`, popover; `PendingWrites` + `write_driver` (lạc quan, commit,
   rollback); `save()` với `SaveOp::Edit { target, change }` (`Timing` mới) và
-  `SaveOp::Create` từ `duplicate()`; REC-2 tạo override khi sửa một lần;
+  `SaveOp::Duplicate { calendar, from, timing }` (gọi `ical::duplicate()`); REC-2 tạo override khi sửa một lần;
   banner nổi `Notice`; `KeybindingHint` trong kit; form tạo/sửa, dialog xoá.
 - **Design**: `docs/images/designs/`: `INT · chọn event · light.png`/`· dark.png`,
   `INT · kéo dời.png`, `INT · kéo mép dưới.png`, `INT · Ctrl+D nhân bản.png`,
@@ -44,6 +44,28 @@ quan), lỗi thì hoàn tác và báo.
   accent + nhãn "10:00 – 11:30".
 - **Quyết định đã chốt** (FEATURES Q1, Q2): `Ctrl+D` đặt bản copy cùng giờ cùng
   ngày, chọn sẵn để kéo; click-kéo ô trống mở form với giờ đã chọn.
+
+### Cập nhật sau event-form (2026-12-08)
+
+`event-form` (PR #27) đã merge. Điểm của code thật ảnh hưởng PRP này (các mục
+Thiết kế bên dưới đọc **cùng** bảng này; chỗ khác nhau thì bảng này thắng):
+
+| # | Code hiện có | Ảnh hưởng tới `planning-interactions` |
+|---|---|---|
+| X1 | Hit-test ở `ui/grid/model.rs` (`hit`, `timed_rects`, `chip_rect`), không có `hit.rs`. `GridMsg` chỉ có `Select(Option<(usize, Rectangle)>)`, `ExpandAllDay`, `CollapseAllDay`; chỉ số `usize` trỏ vào `m.events` và đổi sau mỗi `rebuild()` | Canvas chỉ gửi sự kiện thô đã quy về lưới: `GridMsg::Press { point, alt, ctrl }`, `Drag(point)`, `Release(point)` (point = ngày + phút, toạ độ nội dung). **State của máy trạng thái nằm trong `MainState.gesture`**, không trong `canvas::State`, vì `Esc` (bàn phím), tự cuộn (frames) và `rebuild()` đều cần đọc/sửa nó. Gesture giữ `OccKey`, không giữ chỉ số. Canvas chỉ gửi `Drag` khi gesture khác `Idle` (không tạo message mỗi lần di chuột) |
+| X2 | Canvas nằm trong `scrollable`; iced 0.14 đã cộng độ cuộn vào toạ độ con trỏ trước khi đưa cho canvas, và khi con trỏ ra ngoài vùng cuộn vẫn gửi sự kiện với con trỏ "levitating" (`cursor.land().position()` còn dùng được). `m.scroll_y` đã có qua `on_scroll`; `iced::widget::operation::scroll_by` có sẵn | Spike S1 coi như đã trả lời: toạ độ nội dung dùng thẳng, không cần cộng `scroll_y`. Tự cuộn = `scroll_by(SCROLL_ID, ±8px)` mỗi frame khi con trỏ cách mép **vùng nhìn thấy** (`scroll_y` .. `scroll_y + chiều cao viewport`) < 32px. Nhả chuột ngoài lưới = thả ở vị trí preview cuối |
+| X3 | `Message::Scrolled` đóng popover **và bỏ chọn** khi đang có popover | Kéo bắt đầu thì đóng popover trước, nên tự cuộn không làm mất chọn. Giữ nguyên hành vi cũ khi không kéo |
+| X4 | `SaveOp::Duplicate { calendar, from: Target, timing }` đã có (`prepare` gọi `ical::duplicate`, bỏ `RRULE/RDATE/EXDATE/RECURRENCE-ID/ORGANIZER/ATTENDEE`, UID mới) | INT-4/INT-5 dùng `SaveOp::Duplicate`, **không** dựng `SaveOp::Create`. `timing` = giờ của lần đó (Ctrl+D) hoặc vị trí thả (Alt+kéo) |
+| X5 | **Lỗi sẵn có (phải sửa trước INT-4):** `Writes::begin` đưa `current` (event **nguồn**) vào `pending.begin(id, current, after)`; với `Duplicate` thì `after.href` khác nguồn nên `PendingWrites` coi như `MOVE` và **ẩn event nguồn** cho tới khi ghi xong. Thêm nữa, kết quả `Conflict { fresh: None }` của một create làm `finish` gọi `sync.remove(nguồn)`, xoá nhầm event gốc khỏi cache. Nhánh "thiếu ETag → `save_op`" cũng chặn lạc quan dù `Duplicate` không cần ETag của nguồn | `Writes::begin`: với `Kind::Create` truyền `before = None` vào `PendingWrites`, luôn đi `prepare` (không cần ETag nguồn), `Job.before = None` (nguồn chỉ dùng cho `prepare` và "Thử lại"). Test: nhân bản thì nguồn vẫn hiện; create bị `412` không xoá nguồn |
+| X6 | `Origin` chỉ có `Form` / `Quick`. `Reaction::Done` của `Quick` bị bỏ qua (không chọn event). Lỗi `Quick` đã có notice "Không lưu được. Đã hoàn tác." + "Thử lại" (`m.retry`), xung đột `Quick` đã có notice "Event vừa đổi trên thiết bị khác. Đã tải bản mới." | Kéo/resize/nhân bản dùng `Origin::Quick` (không thêm origin mới). Bản copy được chọn **ngay khi bắt đầu** (key = `prepared.after.href`, lạc quan); lỗi thì `rebuild()` tự bỏ chọn vì key biến mất. "Thử lại" dùng lại `m.retry` (op + ảnh chụp cũ); nếu ảnh chụp đã cũ thì server trả `412` → notice xung đột, an toàn |
+| X7 | Hàng đợi `WriteQueue` có trong core nhưng **chưa được nối** vào `write_driver`; `edit_blocker` trả "Đang lưu…" khi href đang có ghi | Xem **Q6**. Đề xuất: không cho bắt đầu kéo/resize/`Ctrl+D` trên event đang lưu (con trỏ `Progress`, giống nút Sửa đang tắt); một lần ghi thường < 1 giây. R3 (xếp hàng) chuyển ra ngoài phạm vi |
+| X8 | `MainState::edit_blocker(&OccKey)` gom: ngoại tuyến, sai mật khẩu, chưa tải lịch, đang lưu, chuỗi có `RANGE=THISANDFUTURE`. safe-write Q5: `zone.fallback` (không biết múi giờ PC) thì **không** cho đổi giờ / tạo | Điều kiện bắt đầu kéo, resize, `Ctrl+D`, `Alt`+kéo = `edit_blocker(key).is_none() && !zone.fallback`; tạo bằng kéo = `write_blocker(m).is_none() && !zone.fallback` (như nút "Tạo"). Con trỏ `NotAllowed`; tooltip canvas lấy đúng chuỗi lý do |
+| X9 | `FocusStop::ALL` = Gear, Prev, Today, Next, Day, Week, Create, Refresh; **không** có điểm dừng cho lưới (PRP ghi nhầm là đã có) | Thêm `FocusStop::Grid` sau `Refresh`. `Tab` vào lưới chọn event đầu tiên của vùng đang xem (theo `start`), các `Tab` sau đi theo Q3, hết thì sang `Gear` (vòng). Popover không mở khi chọn bằng `Tab` (chỉ viền focus + thanh gợi ý), `Enter` mở form sửa |
+| X10 | Phím: `keyboard::listen()` chỉ nhận phím **chưa bị widget bắt**, nên ô nhập đang focus tự nuốt chữ/`Delete`/`Backspace`. Đã dùng: `Enter`/`Space` = `Activate` (bấm điểm dừng đang có viền), `d`/`w`/`t` = Ngày/Tuần/Hôm nay, `Ctrl+R`, mũi tên trái/phải = tuần trước/sau. `update()` chặn `Grid`/`Create`/... khi form hoặc dialog mở | Thêm `Delete`, `Backspace`, `n`, `Ctrl+D` (không đụng `d` = Ngày). `Enter`: nếu một điểm dừng header đang có viền thì giữ hành vi cũ, ngược lại có event chọn thì mở form sửa. `N` = `Message::Create` (đã tính "mốc 15 phút kế tiếp", mục 2 không cần code mới). Thêm các message mới vào danh sách bị chặn khi modal mở |
+| X11 | `open_create()` tự chọn ngày/giờ; `FormState::create(start, calendar, all_day)` chỉ nhận giờ bắt đầu (form tự đặt 1 giờ) | INT-6 cần thêm `FormState::create_range(start, end, calendar)` (hoặc tham số `end`); dùng chung cho double-click (Q5) |
+| X12 | Đổi wall-clock → UTC: `FormWhen::to_timing(&Tz)` trả `None` khi giờ rơi vào khe DST | `Drop` → `FormWhen::Timed { start, end }.to_timing(tz)`; `None` thì huỷ thả + notice "Giờ này không tồn tại do đổi giờ mùa hè" (owner không có DST, chỉ là lưới an toàn) |
+| X13 | `event_popover::Actions { edit, delete, reason }` | Thêm `duplicate: Option<M>`; nút "Nhân bản" tắt theo cùng `reason` |
+| X14 | `mouse::Interaction` của iced 0.14 có `Grab`, `Grabbing`, `Copy`, `ResizingVertically`, `NotAllowed`, `Progress` | INT-5 dùng con trỏ `Copy` thật, không cần vẽ icon `plus` thay thế (vẫn vẽ "+" cạnh nhãn nổi như design) |
 
 ## Thiết kế
 
@@ -187,6 +209,7 @@ enum Effect { None, Select(OccKey), Deselect, OpenPopover(OccKey),
 
 ## Các bước triển khai
 
+0. Sửa `Writes::begin` cho `Duplicate` (X5) + test.
 1. `interaction.rs` máy trạng thái + test (không UI).
 2. INT-1: chọn, phím, gợi ý phím tắt; nút Nhân bản trong popover.
 3. INT-2 + vẽ preview + tự cuộn (spike S1); INT-3.
@@ -243,9 +266,47 @@ enum Effect { None, Select(OccKey), Deselect, OpenPopover(OccKey),
 |---|---|---|
 | R1 | Canvas trong `scrollable`: toạ độ khi tự cuộn lúc đang kéo (S1) | Đọc offset qua `scrollable::Viewport` (`on_scroll`), giữ trong state; test tay |
 | R2 | `Alt` trên Windows kích hoạt menu cửa sổ (S2) | Kiểm sớm; dự phòng `Ctrl`+kéo |
-| R3 | Ghi lạc quan nhanh liên tiếp trên cùng event | Hàng đợi 1 của `PendingWrites`; test |
+| R3 | Ghi lạc quan nhanh liên tiếp trên cùng event | Theo Q6: chặn kéo khi event đang lưu (X7) |
 | Q1 | **Owner chốt**: snap về mốc :00/:15/:30/:45 (09:10 → 09:15) hay theo bước 15 phút từ giờ gốc (09:10 → 09:25)? | Về mốc tròn: lịch gọn hơn, hợp nghi thức xếp việc |
 | Q2 | **Owner chốt**: có cần kéo event cả ngày giữa các ngày, hoặc kéo giữa dải cả ngày và lưới giờ? | Chưa, để sau M4 (owner ít dùng event cả ngày) |
 | Q3 | `Tab` trong lưới chọn event kế tiếp: cần không? | Có (rẻ, giúp dùng chỉ bàn phím) |
 | Q4 | **Owner chốt**: cần `Ctrl+Z` hoàn tác lần kéo cuối không? | Để sau; banner nổi lỗi đã đủ cho an toàn dữ liệu |
 | Q5 | Double-click ô trống để tạo nhanh 1 giờ? | Có |
+| Q6 | **Owner chốt** (thêm 2026-12-08, X7): kéo tiếp một event khi lần ghi trước của nó chưa xong: xếp hàng (`WriteQueue`) hay chặn tới khi lưu xong? | Chặn (con trỏ chờ, < 1 giây); xếp hàng để sau nếu thấy vướng |
+| Q7 | **Owner chốt** (thêm 2026-12-08, R2): bật luôn `Ctrl`+kéo làm phím copy song song với `Alt`+kéo, khỏi chờ spike S2? | Có, bật cả hai |
+
+## Kết quả triển khai (2026-12-08)
+
+Code theo bảng X1–X14 và Q1–Q7 mặc định. Tóm tắt:
+
+| Phần | Ở đâu |
+|---|---|
+| Máy trạng thái thuần (`Gesture`, `Outcome`, snap, `create_range`) | `ui/grid/interaction.rs` (13 test) |
+| Hit-test mép dưới, `grid_point`, `span_rects` | `ui/grid/model.rs` (+3 test) |
+| Canvas: `Press`/`Drag`/`Release`, double-click, preview, chip gốc mờ, nhãn nổi, vùng tạo, tooltip | `ui/grid/mod.rs`, `ui/grid/paint.rs` |
+| Nối vào app: ghi lạc quan (`Origin::Quick`), `Ctrl+D`, Tab trong lưới, tự cuộn | `app/drag.rs`, test tích hợp `app/tests.rs` (11 test) |
+| X5: nhân bản không ẩn/xoá event gốc | `write_driver.rs` (+2 test) |
+| TRV-3 `travel_conflicts` | `dayflow-core/src/layout.rs` (+1 test nhiều ca) |
+| Phím `Delete`/`Backspace`, `N`, `Ctrl+D`, `Enter`, `Esc`, thanh gợi ý | `app.rs`, `ui/shell.rs::shortcut_hint` |
+
+Khác với mô tả ở trên (cố ý, nhỏ):
+
+- Canvas tự nhớ "đang nhấn" (`BodyState.down`) thay vì đọc gesture của app:
+  click nhanh gửi nhấn và nhả trong cùng một khung, trước khi view dựng lại
+  (lỗi thấy khi chạy thật, đã sửa).
+- Con trỏ `NotAllowed` + tooltip lý do chỉ hiện khi **thử kéo** event bị khoá
+  (ngoại tuyến, không rõ múi giờ); hover bình thường vẫn là `Pointer` vì click
+  vẫn mở popover. Event đang lưu: con trỏ `Progress`.
+- `Esc` theo thứ tự: huỷ kéo → đóng popover (giữ chọn) → bỏ chọn → bỏ focus.
+- Kéo mép dưới: preview giữ đúng cột của chip; nhãn "2 giờ 15 · 16:15".
+- Bản copy (`Ctrl+D`, `Alt`/`Ctrl`+kéo) được chọn ngay khi bắt đầu ghi; lỗi
+  thì biến mất kèm notice "Không tạo được bản sao." + "Thử lại".
+
+Đã chạy headless với Radicale (Xvfb + lavapipe): kéo dời, kéo mép dưới, `Ctrl+D`,
+`Alt`+kéo, click-kéo tạo, tự cuộn tới 23:15 – 00:15, tooltip cảnh báo travel;
+server nhận đúng `DTSTART/DTEND` và `SEQUENCE`. Ảnh ở `docs/images/planning/`.
+
+Chờ owner (Windows, lịch thật): checklist "Thủ công" ở trên, nhất là spike S2
+(`Alt` một mình có bật menu cửa sổ không; nếu có thì dùng `Ctrl`+kéo) và đo
+buổi xếp lịch < 5 phút.
+
