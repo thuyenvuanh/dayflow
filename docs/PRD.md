@@ -111,9 +111,11 @@ nhật `DTSTAMP` / `LAST-MODIFIED`. Ghi bằng `PUT` + `If-Match` ETag.
   hỗ trợ R3 tới R6), vào bằng phím tắt. Kéo event từ hôm nay sang mai = nhân
   bản. Hiện tổng thời gian đã xếp và tổng travel time. Sau đó: chuyển "ngày mai"
   / "3 ngày tới"; gợi ý mở Plan mode vào giờ cố định buổi tối (mặc định tắt).
-- Thông báo nhắc nhở trên Windows (toast).
+- Bộ cài đặt (installer) và tự chạy cùng Windows (làm trước dark mode, owner
+  chốt 2026-12-08).
 - Dark mode.
-- Bộ cài đặt (installer) và tự chạy cùng Windows.
+- ~~Thông báo nhắc nhở trên Windows (toast).~~ Bỏ (owner 2026-12-08): Apple
+  Calendar trên iPhone và các thiết bị khác đã nhắc đúng giờ.
 
 ### P2: chưa làm nhưng thiết kế không chặn
 
