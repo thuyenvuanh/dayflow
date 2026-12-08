@@ -191,7 +191,7 @@ sang `week-view` vì cần control của KIT:
 | `release` | OPS-5 (làm được bất cứ lúc nào, không phụ thuộc) | M3 |
 | `planning-interactions` | INT-1..INT-6, TRV-3 | M4 |
 | `plan-mode` | PLAN-1..PLAN-4 | M5 |
-| `installer` (chưa viết) | OPS-4 | M5 |
+| `installer` (draft 2026-12-08) | OPS-4 | M5 |
 | `dark-mode` (chưa viết) | P1-DARK | M5 |
 | (sau, chưa lên lịch) | UI-9 | sau M5 |
 
