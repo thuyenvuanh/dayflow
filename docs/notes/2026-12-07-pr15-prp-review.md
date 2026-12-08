@@ -125,6 +125,8 @@ trả lời. Câu trả lời của owner ghi vào PRP tương ứng.
 | Q3 | `Tab` trong lưới chọn event kế tiếp? | Có |
 | Q4 | Có `Ctrl+Z`? | Để sau |
 | Q5 | Double-click ô trống để tạo nhanh event 1 giờ? | Có |
+| Q6 | (thêm 2026-12-08) Kéo event đang lưu: chặn hay xếp hàng? | Chặn |
+| Q7 | (thêm 2026-12-08) Bật cả `Ctrl`+kéo để copy? | Có |
 
 ### `plan-mode`
 
