@@ -137,6 +137,8 @@ trả lời. Câu trả lời của owner ghi vào PRP tương ứng.
 | Q3 | "Đã xếp" tính hợp các khoảng thời gian, không tính travel? | Có |
 | Q4 | Giờ nhắc chỉnh bằng file config? | Có, tạm thời |
 | Q5 | Sau M4 còn cần Plan mode? | Hỏi lại trước khi làm |
+| Q6 | (thêm 2026-12-08) Event cả ngày trong Plan hiện ở đâu? | Dải mỏng dưới tiêu đề mỗi cột |
+| Q7 | (thêm 2026-12-08) Nhắc giờ: banner nằm yên hay notice 6 giây? | Banner nằm yên |
 
 ## Chưa thuộc PRP nào
 

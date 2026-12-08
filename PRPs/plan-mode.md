@@ -1,6 +1,6 @@
 # PRP: Plan mode (hôm nay → ngày mai)
 
-Status: draft (chờ owner duyệt). P1: làm sau khi M2–M4 xong và owner đã dùng thật một thời gian.
+Status: draft (chờ owner duyệt). Đã rà lại theo code `planning-interactions` (PR #28) ngày 2026-12-08, xem "Cập nhật sau planning-interactions" (Y1–Y14, câu hỏi mới Q6–Q7). P1: làm sau khi M2–M4 xong và owner đã dùng thật một thời gian.
 PRD ref: P1 "Plan mode"; user story 7; định vị "nghi thức lên kế hoạch buổi tối"
 Features: PLAN-1, PLAN-2, PLAN-3, PLAN-4
 Milestone: M5 (P1). Cỡ: ~1 tuần, 1 PR. Cần `planning-interactions` xong trước.
@@ -39,6 +39,28 @@ lịch hôm nay sang mai, không gợi ý xếp việc.
   từ hôm nay: con trỏ có dấu "+", nhãn nổi giờ.
 - Ghi chú: lưới hai cột **không đều nhau** và kéo **xuyên cột**, nên cần một
   canvas duy nhất cho cả hai cột (mục 2).
+
+### Cập nhật sau planning-interactions (2026-12-08)
+
+`planning-interactions` (PR #28) đã code. Điểm của code thật ảnh hưởng PRP này
+(bảng này thắng khi khác các mục bên dưới):
+
+| # | Code hiện có | Ảnh hưởng tới `plan-mode` |
+|---|---|---|
+| Y1 | Lưới chia cột bằng `Cols { width, ndays }` (`ui/grid/model.rs`): một cột giờ bên trái rồi `ndays` cột bằng nhau. Mọi hàm hình học (`chip_rect`, `travel_rect`, `grid_point`, `press_hit`, `span_rects`, `all_day_rects`) nhận `Cols` | Mục 2: tổng quát `Cols` thành danh sách cột `ColumnSpec { date, x, width, editable }` (+ vị trí cột giờ), giữ `Cols::uniform(width, ndays)` cho week/day view để test hiện có không đổi. Design PLAN-1 có **cột giờ riêng cho từng cột** (hôm nay và ngày mai đều có nhãn 07:00…), nên `ColumnSpec` cần cả `gutter_x` |
+| Y2 | Máy trạng thái `ui/grid/interaction.rs`: `GridPoint { date, minute, x, y }`, `Gesture::press(target, at, anchor, lock, double)`; `lock` biến một lần kéo thành `Refused` | PLAN-2: thêm `GridPoint.editable` và cờ `copy_only` khi nhấn ở cột chỉ xem: kéo chip → `Moving { copy: true }` bất kể phím; thả vào cột chỉ xem → `Outcome::None`; mép dưới ở cột chỉ xem = thân chip; nhấn ô trống ở cột chỉ xem → `lock = "Chỉ xem"` (không tạo). Test thêm vào `interaction.rs` |
+| Y3 | Copy = `SaveOp::Duplicate { calendar, from, timing }` (X4), bản copy được chọn ngay (`start_write`, `Origin::Quick`); X5 đã sửa nên nguồn không bị ẩn | Mục 4: dùng `SaveOp::Duplicate`, không phải `Create`. "Nhân bản sang mai" = `Duplicate` với `timing` = giờ đó + 1 ngày (`FormWhen::to_timing`) |
+| Y4 | `event_popover::Actions { edit, delete, duplicate, reason }`; nhãn nút cố định "Nhân bản" | Popover ở cột hôm nay: `edit = None`, `delete = None`, `duplicate = Some(DuplicateTo(ngày mai))`; thêm trường nhãn (`duplicate_label`) để hiện "Nhân bản sang mai" |
+| Y5 | `layout::travel_conflicts(items) -> Vec<(K, K)>` (TRV-3); `MainState.warnings`; `format_duration_vi` cho "6 giờ 15", "45 phút" | `day_summary` gọi `travel_conflicts` rồi đếm cặp có event bắt đầu trong ngày; tính trên `items` đã gồm bản lạc quan, và trên vị trí preview khi đang kéo (như `draw_preview` đang làm) |
+| Y6 | Phím: `t`/`d`/`w`/`n`, `Ctrl+D`, `Ctrl+R`, `Delete`/`Backspace`, `Enter`, `Esc` (huỷ kéo → đóng popover → bỏ chọn → bỏ focus), mũi tên trái/phải = tuần trước/sau, `Tab` đi qua event (`FocusStop::Grid`) | `P` (Q1) còn trống. Trong Plan: `Esc` thêm một bậc cuối "thoát Plan" sau "bỏ chọn"; mũi tên trái/phải, `d`/`w`/`t` **tắt** (Plan không điều hướng tuần); `1`/`3`/`[` còn trống. Plan có `FocusChain` riêng (thu gọn, segmented, Xong, lưới) |
+| Y7 | `Dayflow.mode` đã là theme (`Mode::Light/Dark`) | Đổi tên trong PRP: `MainState.plan: Option<PlanState>` thay cho `MainState.mode` |
+| Y8 | `MainState.days` + `after_navigation()` → `sync.set_view(time_range(days))` + `rebuild()`; `layout::layout(items, days)` chạy trên ngày liên tiếp | Vào Plan: lưu `(anchor, view)` cũ, đặt `days = [hôm nay, mai(, +2, +3)]`, gọi đúng đường `set_view`. Không cần đường sync mới |
+| Y9 | `Dayflow.today = today_in(tz)` (nửa đêm) dùng cho nút "Hôm nay" và đường "bây giờ" | Hàm thuần mới `plan_today(now, cutoff = 04:00)`; chỉ Plan dùng, week view giữ nửa đêm |
+| Y10 | `Notices` tự tắt sau `TTL` 6 giây (giữ khi hover); một notice thay notice trước | Nhắc giờ (PLAN-4) **không** dùng notice (6 giây là dễ lỡ): dùng `Banner` Info dưới header, có "Mở" và nút đóng, tới khi owner bấm hoặc nửa đêm |
+| Y11 | `UiState` có `#[serde(default)]` | Thêm `plan_today_collapsed: bool`, `plan_days: u8` (1 hoặc 3) vào `UiState`; `[plan] reminder` thành `AppConfig.plan: PlanConfig` cũng `#[serde(default)]`, nên file config cũ vẫn đọc được. Test round-trip |
+| Y12 | Header canvas vẽ tên ngày + dải cả ngày cho cả lưới | Design PLAN-1 **không có dải cả ngày** (event cả ngày không thấy đâu). Xem **Q6** |
+| Y13 | Khoá kéo: `drag_blocker` (ngoại tuyến, đang lưu, chuỗi `RANGE`, không rõ múi giờ), `MainState.locks` theo event | Dùng lại nguyên; cột hôm nay thêm lý do "Chỉ xem" chỉ cho dời/resize, còn copy vẫn theo `drag_blocker` |
+| Y14 | Kéo copy hiện preview cùng ngày với con trỏ; vị trí bắt đầu = con trỏ − chỗ nắm | Mục 4 "mặc định cùng giờ ở ngày đích" là tự nhiên: kéo ngang sang cột mai giữ nguyên giờ, không cần code riêng |
 
 ## Thiết kế
 
@@ -172,3 +194,5 @@ hoạt động trên cột kế hoạch; `N` tạo ở ngày mai.
 | Q3 | **Owner chốt**: "Đã xếp" tính hợp các khoảng (event chồng không cộng đôi) hay cộng thẳng thời lượng? Có tính travel vào "Đã xếp" không? | Hợp các khoảng, không tính travel (đã có số riêng) |
 | Q4 | Nhắc giờ cố định chỉ chỉnh bằng file config được không, hay cần màn hình cài đặt? | File config trước; màn hình cài đặt khi có thêm P1-DARK |
 | Q5 | **Owner chốt**: sau khi dùng M4 một thời gian, Plan mode vẫn cần không, hay week view + phím tắt đã đủ? | Hỏi lại trước khi bắt đầu PRP này |
+| Q6 | **Owner chốt** (thêm 2026-12-08, Y12): design PLAN-1 không có dải "Cả ngày". Event cả ngày (sinh nhật, nghỉ phép) của hôm nay/mai hiện ở đâu? | Một dải "Cả ngày" mỏng dưới tiêu đề mỗi cột (như week view, tối đa 2 hàng + "+N"); không tính vào "Đã xếp" |
+| Q7 | **Owner chốt** (thêm 2026-12-08, Y10): nhắc giờ lên kế hoạch hiện bằng banner nằm yên tới khi bấm, thay vì notice tự tắt 6 giây? | Banner nằm yên |
