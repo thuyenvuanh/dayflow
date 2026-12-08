@@ -1,8 +1,10 @@
 //! Grid geometry and hit-testing. Pure: no iced widgets, no colors.
 
+use chrono::{NaiveDate, NaiveDateTime, NaiveTime, TimeDelta};
 use dayflow_core::layout::{AllDayLayout, DayLayout, TimedBox};
 use iced::{Point, Rectangle};
 
+use super::interaction::GridPoint;
 use crate::ui::kit::metrics::grid as g;
 
 /// Width split of one canvas: a time column, then `ndays` equal day columns.
@@ -152,6 +154,74 @@ pub fn all_day_height(rows_shown: u8) -> f32 {
     g::ALL_DAY_PAD * 2.0 + f32::from(rows_shown.max(1)) * g::ALL_DAY_ROW
 }
 
+/// The grid point under `p` (canvas coordinates; may be outside the canvas
+/// while dragging): nearest day column, minutes clamped to the day.
+pub fn grid_point(c: Cols, days: &[NaiveDate], p: Point) -> Option<GridPoint> {
+    let last = days.len().checked_sub(1)?;
+    let col = ((p.x - g::TIME_COLUMN) / c.day_width()).floor();
+    let i = (col.max(0.0) as usize).min(last);
+    Some(GridPoint {
+        date: days[i],
+        minute: (p.y / g::HOUR_HEIGHT * 60.0).clamp(0.0, 1440.0),
+        x: p.x,
+        y: p.y,
+    })
+}
+
+/// Height of the bottom grab zone of a chip (INT-3): 6px, 4px on short chips.
+pub fn edge_height(r: Rectangle) -> f32 {
+    if r.height >= g::HOUR_HEIGHT / 2.0 - g::CHIP_GAP_BELOW {
+        g::EDGE_GRAB
+    } else {
+        g::EDGE_GRAB_SHORT
+    }
+}
+
+/// What a press at `p` lands on: `(event index, chip rect, on the bottom edge)`.
+/// Only the last segment of an event (not continued after midnight) has an edge.
+pub fn press_hit(c: Cols, days: &[DayLayout<usize>], p: Point) -> Option<(usize, Rectangle, bool)> {
+    let mut found = None;
+    for (d, day) in days.iter().enumerate() {
+        for b in &day.timed {
+            let r = chip_rect(c, d, b);
+            if r.contains(p) {
+                let edge = !b.continues_after && p.y >= r.y + r.height - edge_height(r);
+                found = Some((b.key, r, edge));
+            }
+        }
+    }
+    found
+}
+
+/// Full-width rectangles of `[start, end)` over the visible days (previews).
+pub fn span_rects(
+    c: Cols,
+    days: &[NaiveDate],
+    start: NaiveDateTime,
+    end: NaiveDateTime,
+) -> Vec<Rectangle> {
+    let mut out = Vec::new();
+    for (i, day) in days.iter().enumerate() {
+        let d0 = day.and_time(NaiveTime::MIN);
+        let d1 = d0 + TimeDelta::days(1);
+        if end <= d0 || start >= d1 {
+            continue;
+        }
+        let top = (start.max(d0) - d0).num_minutes();
+        let bottom = (end.min(d1) - d0).num_minutes();
+        let y = top as f32 / 60.0 * g::HOUR_HEIGHT;
+        let h = ((bottom - top) as f32 / 60.0 * g::HOUR_HEIGHT - g::CHIP_GAP_BELOW)
+            .max(g::MIN_CHIP_HEIGHT);
+        out.push(Rectangle {
+            x: c.day_x(i) + 1.0,
+            y,
+            width: c.day_width() - 3.0,
+            height: h,
+        });
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -299,5 +369,83 @@ mod tests {
         assert!(p.overflow.is_empty());
         assert_eq!(p.bars.len(), 1);
         assert_eq!(all_day_height(0), all_day_height(1));
+    }
+
+    fn days3() -> Vec<NaiveDate> {
+        (7..10)
+            .map(|d| NaiveDate::from_ymd_opt(2026, 12, d).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn grid_point_clamps_to_columns_and_the_day() {
+        let c = Cols {
+            width: 56.0 + 300.0,
+            ndays: 3,
+        };
+        let days = days3();
+        let p = grid_point(c, &days, Point::new(56.0 + 150.0, 48.0 * 9.5)).unwrap();
+        assert_eq!((p.date, p.minute), (days[1], 570.0));
+        let p = grid_point(c, &days, Point::new(-20.0, -30.0)).unwrap();
+        assert_eq!((p.date, p.minute), (days[0], 0.0));
+        let p = grid_point(c, &days, Point::new(900.0, 99999.0)).unwrap();
+        assert_eq!((p.date, p.minute), (days[2], 1440.0));
+    }
+
+    #[test]
+    fn bottom_edge_vs_body_on_long_and_short_chips() {
+        let c = Cols {
+            width: 56.0 + 100.0,
+            ndays: 1,
+        };
+        let day = |b: TimedBox<usize>| {
+            vec![DayLayout {
+                date: days3()[0],
+                timed: vec![b],
+            }]
+        };
+        // 09:00-10:00: chip 0..47px below 432.
+        let long = day(b(540, 600, 0, 1));
+        assert_eq!(
+            press_hit(c, &long, Point::new(80.0, 440.0)).map(|h| h.2),
+            Some(false)
+        );
+        assert_eq!(
+            press_hit(c, &long, Point::new(80.0, 476.0)).map(|h| h.2),
+            Some(true)
+        );
+        // 15-minute chip (11px): 4px edge.
+        let short = day(b(540, 555, 0, 1));
+        assert_eq!(
+            press_hit(c, &short, Point::new(80.0, 434.0)).map(|h| h.2),
+            Some(false)
+        );
+        assert_eq!(
+            press_hit(c, &short, Point::new(80.0, 441.0)).map(|h| h.2),
+            Some(true)
+        );
+        // Continued after midnight: no edge on this part.
+        let mut cont = b(1380, 1440, 0, 1);
+        cont.continues_after = true;
+        let cont = day(cont);
+        assert_eq!(
+            press_hit(c, &cont, Point::new(80.0, 1150.0)).map(|h| h.2),
+            Some(false)
+        );
+    }
+
+    #[test]
+    fn span_rects_split_at_midnight() {
+        let c = Cols {
+            width: 56.0 + 300.0,
+            ndays: 3,
+        };
+        let days = days3();
+        let s = days[0].and_hms_opt(23, 0, 0).unwrap();
+        let r = span_rects(c, &days, s, s + TimeDelta::hours(2));
+        assert_eq!(r.len(), 2);
+        assert_eq!(r[0].y, 23.0 * 48.0);
+        assert_eq!(r[1].y, 0.0);
+        assert!((r[1].height - 47.0).abs() < 0.01);
     }
 }

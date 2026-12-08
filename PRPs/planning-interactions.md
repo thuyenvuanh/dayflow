@@ -1,6 +1,6 @@
 # PRP: Planning interactions (kéo thả, nhân bản, phím tắt)
 
-Status: approved 2026-12-08 (owner duyệt Q1–Q7 theo cột "Đề xuất"). Đã rà lại theo code `event-form` (PR #27) ngày 2026-12-08, xem "Cập nhật sau event-form" (X1–X14, câu hỏi mới Q6–Q7)
+Status: implemented 2026-12-08 (chờ owner kiểm trên Windows, xem "Kết quả triển khai"). Approved 2026-12-08 (owner duyệt Q1–Q7 theo cột "Đề xuất"). Đã rà lại theo code `event-form` (PR #27) ngày 2026-12-08, xem "Cập nhật sau event-form" (X1–X14, câu hỏi mới Q6–Q7)
 PRD ref: R3 (click-kéo tạo nhanh), R4 (kéo thả), R5 (nhân bản), R6 (cảnh báo travel chồng); user story 1–4
 Features: INT-1, INT-2, INT-3, INT-4, INT-5, INT-6, TRV-3 (TRV-2 đã chuyển sang `event-form`, owner chốt Q1 2026-12-07)
 Milestone: M4 (Lên kế hoạch). Cỡ: ~2,5 tuần (FEATURES: 12–13 ngày, không cắt phạm vi), 1 PR. Cần `event-form` xong trước.
@@ -274,3 +274,39 @@ enum Effect { None, Select(OccKey), Deselect, OpenPopover(OccKey),
 | Q5 | Double-click ô trống để tạo nhanh 1 giờ? | Có |
 | Q6 | **Owner chốt** (thêm 2026-12-08, X7): kéo tiếp một event khi lần ghi trước của nó chưa xong: xếp hàng (`WriteQueue`) hay chặn tới khi lưu xong? | Chặn (con trỏ chờ, < 1 giây); xếp hàng để sau nếu thấy vướng |
 | Q7 | **Owner chốt** (thêm 2026-12-08, R2): bật luôn `Ctrl`+kéo làm phím copy song song với `Alt`+kéo, khỏi chờ spike S2? | Có, bật cả hai |
+
+## Kết quả triển khai (2026-12-08)
+
+Code theo bảng X1–X14 và Q1–Q7 mặc định. Tóm tắt:
+
+| Phần | Ở đâu |
+|---|---|
+| Máy trạng thái thuần (`Gesture`, `Outcome`, snap, `create_range`) | `ui/grid/interaction.rs` (13 test) |
+| Hit-test mép dưới, `grid_point`, `span_rects` | `ui/grid/model.rs` (+3 test) |
+| Canvas: `Press`/`Drag`/`Release`, double-click, preview, chip gốc mờ, nhãn nổi, vùng tạo, tooltip | `ui/grid/mod.rs`, `ui/grid/paint.rs` |
+| Nối vào app: ghi lạc quan (`Origin::Quick`), `Ctrl+D`, Tab trong lưới, tự cuộn | `app/drag.rs`, test tích hợp `app/tests.rs` (11 test) |
+| X5: nhân bản không ẩn/xoá event gốc | `write_driver.rs` (+2 test) |
+| TRV-3 `travel_conflicts` | `dayflow-core/src/layout.rs` (+1 test nhiều ca) |
+| Phím `Delete`/`Backspace`, `N`, `Ctrl+D`, `Enter`, `Esc`, thanh gợi ý | `app.rs`, `ui/shell.rs::shortcut_hint` |
+
+Khác với mô tả ở trên (cố ý, nhỏ):
+
+- Canvas tự nhớ "đang nhấn" (`BodyState.down`) thay vì đọc gesture của app:
+  click nhanh gửi nhấn và nhả trong cùng một khung, trước khi view dựng lại
+  (lỗi thấy khi chạy thật, đã sửa).
+- Con trỏ `NotAllowed` + tooltip lý do chỉ hiện khi **thử kéo** event bị khoá
+  (ngoại tuyến, không rõ múi giờ); hover bình thường vẫn là `Pointer` vì click
+  vẫn mở popover. Event đang lưu: con trỏ `Progress`.
+- `Esc` theo thứ tự: huỷ kéo → đóng popover (giữ chọn) → bỏ chọn → bỏ focus.
+- Kéo mép dưới: preview giữ đúng cột của chip; nhãn "2 giờ 15 · 16:15".
+- Bản copy (`Ctrl+D`, `Alt`/`Ctrl`+kéo) được chọn ngay khi bắt đầu ghi; lỗi
+  thì biến mất kèm notice "Không tạo được bản sao." + "Thử lại".
+
+Đã chạy headless với Radicale (Xvfb + lavapipe): kéo dời, kéo mép dưới, `Ctrl+D`,
+`Alt`+kéo, click-kéo tạo, tự cuộn tới 23:15 – 00:15, tooltip cảnh báo travel;
+server nhận đúng `DTSTART/DTEND` và `SEQUENCE`. Ảnh ở `docs/images/planning/`.
+
+Chờ owner (Windows, lịch thật): checklist "Thủ công" ở trên, nhất là spike S2
+(`Alt` một mình có bật menu cửa sổ không; nếu có thì dùng `Ctrl`+kéo) và đo
+buổi xếp lịch < 5 phút.
+

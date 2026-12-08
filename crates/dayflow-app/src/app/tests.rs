@@ -1,0 +1,395 @@
+//! `planning-interactions` wiring: gestures, shortcuts and Tab on a Main
+//! screen built from fixtures (no network: writes are only started, never run).
+
+use chrono::{NaiveDate, NaiveDateTime, TimeZone};
+use chrono_tz::Asia::Ho_Chi_Minh;
+use dayflow_caldav::{Credentials, SyncAction};
+use dayflow_core::Calendar;
+use iced::keyboard::Modifiers;
+
+use super::*;
+use crate::ui::grid::interaction::{Grabbed, PressTarget};
+
+const SIMPLE: &str = include_str!("../../../dayflow-ical/tests/fixtures/apple-simple.ics");
+const RECURRING: &str = include_str!("../../../dayflow-ical/tests/fixtures/apple-recurring.ics");
+
+fn cal() -> Url {
+    Url::parse("https://example.invalid/c/").expect("url")
+}
+
+fn res(raw: &str, name: &str) -> EventResource {
+    dayflow_ical::parse_resource(
+        raw,
+        cal(),
+        cal().join(name).expect("url"),
+        Some("\"e1\"".into()),
+    )
+    .expect("parses")
+    .expect("event")
+}
+
+fn day(d: u32) -> NaiveDate {
+    if d >= 28 {
+        NaiveDate::from_ymd_opt(2026, 9, d).expect("date")
+    } else {
+        NaiveDate::from_ymd_opt(2026, 10, d).expect("date")
+    }
+}
+
+fn at(d: u32, h: u32, m: u32) -> NaiveDateTime {
+    day(d).and_hms_opt(h, m, 0).expect("time")
+}
+
+/// Week of Mon 28/9: "Dentist" Thu 1/10 15:00-16:00 and a weekday standup 09:00.
+fn app() -> Dayflow {
+    let zone = LocalZone {
+        tz: Ho_Chi_Minh,
+        fallback: false,
+    };
+    let days = view::visible_days(ViewKind::Week, day(1));
+    let range = time_range(&days, &zone.tz);
+    let mut sync = SyncState::new(range);
+    sync.start();
+    let now = Utc.with_ymd_and_hms(2026, 9, 1, 0, 0, 0).unwrap();
+    let calendars = vec![Calendar {
+        url: cal(),
+        display_name: "c".into(),
+        color: None,
+        ctag: Some("1".into()),
+    }];
+    for a in sync.on_calendars(calendars, sync.list_generation(), now) {
+        if let SyncAction::Fetch {
+            calendar,
+            range,
+            generation,
+        } = a
+        {
+            let r = vec![res(SIMPLE, "simple.ics"), res(RECURRING, "standup.ics")];
+            sync.on_events(&calendar, range, generation, r, now);
+        }
+    }
+    let client = CalDavClient::new(
+        cal(),
+        Credentials {
+            username: "a".into(),
+            password: "b".into(),
+        },
+    )
+    .expect("client");
+    let mut config = AppConfig::default();
+    config.ui.view = ViewKind::Week;
+    let mut app = Dayflow {
+        config,
+        config_path: None,
+        secrets: None,
+        zone,
+        today: day(1),
+        mode: Mode::Light,
+        screen: Screen::Main(Box::new(MainState {
+            client,
+            sync,
+            anchor: day(1),
+            events: Vec::new(),
+            days,
+            layout: layout::layout(&[], &[]),
+            colors: HashMap::new(),
+            selected: None,
+            popover: None,
+            expanded: false,
+            scrolled: true,
+            scroll_y: 0.0,
+            cache: canvas::Cache::new(),
+            focus: FocusChain::new(&FocusStop::ALL.map(FocusStop::id)),
+            writes: Writes::default(),
+            form: None,
+            modal: None,
+            notices: Notices::default(),
+            retry: None,
+            gesture: Gesture::Idle,
+            last_point: None,
+            modifiers: Modifiers::default(),
+            viewport_h: 600.0,
+            locks: Vec::new(),
+            warnings: HashMap::new(),
+            pending_create: None,
+        })),
+        spinner: kit::spinner::SpinnerClock::new(),
+        tz_label: String::new(),
+        window: iced::Size::new(1200.0, 800.0),
+        suspended: None,
+    };
+    app.rebuild();
+    app
+}
+
+fn main(app: &Dayflow) -> &MainState {
+    match &app.screen {
+        Screen::Main(m) => m,
+        Screen::Setup(_) => panic!("main screen"),
+    }
+}
+
+fn main_mut(app: &mut Dayflow) -> &mut MainState {
+    match &mut app.screen {
+        Screen::Main(m) => m,
+        Screen::Setup(_) => panic!("main screen"),
+    }
+}
+
+fn event<'a>(app: &'a Dayflow, summary: &str, d: u32) -> &'a DisplayEvent {
+    main(app)
+        .events
+        .iter()
+        .find(|e| e.data.summary == summary && e.start.date() == day(d))
+        .unwrap_or_else(|| panic!("{summary} on {d}"))
+}
+
+fn point(d: u32, minute: f32) -> GridPoint {
+    GridPoint {
+        date: day(d),
+        minute,
+        x: f32::from(d as u16) * 100.0,
+        y: minute * 0.8,
+    }
+}
+
+fn grab(e: &DisplayEvent) -> Grabbed {
+    Grabbed {
+        key: e.key.clone(),
+        start: e.start,
+        end: e.end,
+    }
+}
+
+/// Press on `e`, drag to `to`, release there.
+fn drag(app: &mut Dayflow, e: &DisplayEvent, from: GridPoint, to: GridPoint) -> Task<Message> {
+    let _ = app.update(Message::Grid(GridMsg::Press {
+        target: PressTarget::Chip(grab(e)),
+        at: from,
+        anchor: None,
+        double: false,
+    }));
+    let _ = app.update(Message::Grid(GridMsg::Drag(to)));
+    app.update(Message::Grid(GridMsg::Release(to)))
+}
+
+fn titles_on(app: &Dayflow, summary: &str) -> Vec<NaiveDateTime> {
+    main(app)
+        .events
+        .iter()
+        .filter(|e| e.data.summary == summary)
+        .map(|e| e.start)
+        .collect()
+}
+
+#[test]
+fn drag_moves_optimistically_and_keeps_the_selection() {
+    let mut app = app();
+    let e = event(&app, "Dentist", 1).clone();
+    assert_eq!(e.start, at(1, 15, 0));
+    // Grabbed 30 minutes into the event, released at 17:00 the next day.
+    let _ = drag(&mut app, &e, point(1, 930.0), point(2, 1020.0));
+    assert_eq!(titles_on(&app, "Dentist"), vec![at(2, 16, 30)]);
+    let m = main(&app);
+    assert_eq!(m.selected.as_ref(), Some(&e.key));
+    assert!(m.gesture.is_idle());
+    assert!(m.writes.is_pending(&e.key.href));
+    // Saving: the chip is locked for another drag (PRP Q6).
+    let i = m.events.iter().position(|x| x.key == e.key).unwrap();
+    assert_eq!(m.locks[i], Some(crate::ui::grid::SAVING));
+}
+
+#[test]
+fn dragging_one_occurrence_changes_only_it_and_says_so() {
+    let mut app = app();
+    let e = event(&app, "Team standup", 29).clone();
+    assert!(e.key.recurrence_id.is_some());
+    let _ = drag(&mut app, &e, point(29, 545.0), point(29, 665.0));
+    assert!(titles_on(&app, "Team standup").contains(&at(29, 11, 0)));
+    assert!(titles_on(&app, "Team standup").contains(&at(30, 9, 0)));
+    let m = main(&app);
+    let n = m.notices.current().expect("notice");
+    assert_eq!(n.title, "Đã dời lần này. Các lần khác giữ nguyên.");
+}
+
+#[test]
+fn ctrl_d_duplicates_and_selects_the_copy() {
+    let mut app = app();
+    let e = event(&app, "Dentist", 1).clone();
+    main_mut(&mut app).selected = Some(e.key.clone());
+    let _ = app.update(Message::DuplicateSelected);
+    assert_eq!(titles_on(&app, "Dentist"), vec![at(1, 15, 0), at(1, 15, 0)]);
+    let m = main(&app);
+    let sel = m.selected.as_ref().expect("copy selected");
+    assert_ne!(sel.href, e.key.href);
+    // The source stays editable while the copy saves.
+    assert_eq!(m.edit_blocker(&e.key), None);
+}
+
+#[test]
+fn alt_drag_copies_and_leaves_the_original() {
+    let mut app = app();
+    let e = event(&app, "Dentist", 1).clone();
+    let _ = app.update(Message::Modifiers(Modifiers::ALT));
+    let _ = drag(&mut app, &e, point(1, 930.0), point(3, 930.0));
+    assert_eq!(titles_on(&app, "Dentist"), vec![at(1, 15, 0), at(3, 15, 0)]);
+    let sel = main(&app).selected.clone().expect("copy selected");
+    assert_ne!(sel.href, e.key.href);
+}
+
+#[test]
+fn offline_refuses_the_drag_but_still_selects_on_click() {
+    let mut app = app();
+    main_mut(&mut app).sync.status = SyncStatus::Offline {
+        last_sync: None,
+        error: "down".into(),
+    };
+    let e = event(&app, "Dentist", 1).clone();
+    let _ = drag(&mut app, &e, point(1, 930.0), point(2, 1020.0));
+    assert_eq!(titles_on(&app, "Dentist"), vec![at(1, 15, 0)]);
+    assert!(main(&app).writes.pending.is_empty());
+    let _ = app.update(Message::Grid(GridMsg::Press {
+        target: PressTarget::Chip(grab(&e)),
+        at: point(1, 930.0),
+        anchor: None,
+        double: false,
+    }));
+    let _ = app.update(Message::Grid(GridMsg::Release(point(1, 930.0))));
+    assert_eq!(main(&app).selected.as_ref(), Some(&e.key));
+}
+
+#[test]
+fn escape_cancels_a_drag_then_closes_popover_then_deselects() {
+    let mut app = app();
+    let e = event(&app, "Dentist", 1).clone();
+    let _ = app.update(Message::Grid(GridMsg::Press {
+        target: PressTarget::Chip(grab(&e)),
+        at: point(1, 930.0),
+        anchor: None,
+        double: false,
+    }));
+    let _ = app.update(Message::Grid(GridMsg::Drag(point(2, 1020.0))));
+    let _ = app.update(Message::Escape);
+    let _ = app.update(Message::Grid(GridMsg::Release(point(2, 1020.0))));
+    assert!(main(&app).writes.pending.is_empty(), "nothing written");
+
+    let m = main_mut(&mut app);
+    m.selected = Some(e.key.clone());
+    m.popover = Some(Rectangle::default());
+    let _ = app.update(Message::Escape);
+    assert!(main(&app).popover.is_none());
+    assert!(main(&app).selected.is_some());
+    let _ = app.update(Message::Escape);
+    assert!(main(&app).selected.is_none());
+}
+
+#[test]
+fn click_drag_on_empty_space_opens_the_form_on_that_range() {
+    let mut app = app();
+    let _ = app.update(Message::Grid(GridMsg::Press {
+        target: PressTarget::Empty,
+        at: point(30, 600.0),
+        anchor: None,
+        double: false,
+    }));
+    let _ = app.update(Message::Grid(GridMsg::Drag(point(30, 690.0))));
+    let _ = app.update(Message::Grid(GridMsg::Release(point(30, 690.0))));
+    let m = main(&app);
+    assert!(m.form.is_some());
+    assert_eq!(m.pending_create, Some((at(30, 10, 0), at(30, 11, 30))));
+    // Esc on an untouched form closes it and the region.
+    let _ = app.update(Message::Escape);
+    assert!(main(&app).form.is_none());
+    assert!(main(&app).pending_create.is_none());
+}
+
+#[test]
+fn keys_do_nothing_without_a_selection_or_behind_a_form() {
+    let mut app = app();
+    let _ = app.update(Message::DeleteSelected);
+    let _ = app.update(Message::DuplicateSelected);
+    assert!(main(&app).modal.is_none());
+    assert!(main(&app).writes.pending.is_empty());
+    let e = event(&app, "Dentist", 1).clone();
+    main_mut(&mut app).selected = Some(e.key.clone());
+    // Enter opens the form; behind it Delete / Ctrl+D / N are ignored.
+    let _ = app.update(Message::Activate);
+    assert!(main(&app).form.is_some());
+    let _ = app.update(Message::DeleteSelected);
+    let _ = app.update(Message::DuplicateSelected);
+    assert!(main(&app).modal.is_none());
+    assert!(main(&app).writes.pending.is_empty());
+}
+
+#[test]
+fn delete_key_asks_before_deleting() {
+    let mut app = app();
+    let e = event(&app, "Dentist", 1).clone();
+    main_mut(&mut app).selected = Some(e.key.clone());
+    let _ = app.update(Message::DeleteSelected);
+    assert!(matches!(main(&app).modal, Some(Modal::Delete { .. })));
+    assert!(main(&app).writes.pending.is_empty());
+}
+
+#[test]
+fn tab_walks_the_events_then_leaves_the_grid() {
+    let mut app = app();
+    main_mut(&mut app)
+        .focus
+        .refocus_visible(FocusStop::Refresh.id());
+    let _ = app.update(Message::Tab(false));
+    let first = main(&app).events[0].key.clone();
+    assert_eq!(main(&app).selected.as_ref(), Some(&first));
+    assert!(main(&app).focus.ring(FocusStop::Grid.id()));
+    let n = main(&app).events.len();
+    for _ in 1..n {
+        let _ = app.update(Message::Tab(false));
+    }
+    assert_eq!(
+        main(&app).selected.as_ref(),
+        main(&app).events.last().map(|e| &e.key)
+    );
+    // Past the last event focus goes on (wraps to the sidebar), no trap.
+    let _ = app.update(Message::Tab(false));
+    assert!(main(&app).selected.is_none());
+    assert!(main(&app).focus.ring(FocusStop::Gear.id()));
+    // Shift+Tab from the sidebar comes back to the last event.
+    let _ = app.update(Message::Tab(true));
+    assert_eq!(
+        main(&app).selected.as_ref(),
+        main(&app).events.last().map(|e| &e.key)
+    );
+}
+
+#[test]
+fn autoscroll_only_near_the_edges_while_dragging() {
+    let mut app = app();
+    let e = event(&app, "Dentist", 1).clone();
+    let m = main_mut(&mut app);
+    m.scroll_y = 300.0;
+    m.gesture = Gesture::press(
+        PressTarget::Chip(grab(&e)),
+        point(1, 930.0),
+        None,
+        None,
+        false,
+    );
+    m.last_point = Some(GridPoint {
+        y: 300.0 + 590.0,
+        ..point(1, 930.0)
+    });
+    assert_eq!(m.autoscroll_dir(), 0, "not dragging yet");
+    m.gesture.drag(point(1, 1000.0), false);
+    m.last_point = Some(GridPoint {
+        y: 300.0 + 590.0,
+        ..point(1, 930.0)
+    });
+    assert_eq!(m.autoscroll_dir(), 1);
+    m.last_point = Some(GridPoint {
+        y: 310.0,
+        ..point(1, 930.0)
+    });
+    assert_eq!(m.autoscroll_dir(), -1);
+    let _ = app.update(Message::AutoScroll);
+    assert_eq!(main(&app).scroll_y, 292.0);
+}

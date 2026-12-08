@@ -6,6 +6,7 @@
 //! with hover, selection and the "now" line, so pointer movement never
 //! invalidates the cache.
 
+pub mod interaction;
 pub mod model;
 pub mod paint;
 
@@ -13,7 +14,8 @@ use std::collections::HashMap;
 
 use chrono::{NaiveDate, NaiveDateTime, Timelike};
 use dayflow_core::OccKey;
-use dayflow_core::layout::WeekLayout;
+use dayflow_core::duration::format_duration_vi;
+use dayflow_core::layout::{LayoutItem, WeekLayout, travel_conflicts};
 use iced::mouse;
 use iced::widget::canvas::{self, Action, Cache, Frame, Geometry, Path};
 use iced::{Color, Element, Event, Length, Point, Rectangle, Renderer, Size, Theme};
@@ -23,15 +25,29 @@ use crate::display::DisplayEvent;
 use crate::ui::kit::calendar::{CalendarPaint, CalendarPaint as Paint, resolve_color};
 use crate::ui::kit::metrics::{alpha, grid as g};
 use crate::ui::kit::theme::tokens;
+use interaction::{Gesture, Grabbed, GridPoint, PressTarget, Preview};
 use model::{
-    Cols, all_day_height, all_day_rects, all_day_row_limit, chip_rect, hit, timed_rects,
-    travel_rect,
+    Cols, all_day_height, all_day_rects, all_day_row_limit, chip_rect, grid_point, hit, press_hit,
+    span_rects, timed_rects, travel_rect,
 };
+
+/// Lock reason of an event whose write is running (busy cursor, not "not allowed").
+pub const SAVING: &str = "Đang lưu…";
 
 #[derive(Debug, Clone)]
 pub enum GridMsg {
-    /// A chip was clicked (event index + its rectangle in window coordinates), or empty space.
+    /// An all-day bar was clicked (event index + its rectangle in window coordinates), or empty space.
     Select(Option<(usize, Rectangle)>),
+    /// Button down on the time grid. `anchor`: the chip in window space (popover).
+    Press {
+        target: PressTarget,
+        at: GridPoint,
+        anchor: Option<Rectangle>,
+        double: bool,
+    },
+    /// Pointer moved while a gesture runs (also outside the canvas).
+    Drag(GridPoint),
+    Release(GridPoint),
     ExpandAllDay,
     CollapseAllDay,
 }
@@ -53,6 +69,13 @@ pub struct GridData<'a> {
     pub viewport_h: f32,
     /// Vertical scroll of the body: canvas `bounds` ignore it, popover anchors must not.
     pub scroll_y: f32,
+    pub gesture: &'a Gesture,
+    /// Per event: why it cannot be dragged now (`"Đang lưu…"` shows a busy cursor).
+    pub locks: &'a [Option<&'static str>],
+    /// TRV-3: event index -> index of the event its travel runs into.
+    pub warnings: &'a HashMap<usize, usize>,
+    /// The range of the create form opened by a drag (stays drawn while it is open).
+    pub pending_create: Option<(NaiveDateTime, NaiveDateTime)>,
 }
 
 impl GridData<'_> {
@@ -117,6 +140,18 @@ struct BodyProgram<'a> {
     cache: &'a Cache,
 }
 
+/// Canvas-local state: double-click detection and the last pointer position
+/// (a release with no position falls back to it).
+#[derive(Default)]
+pub struct BodyState {
+    click: Option<iced::advanced::mouse::Click>,
+    last: Option<GridPoint>,
+    /// The button went down on this canvas. Tracked here, not read from the
+    /// app's gesture: a fast click delivers press and release before the
+    /// view (and `GridData`) is rebuilt.
+    down: bool,
+}
+
 impl BodyProgram<'_> {
     fn rects(&self, width: f32) -> Vec<(usize, Rectangle)> {
         let c = self.data.cols(width);
@@ -125,39 +160,190 @@ impl BodyProgram<'_> {
             .map(|(k, _, r)| (k, r))
             .collect()
     }
+
+    /// Pointer in canvas coordinates, also while it is outside the canvas.
+    fn local(bounds: Rectangle, cursor: mouse::Cursor) -> Option<Point> {
+        let p = cursor.land().position()?;
+        Some(Point::new(p.x - bounds.x, p.y - bounds.y))
+    }
+
+    fn point(&self, bounds: Rectangle, p: Point) -> Option<GridPoint> {
+        grid_point(self.data.cols(bounds.width), self.data.days, p)
+    }
+
+    /// Layout items with the preview in place of (or next to) the dragged event.
+    fn preview_items(
+        &self,
+        key: &OccKey,
+        start: NaiveDateTime,
+        end: NaiveDateTime,
+        copy: bool,
+    ) -> (Vec<LayoutItem<usize>>, usize) {
+        let d = self.data;
+        let mut items: Vec<_> = d
+            .events
+            .iter()
+            .enumerate()
+            .map(|(i, e)| e.layout_item(i))
+            .collect();
+        let me = d.events.iter().position(|e| &e.key == key);
+        let moved = me.map(|i| LayoutItem {
+            key: usize::MAX,
+            start,
+            end,
+            ..d.events[i].layout_item(usize::MAX)
+        });
+        if !copy && let Some(i) = me {
+            items.remove(i);
+        }
+        items.extend(moved);
+        (items, usize::MAX)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw_preview(
+        &self,
+        f: &mut Frame,
+        t: &crate::ui::kit::tokens::Tokens,
+        bounds: Rectangle,
+        key: &OccKey,
+        start: NaiveDateTime,
+        end: NaiveDateTime,
+        copy: bool,
+        resize: bool,
+    ) {
+        let d = self.data;
+        let Some(ev) = d.events.iter().find(|e| &e.key == key) else {
+            return;
+        };
+        let cols = d.cols(bounds.width);
+        let paint = Paint::new(d.color(&ev.calendar), t);
+        let mut shown = ev.clone();
+        shown.start = start;
+        shown.end = end;
+        let mut rects = span_rects(cols, d.days, start, end);
+        // A resize keeps the chip in its own column (no overlap with neighbours).
+        if resize
+            && let Some(own) = d.layout.days.iter().enumerate().find_map(|(di, day)| {
+                day.timed
+                    .iter()
+                    .find(|b| &d.events[b.key].key == key)
+                    .map(|b| chip_rect(cols, di, b))
+            })
+        {
+            for r in &mut rects {
+                r.x = own.x;
+                r.width = own.width;
+            }
+        }
+        let (items, me) = self.preview_items(key, start, end, copy);
+        let warn = travel_conflicts(&items).iter().any(|(a, _)| *a == me);
+        if let (Some(first), Some(tr)) = (rects.first(), ev.data.travel_time)
+            && d.days.contains(&start.date())
+        {
+            let h = (tr.num_minutes() as f32 / 60.0 * g::HOUR_HEIGHT).max(g::TRAVEL_MIN_HEIGHT);
+            let r = Rectangle {
+                y: first.y - h,
+                height: h,
+                ..*first
+            };
+            paint::travel(f, t, &paint, r, &shown, warn);
+        }
+        for r in &rects {
+            paint::lifted(f, t, *r);
+            paint::chip(f, t, &paint, *r, &shown, d.days.len() == 1);
+            paint::outline(f, *r, paint.hover_line, 1.0);
+        }
+        let label = if resize {
+            format!("{} · {}", format_duration_vi(end - start), paint::hhmm(end))
+        } else if copy {
+            format!("+ {} – {}", paint::hhmm(start), paint::hhmm(end))
+        } else {
+            format!("{} – {}", paint::hhmm(start), paint::hhmm(end))
+        };
+        let at = if resize {
+            rects
+                .last()
+                .map(|r| Point::new(r.x, r.y + r.height + g::CHIP_LINE + 8.0))
+        } else {
+            rects.first().map(|r| Point::new(r.x, r.y - 2.0))
+        };
+        if let Some(at) = at {
+            paint::pill(f, t, &label, at, bounds.width);
+        }
+    }
 }
 
 impl canvas::Program<GridMsg, Theme, Renderer> for BodyProgram<'_> {
-    type State = ();
+    type State = BodyState;
 
     fn update(
         &self,
-        _: &mut (),
+        state: &mut BodyState,
         event: &Event,
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> Option<Action<GridMsg>> {
+        let d = self.data;
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
                 let p = cursor.position_in(bounds)?;
-                let rects = self.rects(bounds.width);
-                let msg = hit(&rects, p).and_then(|i| {
-                    rects.iter().rev().find(|(k, _)| *k == i).map(|(k, r)| {
-                        let mut w = to_window(bounds, *r);
-                        w.y -= self.data.scroll_y;
-                        (*k, w)
+                let at = self.point(bounds, p)?;
+                let click = iced::advanced::mouse::Click::new(p, mouse::Button::Left, state.click);
+                state.click = Some(click);
+                state.last = Some(at);
+                state.down = true;
+                let double = matches!(click.kind(), iced::advanced::mouse::click::Kind::Double);
+                let c = d.cols(bounds.width);
+                let (target, anchor) = match press_hit(c, &d.layout.days, p) {
+                    Some((i, r, edge)) => {
+                        let e = &d.events[i];
+                        let g = Grabbed {
+                            key: e.key.clone(),
+                            start: e.start,
+                            end: e.end,
+                        };
+                        let mut w = to_window(bounds, r);
+                        w.y -= d.scroll_y;
+                        let t = if edge {
+                            PressTarget::BottomEdge(g)
+                        } else {
+                            PressTarget::Chip(g)
+                        };
+                        (t, Some(w))
+                    }
+                    None => (PressTarget::Empty, None),
+                };
+                Some(
+                    Action::publish(GridMsg::Press {
+                        target,
+                        at,
+                        anchor,
+                        double,
                     })
-                });
-                Some(Action::publish(GridMsg::Select(msg)).and_capture())
+                    .and_capture(),
+                )
+            }
+            Event::Mouse(mouse::Event::CursorMoved { .. }) if state.down => {
+                let at = self.point(bounds, Self::local(bounds, cursor)?)?;
+                state.last = Some(at);
+                Some(Action::publish(GridMsg::Drag(at)))
             }
             Event::Mouse(mouse::Event::CursorMoved { .. }) => Some(Action::request_redraw()),
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) if state.down => {
+                state.down = false;
+                let at = Self::local(bounds, cursor)
+                    .and_then(|p| self.point(bounds, p))
+                    .or(state.last)?;
+                Some(Action::publish(GridMsg::Release(at)).and_capture())
+            }
             _ => None,
         }
     }
 
     fn draw(
         &self,
-        _: &(),
+        _: &BodyState,
         renderer: &Renderer,
         theme: &Theme,
         bounds: Rectangle,
@@ -174,7 +360,8 @@ impl canvas::Program<GridMsg, Theme, Renderer> for BodyProgram<'_> {
                     let ev = &d.events[b.key];
                     let p = Paint::new(d.color(&ev.calendar), t);
                     if let Some(tr) = travel_rect(cols, di, b) {
-                        paint::travel(frame, t, &p, tr, ev);
+                        let warn = d.warnings.contains_key(&b.key);
+                        paint::travel(frame, t, &p, tr, ev, warn);
                     }
                     paint::chip(frame, t, &p, chip_rect(cols, di, b), ev, d.days.len() == 1);
                 }
@@ -183,12 +370,47 @@ impl canvas::Program<GridMsg, Theme, Renderer> for BodyProgram<'_> {
 
         let mut overlay = Frame::new(renderer, bounds.size());
         let rects = self.rects(bounds.width);
+        let preview = d.gesture.preview();
+
+        // The original chip fades while it moves (not for a copy).
+        let fading = match &preview {
+            Some(Preview::Move {
+                key, copy: false, ..
+            })
+            | Some(Preview::Resize { key, .. }) => Some(*key),
+            _ => None,
+        };
+        if let Some(key) = fading {
+            for (di, day) in d.layout.days.iter().enumerate() {
+                for b in day.timed.iter().filter(|b| &d.events[b.key].key == key) {
+                    if let Some(tr) = travel_rect(cols, di, b) {
+                        paint::fade(&mut overlay, t, tr);
+                    }
+                    paint::fade(&mut overlay, t, chip_rect(cols, di, b));
+                }
+            }
+        }
+
+        let creating = match &preview {
+            Some(Preview::Create { start, end }) => Some((*start, *end)),
+            _ => d.pending_create,
+        };
+        if let Some((s, e)) = creating {
+            let label = format!("{} – {}", paint::hhmm(s), paint::hhmm(e));
+            for r in span_rects(cols, d.days, s, e) {
+                paint::region(&mut overlay, t, r, &label);
+            }
+        }
+
         if let Some(i) = d.selected_index()
+            && preview.is_none()
             && let Some((_, r)) = rects.iter().find(|(k, _)| *k == i)
         {
             paint::outline(&mut overlay, *r, t.focus_outline, 2.0);
         }
-        if let Some(p) = cursor.position_in(bounds)
+        let pointer = cursor.position_in(bounds);
+        if d.gesture.is_idle()
+            && let Some(p) = pointer
             && let Some(i) = hit(&rects, p)
             && let Some((_, r)) = rects.iter().find(|(k, _)| *k == i)
         {
@@ -206,18 +428,75 @@ impl canvas::Program<GridMsg, Theme, Renderer> for BodyProgram<'_> {
                 y,
             );
         }
+
+        match &preview {
+            Some(Preview::Move {
+                key,
+                start,
+                end,
+                copy,
+            }) => self.draw_preview(&mut overlay, t, bounds, key, *start, *end, *copy, false),
+            Some(Preview::Resize { key, start, end }) => {
+                self.draw_preview(&mut overlay, t, bounds, key, *start, *end, false, true)
+            }
+            Some(Preview::Refused { reason, at }) => {
+                paint::tooltip(
+                    &mut overlay,
+                    t,
+                    reason,
+                    Point::new(at.x, at.y),
+                    bounds.size(),
+                );
+            }
+            _ => {}
+        }
+
+        // TRV-3: hovering a warning strip names the event it runs into.
+        if d.gesture.is_idle()
+            && let Some(p) = pointer
+        {
+            'outer: for (di, day) in d.layout.days.iter().enumerate() {
+                for b in &day.timed {
+                    if let (Some(prev), Some(tr)) =
+                        (d.warnings.get(&b.key), travel_rect(cols, di, b))
+                        && tr.contains(p)
+                    {
+                        let name = &d.events[*prev].data.summary;
+                        let label = format!("Thời gian di chuyển chồng lên “{name}”");
+                        paint::tooltip(&mut overlay, t, &label, p, bounds.size());
+                        break 'outer;
+                    }
+                }
+            }
+        }
         vec![base, overlay.into_geometry()]
     }
 
     fn mouse_interaction(
         &self,
-        _: &(),
+        _: &BodyState,
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> mouse::Interaction {
-        match cursor.position_in(bounds) {
-            Some(p) if hit(&self.rects(bounds.width), p).is_some() => mouse::Interaction::Pointer,
-            _ => mouse::Interaction::default(),
+        match self.data.gesture {
+            Gesture::Moving { copy: true, .. } => return mouse::Interaction::Copy,
+            Gesture::Moving { .. } => return mouse::Interaction::Grabbing,
+            Gesture::Resizing { .. } => return mouse::Interaction::ResizingVertically,
+            Gesture::Creating { .. } => return mouse::Interaction::Crosshair,
+            Gesture::Refused { .. } => return mouse::Interaction::NotAllowed,
+            Gesture::Idle | Gesture::Pressed { .. } => {}
+        }
+        let Some(p) = cursor.position_in(bounds) else {
+            return mouse::Interaction::default();
+        };
+        let c = self.data.cols(bounds.width);
+        match press_hit(c, &self.data.layout.days, p) {
+            Some((i, _, edge)) => match self.data.locks.get(i).copied().flatten() {
+                Some(SAVING) => mouse::Interaction::Progress,
+                None if edge => mouse::Interaction::ResizingVertically,
+                _ => mouse::Interaction::Pointer,
+            },
+            None => mouse::Interaction::default(),
         }
     }
 }

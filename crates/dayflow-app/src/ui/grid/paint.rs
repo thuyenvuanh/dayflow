@@ -7,6 +7,7 @@ use iced::{Color, Pixels, Point, Rectangle, Size, alignment};
 
 use crate::display::DisplayEvent;
 use crate::ui::kit::calendar::CalendarPaint;
+use crate::ui::kit::icon::Icon;
 use crate::ui::kit::metrics::{RADIUS_SMALL, alpha, grid as g};
 use crate::ui::kit::tokens::Tokens;
 use crate::ui::kit::typography;
@@ -181,32 +182,164 @@ fn round(r: Rectangle) -> Path {
     Path::rounded_rectangle(r.position(), r.size(), RADIUS_SMALL.into())
 }
 
-/// Striped travel strip with its duration label.
-pub fn travel(frame: &mut Frame, t: &Tokens, p: &CalendarPaint, r: Rectangle, e: &DisplayEvent) {
-    let _ = t;
-    frame.fill(&round(r), p.stripe);
-    // Lines are cut to the strip by hand: `with_clip` would make a separate
-    // clipped mesh, and iced_wgpu 0.14.0 loses track of its index buffer when it
-    // skips such a mesh outside the viewport, so later chips vanish on scroll.
-    for (a, b) in hatch_segments(r, g::DASH * 4.0) {
-        frame.stroke(
-            &Path::line(a, b),
-            Stroke::default().with_color(p.stripe).with_width(2.0),
-        );
-    }
+/// Striped travel strip with its duration label; `warn` = it runs into the
+/// event before (TRV-3): attention tint, dashed border, alert icon.
+pub fn travel(
+    frame: &mut Frame,
+    t: &Tokens,
+    p: &CalendarPaint,
+    r: Rectangle,
+    e: &DisplayEvent,
+    warn: bool,
+) {
+    let mut x = r.x + g::CHIP_PAD_X;
+    let label_color = if warn {
+        frame.fill(&round(r), t.bg_attention_muted);
+        dashed_rect(frame, r, t.border_attention_emphasis);
+        let s = g::CHIP_TEXT;
+        let y = r.y + (r.height - s).max(0.0) / 2.0;
+        if r.height >= s && r.width > s + g::CHIP_PAD_X * 2.0 {
+            frame.draw_svg(
+                Rectangle::new(Point::new(x, y), Size::new(s, s)),
+                iced::advanced::svg::Svg::new(iced::advanced::svg::Handle::from_memory(
+                    Icon::Alert.bytes(),
+                ))
+                .color(t.fg_attention),
+            );
+            x += s + 4.0;
+        }
+        t.fg_attention
+    } else {
+        frame.fill(&round(r), p.stripe);
+        // Lines are cut to the strip by hand: `with_clip` would make a separate
+        // clipped mesh, and iced_wgpu 0.14.0 loses track of its index buffer when it
+        // skips such a mesh outside the viewport, so later chips vanish on scroll.
+        for (a, b) in hatch_segments(r, g::DASH * 4.0) {
+            frame.stroke(
+                &Path::line(a, b),
+                Stroke::default().with_color(p.stripe).with_width(2.0),
+            );
+        }
+        alpha(p.bar, 1.0)
+    };
     if let Some(d) = e.data.travel_time {
         let label = format_duration_vi(d);
-        let c = alpha(p.bar, 1.0);
         text(
             frame,
             &label,
-            Point::new(
-                r.x + g::CHIP_PAD_X,
-                r.y + (r.height - g::CHIP_LINE).max(0.0) / 2.0,
-            ),
-            c,
+            Point::new(x, r.y + (r.height - g::CHIP_LINE).max(0.0) / 2.0),
+            label_color,
             g::CHIP_TEXT,
-            false,
+            warn,
+            r.x + r.width - x - g::CHIP_PAD_X,
+            iced::Alignment::Start,
+        );
+    }
+}
+
+/// 1px dashed outline (straight corners: dashes on a rounded path look broken).
+fn dashed_rect(frame: &mut Frame, r: Rectangle, color: Color) {
+    frame.stroke(
+        &Path::rectangle(
+            Point::new(r.x + 0.5, r.y + 0.5),
+            Size::new(r.width - 1.0, r.height - 1.0),
+        ),
+        Stroke {
+            line_dash: LineDash {
+                segments: &[g::DASH, g::DASH],
+                offset: 0,
+            },
+            ..Stroke::default().with_color(color).with_width(1.0)
+        },
+    );
+}
+
+/// The original chip while it is being moved: page color over it (≈ 40% left).
+pub fn fade(frame: &mut Frame, t: &Tokens, r: Rectangle) {
+    frame.fill(&round(r), alpha(t.bg_default, 0.6));
+}
+
+/// Drop shadow under a dragged preview.
+pub fn lifted(frame: &mut Frame, t: &Tokens, r: Rectangle) {
+    let s = Rectangle {
+        x: r.x + 1.0,
+        y: r.y + 3.0,
+        ..r
+    };
+    frame.fill(&round(s), t.shadow);
+    // Chip tints are translucent: an opaque base keeps the shadow at the edges.
+    frame.fill(&round(r), t.bg_default);
+}
+
+/// Dark floating label ("14:15 – 15:15"), its bottom-left at `at`, kept inside `width`.
+pub fn pill(frame: &mut Frame, t: &Tokens, label: &str, at: Point, width: f32) {
+    let w = measure(label, g::CHIP_TEXT, true) + g::CHIP_PAD_X * 2.0;
+    let h = g::CHIP_LINE + 6.0;
+    let x = at.x.min(width - w - 2.0).max(g::TIME_COLUMN);
+    let y = (at.y - h).max(0.0);
+    frame.fill(
+        &Path::rounded_rectangle(Point::new(x, y), Size::new(w, h), RADIUS_SMALL.into()),
+        t.bg_emphasis,
+    );
+    text(
+        frame,
+        label,
+        Point::new(x + g::CHIP_PAD_X, y + 3.0),
+        t.fg_on_emphasis,
+        g::CHIP_TEXT,
+        true,
+        w,
+        iced::Alignment::Start,
+    );
+}
+
+/// Tooltip drawn in the canvas (the strip under it is canvas too), below-right
+/// of the pointer and kept inside `bounds`.
+pub fn tooltip(frame: &mut Frame, t: &Tokens, label: &str, near: Point, bounds: Size) {
+    let w = (measure(label, g::CHIP_TEXT, false) + g::CHIP_PAD_X * 2.0).min(bounds.width);
+    let h = g::CHIP_LINE + 8.0;
+    let x = (near.x + 12.0).min(bounds.width - w - 2.0).max(0.0);
+    let mut y = near.y + 18.0;
+    if y + h > bounds.height {
+        y = near.y - h - 8.0;
+    }
+    frame.fill(
+        &Path::rounded_rectangle(Point::new(x, y), Size::new(w, h), RADIUS_SMALL.into()),
+        t.bg_emphasis,
+    );
+    text(
+        frame,
+        label,
+        Point::new(x + g::CHIP_PAD_X, y + 4.0),
+        t.fg_on_emphasis,
+        g::CHIP_TEXT,
+        false,
+        w,
+        iced::Alignment::Start,
+    );
+}
+
+/// INT-6 selection: accent-muted area, accent border, "10:00 – 11:30".
+pub fn region(frame: &mut Frame, t: &Tokens, r: Rectangle, label: &str) {
+    frame.fill(&round(r), t.bg_accent_muted);
+    frame.stroke(
+        &Path::rounded_rectangle(
+            Point::new(r.x + 0.5, r.y + 0.5),
+            Size::new(r.width - 1.0, r.height - 1.0),
+            RADIUS_SMALL.into(),
+        ),
+        Stroke::default()
+            .with_color(t.border_accent_emphasis)
+            .with_width(1.0),
+    );
+    if r.height >= g::CHIP_LINE {
+        text(
+            frame,
+            label,
+            Point::new(r.x + g::CHIP_PAD_X, r.y + g::CHIP_PAD_Y),
+            t.fg_accent,
+            g::CHIP_TEXT,
+            true,
             r.width - g::CHIP_PAD_X * 2.0,
             iced::Alignment::Start,
         );

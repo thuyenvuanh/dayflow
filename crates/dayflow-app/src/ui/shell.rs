@@ -264,6 +264,32 @@ pub fn status_banner<'a>(app: &'a Dayflow, m: &'a MainState) -> Option<Element<'
     )
 }
 
+/// INT-1: shortcuts for the selected event, bottom-left of the grid.
+pub fn shortcut_hint<'a>() -> Element<'a, Message> {
+    use super::kit::blankslate::keybinding_hint;
+    let item = |keys: &'a [&'a str], label: &'a str| {
+        row![
+            keybinding_hint(keys),
+            ty::small(label).style(surface::muted)
+        ]
+        .spacing(metrics::SPACE_1)
+        .align_y(iced::Center)
+    };
+    container(
+        row![
+            item(&["Enter"], "Sửa"),
+            item(&["Delete"], "Xoá"),
+            item(&["Ctrl", "D"], "Nhân bản"),
+            item(&["Esc"], "Bỏ chọn"),
+        ]
+        .spacing(metrics::SPACE_4)
+        .align_y(iced::Center),
+    )
+    .padding([metrics::SPACE_1, metrics::SPACE_2])
+    .style(surface::floating)
+    .into()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

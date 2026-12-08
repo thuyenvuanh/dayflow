@@ -151,4 +151,11 @@ set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug
 - Headless screenshots: install `mesa-vulkan-drivers` and run with
   `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json` (wgpu on lavapipe);
   the tiny-skia fallback draws tall dialogs' shadows over their content.
-- Next: `planning-interactions`.
+- 2026-12-08: PRP `planning-interactions` implemented (M4): `ui/grid/interaction.rs`
+  (pure gesture machine, state in `MainState.gesture`), drag move/resize/copy
+  (`Alt` or `Ctrl`), click-drag and double-click to create, auto-scroll, `Ctrl+D`,
+  `Delete`/`N`/`Enter`/`Esc`, Tab walks events (`FocusStop::Grid`), TRV-3
+  `layout::travel_conflicts`, `app/drag.rs`. Drag writes are `Origin::Quick`
+  (optimistic, notice on failure); an event being saved cannot be dragged (Q6).
+  Pending owner check on Windows (Alt menu, spike S2).
+- Next: `plan-mode` (ask owner PRP Q5 "still needed?" first).

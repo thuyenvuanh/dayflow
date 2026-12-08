@@ -50,8 +50,10 @@ impl Kind {
 pub struct Job {
     pub origin: Origin,
     pub kind: Kind,
-    /// The resource before the write (`None` for a create).
+    /// The resource before the write (`None` for a create, even a duplicate).
     pub before: Option<EventResource>,
+    /// The resource `op` was prepared from (the source of a duplicate), for "Thử lại".
+    pub source: Option<EventResource>,
     /// What was asked, kept for "Thử lại".
     pub op: SaveOp,
     /// V9: move to this calendar once the edit succeeded.
@@ -210,8 +212,10 @@ impl Writes {
         };
         let kind = Kind::of(&op);
         let id = self.pending.next_op();
-        let no_etag =
-            current.is_some_and(|c| c.etag.as_deref().is_none_or(|e| e.trim().is_empty()));
+        // A duplicate only reads its source: it needs no ETag, and the source
+        // is not replaced, hidden or removed by the write (X5).
+        let before = if kind == Kind::Create { None } else { current };
+        let no_etag = before.is_some_and(|c| c.etag.as_deref().is_none_or(|e| e.trim().is_empty()));
         let send = if no_etag {
             Send::SaveOp {
                 current: current.cloned().map(Box::new),
@@ -219,7 +223,7 @@ impl Writes {
             }
         } else {
             let prepared = prepare(current, &op, &ctx)?;
-            self.pending.begin(id, current, prepared.after.clone());
+            self.pending.begin(id, before, prepared.after.clone());
             Send::Prepared(Box::new(prepared))
         };
         self.jobs.insert(
@@ -227,7 +231,8 @@ impl Writes {
             Job {
                 origin,
                 kind,
-                before: current.cloned(),
+                before: before.cloned(),
+                source: current.cloned(),
                 op,
                 then_move,
             },
@@ -309,7 +314,7 @@ impl Writes {
                     kind: job.kind,
                     retry: failure
                         .retryable()
-                        .then(|| (job.op.clone(), job.before.clone().map(Box::new))),
+                        .then(|| (job.op.clone(), job.source.clone().map(Box::new))),
                     failure,
                 }
             }

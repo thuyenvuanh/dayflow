@@ -68,6 +68,13 @@ pub mod grid {
     pub const DAY_BADGE: f32 = 24.0;
     /// Dashed 30-minute line: dash and gap.
     pub const DASH: f32 = 3.0;
+    /// INT-3: bottom grab zone of a chip; short (15-minute) chips get less.
+    pub const EDGE_GRAB: f32 = 6.0;
+    pub const EDGE_GRAB_SHORT: f32 = 4.0;
+    /// INT-2: a drag this close to the top/bottom of the body scrolls it...
+    pub const AUTOSCROLL_EDGE: f32 = 32.0;
+    /// ...by this much per frame.
+    pub const AUTOSCROLL_STEP: f32 = 8.0;
 }
 
 pub fn alpha(c: Color, a: f32) -> Color {
