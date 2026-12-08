@@ -158,4 +158,9 @@ set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug
   `layout::travel_conflicts`, `app/drag.rs`. Drag writes are `Origin::Quick`
   (optimistic, notice on failure); an event being saved cannot be dragged (Q6).
   Pending owner check on Windows (Alt menu, spike S2).
-- Next: `plan-mode` (ask owner PRP Q5 "still needed?" first).
+- 2026-12-08: PRP `plan-mode` implemented (M5, PLAN-1..4): `core::plan`
+  (`plan_today` 04:00 cutoff, `day_summary`, reminder), `Cols::plan` (fixed
+  read-only "Hôm nay" column + own time column), `app/plan.rs` + `ui/plan.rs`
+  (key `P`, `1`/`3`, `[`, `Esc`; drag today -> tomorrow copies; `[plan] reminder`
+  banner). Pending owner check on Windows (PRP "Thủ công").
+- Next: all PRPs implemented; waiting for owner checks on Windows.

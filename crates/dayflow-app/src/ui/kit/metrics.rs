@@ -75,6 +75,12 @@ pub mod grid {
     pub const AUTOSCROLL_EDGE: f32 = 32.0;
     /// ...by this much per frame.
     pub const AUTOSCROLL_STEP: f32 = 8.0;
+    /// Plan mode: "Hôm nay" column, its own time column included (PLAN-1 design).
+    pub const PLAN_TODAY_WIDTH: f32 = 300.0;
+    /// Plan mode: "Hôm nay" collapsed to a strip.
+    pub const PLAN_COLLAPSED_WIDTH: f32 = 44.0;
+    /// Plan mode: row of column titles above the all-day strip.
+    pub const PLAN_TITLE_HEIGHT: f32 = 56.0;
 }
 
 pub fn alpha(c: Color, a: f32) -> Color {

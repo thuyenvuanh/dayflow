@@ -1,6 +1,6 @@
 # PRP: Plan mode (hôm nay → ngày mai)
 
-Status: approved 2026-12-08 (owner duyệt Q1–Q7 theo cột "Đề xuất"; Q5 = có làm). Đã rà lại theo code `planning-interactions` (PR #28) ngày 2026-12-08, xem "Cập nhật sau planning-interactions" (Y1–Y14, câu hỏi mới Q6–Q7). P1: làm sau khi M2–M4 xong và owner đã dùng thật một thời gian.
+Status: implemented 2026-12-08 (chờ owner kiểm trên Windows, xem "Kết quả triển khai"). Approved 2026-12-08 (owner duyệt Q1–Q7 theo cột "Đề xuất"; Q5 = có làm). Đã rà lại theo code `planning-interactions` (PR #28) ngày 2026-12-08, xem "Cập nhật sau planning-interactions" (Y1–Y14, câu hỏi mới Q6–Q7). P1: làm sau khi M2–M4 xong và owner đã dùng thật một thời gian.
 PRD ref: P1 "Plan mode"; user story 7; định vị "nghi thức lên kế hoạch buổi tối"
 Features: PLAN-1, PLAN-2, PLAN-3, PLAN-4
 Milestone: M5 (P1). Cỡ: ~1 tuần, 1 PR. Cần `planning-interactions` xong trước.
@@ -196,3 +196,38 @@ hoạt động trên cột kế hoạch; `N` tạo ở ngày mai.
 | Q5 | **Owner chốt**: sau khi dùng M4 một thời gian, Plan mode vẫn cần không, hay week view + phím tắt đã đủ? | Hỏi lại trước khi bắt đầu PRP này |
 | Q6 | **Owner chốt** (thêm 2026-12-08, Y12): design PLAN-1 không có dải "Cả ngày". Event cả ngày (sinh nhật, nghỉ phép) của hôm nay/mai hiện ở đâu? | Một dải "Cả ngày" mỏng dưới tiêu đề mỗi cột (như week view, tối đa 2 hàng + "+N"); không tính vào "Đã xếp" |
 | Q7 | **Owner chốt** (thêm 2026-12-08, Y10): nhắc giờ lên kế hoạch hiện bằng banner nằm yên tới khi bấm, thay vì notice tự tắt 6 giây? | Banner nằm yên |
+
+## Kết quả triển khai (2026-12-08)
+
+Code theo bảng Y1–Y14 và Q1–Q7 mặc định. Tóm tắt:
+
+| Phần | Ở đâu |
+|---|---|
+| `plan_today` (ranh giới 04:00), `day_summary` (hợp khoảng, travel, cảnh báo), nhãn "Đã xếp…", `parse_reminder`/`reminder_due` | `dayflow-core/src/plan.rs` (6 test) |
+| `[ui] plan_today_collapsed`, `plan_days`; `[plan] reminder` (không ghi ra file khi trống) | `dayflow-core/src/config.rs` (+1 test) |
+| Lưới chia cột không đều: `Cols::plan` (cột "Hôm nay" 300px có cột giờ riêng), `editable`, `column_at`; dải cả ngày tách ở cột giờ thứ hai | `ui/grid/model.rs` (+2 test) |
+| Cột chỉ xem trong máy trạng thái: kéo ra = copy, thả vào = huỷ, mép dưới = thân chip, ô trống = "Chỉ xem" | `ui/grid/interaction.rs` (+1 test) |
+| Vào/ra, ngày, phím `P`/`1`/`3`/`[`/`Esc`, focus riêng, cuộn tới 1 giờ trước event đầu của mai, `Ctrl+D` hôm nay → mai, chặn Sửa/Xoá ở hôm nay, banner nhắc giờ | `app/plan.rs` (+2 test), test tích hợp `app/tests.rs` (+5 test) |
+| Header Plan, tiêu đề cột + tổng (cập nhật theo preview khi kéo), dải "Hôm nay" thu gọn chữ dọc, banner nhắc | `ui/plan.rs` (+1 test) |
+| Nút "Lên kế hoạch" ở header; popover "Nhân bản sang mai"; thanh gợi ý phím cho event chỉ xem | `ui/shell.rs`, `ui/event_popover.rs` |
+
+Khác với mô tả ở trên (cố ý, nhỏ):
+
+- Cột "Hôm nay" rộng **300px** (theo ảnh design 1440px), không phải 360px.
+- "Đã xếp" chỉ tính lịch đang hiện (lịch bị ẩn ở sidebar không tính).
+- Bấm "N cảnh báo di chuyển" cuộn tới dải travel đầu tiên; **chưa** nháy viền.
+- `P` khi đang ở Plan = thoát (như "Xong"). Trong Plan: mũi tên trái/phải,
+  `T`/`D`/`W` không làm gì. `N` tạo ở ngày mai 09:00.
+- Event bắt đầu trước 00:00 ngày mai = "của hôm nay": popover chỉ có
+  "Nhân bản sang mai", `Enter`/`Delete` bị bỏ qua, `Ctrl+D` copy sang mai cùng giờ.
+- Nhắc giờ: kiểm mỗi phút và lúc mở app; banner Info dưới header tuần, có "Mở"
+  và nút đóng, tự ẩn sau nửa đêm; đang ở Plan lúc tới giờ thì coi như đã nhắc.
+  Giờ sai định dạng: bỏ qua và ghi log.
+- Chưa chụp được bản dark: app chưa có công tắc theme (P1-DARK).
+
+Đã chạy headless với Radicale (Xvfb + lavapipe): vào bằng `P` và nút banner,
+"3 ngày tới", thu gọn/mở "Hôm nay", kéo từ hôm nay sang mai (tổng cập nhật
+khi đang kéo), "Nhân bản sang mai" trong popover, `Esc` về đúng tuần; server
+nhận đúng hai bản copy. Ảnh ở `docs/images/plan/`.
+
+Chờ owner (Windows, lịch thật): checklist "Thủ công" ở trên (một tuần dùng thật).

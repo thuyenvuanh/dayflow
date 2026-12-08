@@ -129,7 +129,10 @@ impl Dayflow {
         if m.modal_open() || write_blocker(m).is_some() || fallback {
             return Task::none();
         }
-        let day = if m.days.contains(&today) {
+        // Plan mode creates on tomorrow (PRP section 7).
+        let day = if let Some(p) = &m.plan {
+            p.tomorrow()
+        } else if m.days.contains(&today) {
             today
         } else {
             m.days.first().copied().unwrap_or(today)
@@ -168,7 +171,7 @@ impl Dayflow {
         let Some(key) = m.selected.clone() else {
             return Task::none();
         };
-        if m.modal_open() || m.edit_blocker(&key).is_some() {
+        if m.modal_open() || m.edit_blocker(&key).is_some() || m.plan_read_only(&key) {
             return Task::none();
         }
         let Some(res) = m.resource(&key.href).cloned() else {
@@ -247,7 +250,7 @@ impl Dayflow {
             let Some(key) = m.selected.clone() else {
                 return Task::none();
             };
-            if m.modal_open() || m.edit_blocker(&key).is_some() {
+            if m.modal_open() || m.edit_blocker(&key).is_some() || m.plan_read_only(&key) {
                 return Task::none();
             }
             match m.resource(&key.href) {

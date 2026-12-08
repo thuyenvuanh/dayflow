@@ -212,6 +212,10 @@ pub fn header<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
                 usize::from(view == ViewKind::Week),
             ),
             space::horizontal(),
+            button_with::<Message>("Lên kế hoạch")
+                .icon(Icon::Calendar)
+                .on_press(Message::Plan(crate::app::PlanMsg::Toggle))
+                .focused(app.main_ring(FocusStop::PlanOpen)),
             create,
             refresh,
         ]
@@ -265,7 +269,8 @@ pub fn status_banner<'a>(app: &'a Dayflow, m: &'a MainState) -> Option<Element<'
 }
 
 /// INT-1: shortcuts for the selected event, bottom-left of the grid.
-pub fn shortcut_hint<'a>() -> Element<'a, Message> {
+/// `read_only`: Plan mode's "Hôm nay" (only the copy to tomorrow).
+pub fn shortcut_hint<'a>(read_only: bool) -> Element<'a, Message> {
     use super::kit::blankslate::keybinding_hint;
     let item = |keys: &'a [&'a str], label: &'a str| {
         row![
@@ -275,19 +280,23 @@ pub fn shortcut_hint<'a>() -> Element<'a, Message> {
         .spacing(metrics::SPACE_1)
         .align_y(iced::Center)
     };
-    container(
+    let items = if read_only {
+        row![
+            item(&["Ctrl", "D"], "Nhân bản sang mai"),
+            item(&["Esc"], "Bỏ chọn"),
+        ]
+    } else {
         row![
             item(&["Enter"], "Sửa"),
             item(&["Delete"], "Xoá"),
             item(&["Ctrl", "D"], "Nhân bản"),
             item(&["Esc"], "Bỏ chọn"),
         ]
-        .spacing(metrics::SPACE_4)
-        .align_y(iced::Center),
-    )
-    .padding([metrics::SPACE_1, metrics::SPACE_2])
-    .style(surface::floating)
-    .into()
+    };
+    container(items.spacing(metrics::SPACE_4).align_y(iced::Center))
+        .padding([metrics::SPACE_1, metrics::SPACE_2])
+        .style(surface::floating)
+        .into()
 }
 
 #[cfg(test)]

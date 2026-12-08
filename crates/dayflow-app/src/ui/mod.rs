@@ -6,5 +6,6 @@ pub mod event_popover;
 pub mod form;
 pub mod grid;
 pub mod kit;
+pub mod plan;
 pub mod setup;
 pub mod shell;

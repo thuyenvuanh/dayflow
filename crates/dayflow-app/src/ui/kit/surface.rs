@@ -76,3 +76,34 @@ pub fn floating(theme: &Theme) -> container::Style {
         ..container::Style::default()
     }
 }
+
+/// 1px vertical divider in `borderColor-default` (Plan mode columns).
+pub fn divider_v<'a, M: 'a>() -> iced::Element<'a, M> {
+    container(iced::widget::column![])
+        .width(1)
+        .height(iced::Length::Fill)
+        .style(|theme: &Theme| container::Style {
+            background: Some(Background::Color(tokens(theme).border_default)),
+            ..container::Style::default()
+        })
+        .into()
+}
+
+/// 1px horizontal divider in `borderColor-default`.
+pub fn divider_h<'a, M: 'a>() -> iced::Element<'a, M> {
+    container(iced::widget::column![])
+        .width(iced::Length::Fill)
+        .height(1)
+        .style(|theme: &Theme| container::Style {
+            background: Some(Background::Color(tokens(theme).border_default)),
+            ..container::Style::default()
+        })
+        .into()
+}
+
+/// `fgColor-attention` text (travel warnings).
+pub fn attention(theme: &Theme) -> text::Style {
+    text::Style {
+        color: Some(tokens(theme).fg_attention),
+    }
+}

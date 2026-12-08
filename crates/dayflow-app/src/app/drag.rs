@@ -217,17 +217,16 @@ impl Dayflow {
         let Some(ev) = m.events.iter().find(|e| e.key == key) else {
             return Task::none();
         };
+        // Plan mode: a copy of a "Hôm nay" event goes to tomorrow.
+        let shift = m.plan_copy_shift(&key);
+        let (start, end) = (ev.start + shift, ev.end + shift);
         let timing = if ev.all_day {
             Some(Timing::AllDay {
-                first: ev.start.date(),
-                last: (ev.end - TimeDelta::days(1)).date().max(ev.start.date()),
+                first: start.date(),
+                last: (end - TimeDelta::days(1)).date().max(start.date()),
             })
         } else {
-            FormWhen::Timed {
-                start: ev.start,
-                end: ev.end,
-            }
-            .to_timing(&tz)
+            FormWhen::Timed { start, end }.to_timing(&tz)
         };
         let (Some(timing), Some(current)) = (timing, m.resource(&key.href).cloned()) else {
             return Task::none();
@@ -295,10 +294,15 @@ impl Dayflow {
             return false;
         }
         // Entering the grid from the stop before / after it.
-        let entering = if back {
-            m.focus.current().is_none() || m.focus.current() == Some(FocusStop::Gear.id())
+        let (first, before) = if m.plan.is_some() {
+            (FocusStop::PlanToday, FocusStop::PlanDone)
         } else {
-            m.focus.current() == Some(FocusStop::Refresh.id())
+            (FocusStop::Gear, FocusStop::Refresh)
+        };
+        let entering = if back {
+            m.focus.current().is_none() || m.focus.current() == Some(first.id())
+        } else {
+            m.focus.current() == Some(before.id())
         };
         if entering && n > 0 {
             let i = if back { n - 1 } else { 0 };

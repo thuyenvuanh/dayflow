@@ -5,6 +5,7 @@ use iced::advanced::text::{self as adv, Paragraph as _};
 use iced::widget::canvas::{self, Frame, LineDash, Path, Stroke};
 use iced::{Color, Pixels, Point, Rectangle, Size, alignment};
 
+use super::model::Cols;
 use crate::display::DisplayEvent;
 use crate::ui::kit::calendar::CalendarPaint;
 use crate::ui::kit::icon::Icon;
@@ -123,57 +124,76 @@ pub fn time_range_label(e: &DisplayEvent) -> String {
     format!("{} – {}{}", hhmm(e.start), hhmm(e.end), suffix)
 }
 
-/// Hour lines, 30-minute dashes and the off-hours tint.
-pub fn background(frame: &mut Frame, t: &Tokens, width: f32, ndays: usize, day_w: f32) {
+/// Hour lines, 30-minute dashes, the off-hours tint and the hour labels of
+/// every time column (two in Plan mode).
+pub fn background(frame: &mut Frame, t: &Tokens, cols: Cols) {
     let height = g::HOUR_HEIGHT * 24.0;
-    // Outside working hours.
-    for (from, to) in [(0, g::WORK_START_HOUR), (g::WORK_END_HOUR, 24)] {
-        frame.fill_rectangle(
-            Point::new(g::TIME_COLUMN, f32::from(from) * g::HOUR_HEIGHT),
-            Size::new(
-                width - g::TIME_COLUMN,
-                f32::from(to - from) * g::HOUR_HEIGHT,
-            ),
-            t.bg_inset,
-        );
-    }
-    for h in 0..24u16 {
-        let y = f32::from(h) * g::HOUR_HEIGHT;
-        if h > 0 {
-            frame.stroke(
-                &Path::line(Point::new(g::TIME_COLUMN, y), Point::new(width, y)),
-                Stroke::default()
-                    .with_color(t.border_default)
-                    .with_width(1.0),
-            );
-            text(
-                frame,
-                &format!("{h:02}:00"),
-                Point::new(g::TIME_COLUMN - g::CHIP_PAD_X, y - g::CHIP_LINE / 2.0),
-                t.fg_muted,
-                g::HOUR_LABEL_TEXT,
-                false,
-                g::TIME_COLUMN,
-                iced::Alignment::End,
+    let width = cols.width;
+    let gutters = cols.gutters();
+    // Day areas: from the end of each time column to the next time column.
+    let areas: Vec<(f32, f32)> = gutters
+        .iter()
+        .enumerate()
+        .map(|(i, x)| {
+            let end = gutters.get(i + 1).copied().unwrap_or(width);
+            (x + g::TIME_COLUMN, end)
+        })
+        .collect();
+    for &(x0, x1) in &areas {
+        // Outside working hours.
+        for (from, to) in [(0, g::WORK_START_HOUR), (g::WORK_END_HOUR, 24)] {
+            frame.fill_rectangle(
+                Point::new(x0, f32::from(from) * g::HOUR_HEIGHT),
+                Size::new(x1 - x0, f32::from(to - from) * g::HOUR_HEIGHT),
+                t.bg_inset,
             );
         }
-        let half = y + g::HOUR_HEIGHT / 2.0;
-        frame.stroke(
-            &Path::line(Point::new(g::TIME_COLUMN, half), Point::new(width, half)),
-            Stroke {
-                line_dash: LineDash {
-                    segments: &[g::DASH, g::DASH],
-                    offset: 0,
+        for h in 0..24u16 {
+            let y = f32::from(h) * g::HOUR_HEIGHT;
+            if h > 0 {
+                frame.stroke(
+                    &Path::line(Point::new(x0, y), Point::new(x1, y)),
+                    Stroke::default()
+                        .with_color(t.border_default)
+                        .with_width(1.0),
+                );
+                text(
+                    frame,
+                    &format!("{h:02}:00"),
+                    Point::new(x0 - g::CHIP_PAD_X, y - g::CHIP_LINE / 2.0),
+                    t.fg_muted,
+                    g::HOUR_LABEL_TEXT,
+                    false,
+                    g::TIME_COLUMN,
+                    iced::Alignment::End,
+                );
+            }
+            let half = y + g::HOUR_HEIGHT / 2.0;
+            frame.stroke(
+                &Path::line(Point::new(x0, half), Point::new(x1, half)),
+                Stroke {
+                    line_dash: LineDash {
+                        segments: &[g::DASH, g::DASH],
+                        offset: 0,
+                    },
+                    ..Stroke::default().with_color(t.border_muted).with_width(1.0)
                 },
-                ..Stroke::default().with_color(t.border_muted).with_width(1.0)
-            },
-        );
+            );
+        }
     }
-    for i in 0..=ndays {
-        let x = g::TIME_COLUMN + day_w * i as f32;
+    let mut lines: Vec<f32> = (0..cols.ndays).map(|i| cols.day_x(i)).collect();
+    lines.extend(gutters.iter().skip(1).copied());
+    lines.push(width);
+    for x in lines {
+        // The border between Plan's two halves is the stronger one.
+        let c = if gutters.contains(&x) {
+            t.border_default
+        } else {
+            t.border_muted
+        };
         frame.stroke(
             &Path::line(Point::new(x, 0.0), Point::new(x, height)),
-            Stroke::default().with_color(t.border_muted).with_width(1.0),
+            Stroke::default().with_color(c).with_width(1.0),
         );
     }
 }
