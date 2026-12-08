@@ -58,6 +58,10 @@ pub struct Actions<M> {
     pub delete: Option<M>,
     /// "Nhân bản" (INT-4, `Ctrl D`).
     pub duplicate: Option<M>,
+    /// "Nhân bản", or "Nhân bản sang mai" in Plan mode's "Hôm nay".
+    pub duplicate_label: &'static str,
+    /// Plan mode's "Hôm nay": only the copy button is shown.
+    pub read_only: bool,
     pub reason: Option<&'static str>,
 }
 
@@ -154,19 +158,24 @@ pub fn view<'a, M: 'a + Clone>(
             "Xoá"
         };
         extra += metrics::CONTROL_MEDIUM + metrics::SPACE_3;
-        col = col.push(space().height(metrics::SPACE_2)).push(
+        let copy = button_with(a.duplicate_label)
+            .icon(Icon::Copy)
+            .on_press_maybe(a.duplicate);
+        let buttons = if a.read_only {
+            row![copy]
+        } else {
             row![
                 button_with("Sửa").icon(Icon::Pencil).on_press_maybe(a.edit),
-                button_with("Nhân bản")
-                    .icon(Icon::Copy)
-                    .on_press_maybe(a.duplicate),
+                copy,
                 button_with(delete)
                     .invisible_danger()
                     .icon(Icon::Trash)
                     .on_press_maybe(a.delete),
             ]
-            .spacing(SPACE_2),
-        );
+        };
+        col = col
+            .push(space().height(metrics::SPACE_2))
+            .push(buttons.spacing(SPACE_2));
         if let Some(r) = a.reason {
             extra += 20.0;
             col = col.push(ty::small(r).style(surface::muted));

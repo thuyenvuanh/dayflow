@@ -47,6 +47,40 @@ pub struct UiState {
     /// Calendar of the last event created or moved; the default for "Tạo".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_calendar: Option<Url>,
+    /// Plan mode: the read-only "Hôm nay" column is collapsed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub plan_today_collapsed: bool,
+    /// Plan mode: planned days, 1 ("Ngày mai") or 3 ("3 ngày tới"). Anything
+    /// else reads as 1; use [`UiState::plan_days`].
+    #[serde(skip_serializing_if = "is_zero")]
+    pub plan_days: u8,
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
+}
+
+impl UiState {
+    /// Planned days of Plan mode: 1 or 3.
+    pub fn plan_days(&self) -> usize {
+        if self.plan_days == 3 { 3 } else { 1 }
+    }
+}
+
+/// `[plan]` section, edited by hand (no settings screen yet, owner Q4).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PlanConfig {
+    /// `"21:00"`: daily banner "Đến giờ lên kế hoạch cho ngày mai" while the
+    /// app is open. Empty or missing: off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reminder: Option<String>,
+}
+
+impl PlanConfig {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,6 +88,8 @@ pub struct UiState {
 pub struct AppConfig {
     pub server: Option<ServerConfig>,
     pub ui: UiState,
+    #[serde(skip_serializing_if = "PlanConfig::is_default")]
+    pub plan: PlanConfig,
 }
 
 impl AppConfig {
@@ -107,6 +143,18 @@ mod tests {
         assert_eq!(config.ui, UiState::default());
         assert_eq!(config.ui.view, ViewKind::Week);
         assert!(config.server.is_some());
+        assert_eq!(config.plan.reminder, None);
+        assert_eq!(config.ui.plan_days(), 1);
+    }
+
+    #[test]
+    fn plan_section_reads_and_default_is_not_written() {
+        let config: AppConfig =
+            toml::from_str("[plan]\nreminder = \"21:00\"\n[ui]\nplan_days = 7\n").unwrap();
+        assert_eq!(config.plan.reminder.as_deref(), Some("21:00"));
+        assert_eq!(config.ui.plan_days(), 1);
+        let text = toml::to_string_pretty(&AppConfig::default()).unwrap();
+        assert!(!text.contains("plan"), "{text}");
     }
 
     #[test]
@@ -125,6 +173,11 @@ mod tests {
                 ],
                 timezone: Some("Asia/Ho_Chi_Minh".into()),
                 last_calendar: Some(Url::parse("https://cal.example.com/alice/work/").unwrap()),
+                plan_today_collapsed: true,
+                plan_days: 3,
+            },
+            plan: PlanConfig {
+                reminder: Some("21:00".into()),
             },
         };
         config.save(&path).unwrap();

@@ -17,6 +17,8 @@ pub const THRESHOLD_PX: f32 = 4.0;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GridPoint {
     pub date: NaiveDate,
+    /// The column accepts drops and new events (not Plan mode's "Hôm nay").
+    pub editable: bool,
     pub minute: f32,
     pub x: f32,
     pub y: f32,
@@ -66,6 +68,10 @@ pub enum Gesture {
         shift: u64,
         start: NaiveDateTime,
         copy: bool,
+        /// Dragged out of a read-only column: always a copy (Plan mode).
+        force_copy: bool,
+        /// The pointer is over a read-only column: releasing cancels.
+        blocked: bool,
     },
     /// INT-3.
     Resizing { ev: Grabbed, end: NaiveDateTime },
@@ -109,6 +115,9 @@ pub enum Outcome {
         end: NaiveDateTime,
     },
 }
+
+/// Lock reason of a press on empty space in a read-only column.
+pub const READ_ONLY: &str = "Chỉ xem";
 
 /// What the overlay draws for the current gesture.
 #[derive(Debug, Clone, PartialEq)]
@@ -217,14 +226,26 @@ impl Gesture {
                 return;
             }
             let at = *at;
-            *self = match (lock, target.clone()) {
+            let read_only = !at.editable;
+            let target = match target.clone() {
+                // A read-only column has no resize: the edge is the chip.
+                PressTarget::BottomEdge(ev) if read_only => PressTarget::Chip(ev),
+                t => t,
+            };
+            *self = match (lock, target) {
                 (Some(reason), _) => Self::Refused { reason, at },
+                (None, PressTarget::Empty) if read_only => Self::Refused {
+                    reason: READ_ONLY,
+                    at,
+                },
                 (None, PressTarget::Chip(ev)) => Self::Moving {
                     grab: at.at() - ev.start,
                     shift: (at.date - ev.start.date()).num_days().max(0) as u64,
                     start: ev.start,
                     ev,
-                    copy,
+                    copy: copy || read_only,
+                    force_copy: read_only,
+                    blocked: read_only,
                 },
                 (None, PressTarget::BottomEdge(ev)) => Self::Resizing { end: ev.end, ev },
                 (None, PressTarget::Empty) => Self::Creating {
@@ -240,8 +261,11 @@ impl Gesture {
                 shift,
                 start,
                 copy: c,
+                force_copy,
+                blocked,
                 ..
             } => {
+                *blocked = !p.editable;
                 let raw = snap(p.at() - *grab);
                 // The start never goes before 00:00 of its drop day; the drop
                 // day of a part after midnight is the column minus `shift`.
@@ -249,7 +273,7 @@ impl Gesture {
                     .checked_sub_days(Days::new(*shift))
                     .unwrap_or(raw);
                 *start = raw.max(floor);
-                *c = copy;
+                *c = copy || *force_copy;
             }
             Self::Resizing { ev, end } => {
                 *end = snap(p.at()).max(ev.start + TimeDelta::minutes(SNAP_MIN));
@@ -262,8 +286,11 @@ impl Gesture {
 
     /// Alt/Ctrl pressed or released mid-drag: the preview follows (INT-5).
     pub fn set_copy(&mut self, on: bool) {
-        if let Self::Moving { copy, .. } = self {
-            *copy = on;
+        if let Self::Moving {
+            copy, force_copy, ..
+        } = self
+        {
+            *copy = on || *force_copy;
         }
     }
 
@@ -279,7 +306,7 @@ impl Gesture {
                 lock,
                 at,
             } => match target {
-                PressTarget::Empty if double && lock.is_none() => {
+                PressTarget::Empty if double && lock.is_none() && at.editable => {
                     let (start, end) = quick_range(&at);
                     Outcome::QuickCreate { start, end }
                 }
@@ -290,9 +317,13 @@ impl Gesture {
                 target => Outcome::Click { target, anchor },
             },
             Self::Moving {
-                ev, start, copy, ..
+                ev,
+                start,
+                copy,
+                blocked,
+                ..
             } => {
-                if start == ev.start {
+                if start == ev.start || blocked {
                     return Outcome::None;
                 }
                 Outcome::Commit(Drop {
@@ -331,6 +362,7 @@ impl Gesture {
 
     pub fn preview(&self) -> Option<Preview<'_>> {
         match self {
+            Self::Moving { blocked: true, .. } => None,
             Self::Moving {
                 ev, start, copy, ..
             } => Some(Preview::Move {
@@ -383,6 +415,7 @@ mod tests {
     fn pt(day: u32, minute: f32) -> GridPoint {
         GridPoint {
             date: d(day),
+            editable: day != 1,
             minute,
             x: day as f32 * 100.0,
             y: minute * 0.8,
@@ -595,5 +628,53 @@ mod tests {
         assert_eq!(snap(t(8, 9, 7)), t(8, 9, 0));
         assert_eq!(snap(t(8, 9, 8)), t(8, 9, 15));
         assert_eq!(snap(t(8, 23, 53)), t(9, 0, 0));
+    }
+
+    /// Day 1 is the read-only column in these tests (`pt`).
+    #[test]
+    fn read_only_column_copies_out_and_refuses_drops_and_creates() {
+        let mut g = chip(t(1, 9, 0), t(1, 10, 0), pt(1, 570.0));
+        g.drag(pt(2, 570.0), false);
+        assert!(matches!(
+            g.preview(),
+            Some(Preview::Move { copy: true, .. })
+        ));
+        g.set_copy(false);
+        assert!(matches!(
+            g.preview(),
+            Some(Preview::Move { copy: true, .. })
+        ));
+        let o = commit(g.release(pt(2, 570.0), false));
+        assert!(o.copy);
+        assert_eq!((o.start, o.end), (t(2, 9, 0), t(2, 10, 0)));
+        // Back over the read-only column: no preview, release cancels.
+        let mut g = chip(t(1, 9, 0), t(1, 10, 0), pt(1, 570.0));
+        g.drag(pt(2, 600.0), false);
+        g.drag(pt(1, 700.0), false);
+        assert_eq!(g.preview(), None);
+        assert_eq!(g.release(pt(1, 700.0), false), Outcome::None);
+        // A plan event cannot be moved into it either.
+        let mut g = chip(t(2, 9, 0), t(2, 10, 0), pt(2, 570.0));
+        assert_eq!(g.release(pt(1, 700.0), false), Outcome::None);
+        // Its bottom edge is just the chip; empty space does not create.
+        let mut g = Gesture::press(
+            PressTarget::BottomEdge(ev(t(1, 9, 0), t(1, 10, 0))),
+            pt(1, 598.0),
+            None,
+            None,
+            false,
+        );
+        g.drag(pt(2, 640.0), false);
+        assert!(matches!(g, Gesture::Moving { .. }));
+        let mut g = Gesture::press(PressTarget::Empty, pt(1, 600.0), None, None, false);
+        g.drag(pt(1, 700.0), false);
+        assert!(matches!(
+            g.preview(),
+            Some(Preview::Refused {
+                reason: READ_ONLY,
+                ..
+            })
+        ));
+        assert_eq!(g.release(pt(1, 700.0), false), Outcome::None);
     }
 }

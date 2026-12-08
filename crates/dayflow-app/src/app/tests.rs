@@ -99,7 +99,7 @@ fn app() -> Dayflow {
             scrolled: true,
             scroll_y: 0.0,
             cache: canvas::Cache::new(),
-            focus: FocusChain::new(&FocusStop::ALL.map(FocusStop::id)),
+            focus: FocusChain::new(&FocusStop::MAIN.map(FocusStop::id)),
             writes: Writes::default(),
             form: None,
             modal: None,
@@ -112,11 +112,14 @@ fn app() -> Dayflow {
             locks: Vec::new(),
             warnings: HashMap::new(),
             pending_create: None,
+            plan: None,
         })),
         spinner: kit::spinner::SpinnerClock::new(),
         tz_label: String::new(),
         window: iced::Size::new(1200.0, 800.0),
         suspended: None,
+        reminder: None,
+        reminder_day: None,
     };
     app.rebuild();
     app
@@ -147,6 +150,7 @@ fn event<'a>(app: &'a Dayflow, summary: &str, d: u32) -> &'a DisplayEvent {
 fn point(d: u32, minute: f32) -> GridPoint {
     GridPoint {
         date: day(d),
+        editable: true,
         minute,
         x: f32::from(d as u16) * 100.0,
         y: minute * 0.8,
@@ -392,4 +396,100 @@ fn autoscroll_only_near_the_edges_while_dragging() {
     assert_eq!(m.autoscroll_dir(), -1);
     let _ = app.update(Message::AutoScroll);
     assert_eq!(main(&app).scroll_y, 292.0);
+}
+
+// ---------------------------------------------------------------- plan-mode
+
+/// Plan mode with Thu 1/10 as "today" ("Dentist" 15:00 is a today event).
+fn planning() -> Dayflow {
+    let mut app = app();
+    let _ = app.enter_plan_at(day(1));
+    app
+}
+
+fn read_only_point(minute: f32) -> GridPoint {
+    GridPoint {
+        editable: false,
+        ..point(1, minute)
+    }
+}
+
+#[test]
+fn plan_mode_shows_today_and_tomorrow_and_esc_restores_the_week() {
+    let mut app = planning();
+    assert_eq!(main(&app).days, vec![day(1), day(2)]);
+    let _ = app.update(Message::Tab(false));
+    assert_eq!(main(&app).focus.current(), Some("plan-today"));
+    // No week navigation while planning.
+    let _ = app.update(Message::Next);
+    let _ = app.update(Message::SetView(ViewKind::Day));
+    assert_eq!(main(&app).days, vec![day(1), day(2)]);
+    assert_eq!(app.config.ui.view, ViewKind::Week);
+    let _ = app.update(Message::Escape);
+    let m = main(&app);
+    assert!(m.plan.is_none());
+    assert_eq!(m.days, view::visible_days(ViewKind::Week, day(1)));
+}
+
+#[test]
+fn plan_keys_switch_three_days_and_collapse_today() {
+    let mut app = planning();
+    let _ = app.update(Message::Plan(PlanMsg::Days(3)));
+    assert_eq!(main(&app).days, vec![day(1), day(2), day(3), day(4)]);
+    assert_eq!(app.config.ui.plan_days, 3);
+    let _ = app.update(Message::Plan(PlanMsg::ToggleToday));
+    assert!(app.config.ui.plan_today_collapsed);
+    assert_eq!(main(&app).days, vec![day(2), day(3), day(4)]);
+    // Outside Plan mode the keys do nothing.
+    let _ = app.update(Message::Plan(PlanMsg::Exit));
+    let _ = app.update(Message::Plan(PlanMsg::Days(1)));
+    assert_eq!(app.config.ui.plan_days, 3);
+}
+
+#[test]
+fn today_events_are_read_only_and_ctrl_d_copies_them_to_tomorrow() {
+    let mut app = planning();
+    let e = event(&app, "Dentist", 1).clone();
+    main_mut(&mut app).selected = Some(e.key.clone());
+    assert!(main(&app).plan_read_only(&e.key));
+    let _ = app.update(Message::EditSelected);
+    let _ = app.update(Message::DeleteSelected);
+    assert!(main(&app).form.is_none() && main(&app).modal.is_none());
+    let _ = app.update(Message::DuplicateSelected);
+    assert_eq!(titles_on(&app, "Dentist"), vec![at(1, 15, 0), at(2, 15, 0)]);
+}
+
+#[test]
+fn dragging_out_of_today_copies_without_alt() {
+    let mut app = planning();
+    let e = event(&app, "Dentist", 1).clone();
+    let _ = drag(&mut app, &e, read_only_point(930.0), point(2, 990.0));
+    assert_eq!(titles_on(&app, "Dentist"), vec![at(1, 15, 0), at(2, 16, 0)]);
+    // Dropped back on today: nothing happens.
+    let _ = drag(
+        &mut app,
+        &e,
+        read_only_point(930.0),
+        read_only_point(1000.0),
+    );
+    assert_eq!(titles_on(&app, "Dentist"), vec![at(1, 15, 0), at(2, 16, 0)]);
+}
+
+#[test]
+fn plan_summary_follows_the_drag_preview() {
+    let mut app = planning();
+    let e = event(&app, "Dentist", 1).clone();
+    let before = plan::summary(&main(&app).events, &main(&app).gesture, day(2));
+    let _ = app.update(Message::Grid(GridMsg::Press {
+        target: PressTarget::Chip(grab(&e)),
+        at: read_only_point(930.0),
+        anchor: None,
+        double: false,
+    }));
+    let _ = app.update(Message::Grid(GridMsg::Drag(point(2, 1200.0))));
+    let during = plan::summary(&main(&app).events, &main(&app).gesture, day(2));
+    assert_eq!(
+        during.scheduled - before.scheduled,
+        chrono::TimeDelta::hours(1)
+    );
 }

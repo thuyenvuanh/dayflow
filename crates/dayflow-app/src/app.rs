@@ -2,6 +2,7 @@
 
 mod drag;
 mod edit;
+pub mod plan;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -37,6 +38,7 @@ use crate::ui::{dialogs, event_popover, shell};
 use crate::write_driver::Writes;
 
 pub use edit::{Modal, ModalMsg, write_blocker};
+pub use plan::{PlanMsg, PlanState, plan_days};
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -91,6 +93,8 @@ pub enum Message {
     /// Result of a focus lookup for an arrow key (time field steps).
     FocusedArrow(iced::widget::Id, i64),
     FocusedAltDown(iced::widget::Id),
+    /// PRP `plan-mode`.
+    Plan(PlanMsg),
 }
 
 /// Tab stops of the main screen, in order (PRP: sidebar -> gear -> header).
@@ -102,23 +106,56 @@ pub enum FocusStop {
     Next,
     Day,
     Week,
+    /// "Lên kế hoạch" (Plan mode).
+    PlanOpen,
     Create,
     Refresh,
     /// The time grid: Tab walks the events (PRP Q3).
     Grid,
+    /// Plan mode: collapse/expand "Hôm nay".
+    PlanToday,
+    PlanTomorrow,
+    PlanThree,
+    PlanDone,
 }
 
 impl FocusStop {
-    pub const ALL: [FocusStop; 9] = [
+    /// Tab order of the week/day view.
+    pub const MAIN: [FocusStop; 10] = [
         FocusStop::Gear,
         FocusStop::Prev,
         FocusStop::Today,
         FocusStop::Next,
         FocusStop::Day,
         FocusStop::Week,
+        FocusStop::PlanOpen,
         FocusStop::Create,
         FocusStop::Refresh,
         FocusStop::Grid,
+    ];
+    /// Tab order of Plan mode.
+    pub const PLAN: [FocusStop; 5] = [
+        FocusStop::PlanToday,
+        FocusStop::PlanTomorrow,
+        FocusStop::PlanThree,
+        FocusStop::PlanDone,
+        FocusStop::Grid,
+    ];
+    pub const ALL: [FocusStop; 14] = [
+        FocusStop::Gear,
+        FocusStop::Prev,
+        FocusStop::Today,
+        FocusStop::Next,
+        FocusStop::Day,
+        FocusStop::Week,
+        FocusStop::PlanOpen,
+        FocusStop::Create,
+        FocusStop::Refresh,
+        FocusStop::Grid,
+        FocusStop::PlanToday,
+        FocusStop::PlanTomorrow,
+        FocusStop::PlanThree,
+        FocusStop::PlanDone,
     ];
 
     pub fn id(self) -> &'static str {
@@ -132,6 +169,11 @@ impl FocusStop {
             FocusStop::Create => "create",
             FocusStop::Refresh => "refresh",
             FocusStop::Grid => "grid",
+            FocusStop::PlanOpen => "plan-open",
+            FocusStop::PlanToday => "plan-today",
+            FocusStop::PlanTomorrow => "plan-1",
+            FocusStop::PlanThree => "plan-3",
+            FocusStop::PlanDone => "plan-done",
         }
     }
 
@@ -146,6 +188,11 @@ impl FocusStop {
             FocusStop::Create => Message::Create,
             FocusStop::Refresh => Message::Refresh,
             FocusStop::Grid => Message::EditSelected,
+            FocusStop::PlanOpen => Message::Plan(PlanMsg::Toggle),
+            FocusStop::PlanToday => Message::Plan(PlanMsg::ToggleToday),
+            FocusStop::PlanTomorrow => Message::Plan(PlanMsg::Days(1)),
+            FocusStop::PlanThree => Message::Plan(PlanMsg::Days(3)),
+            FocusStop::PlanDone => Message::Plan(PlanMsg::Exit),
         }
     }
 }
@@ -195,6 +242,8 @@ pub struct MainState {
     pub warnings: HashMap<usize, usize>,
     /// Range of a create form opened from the grid (drawn while it is open).
     pub pending_create: Option<(NaiveDateTime, NaiveDateTime)>,
+    /// Plan mode is open (PRP `plan-mode`).
+    pub plan: Option<PlanState>,
 }
 
 pub struct Dayflow {
@@ -210,6 +259,10 @@ pub struct Dayflow {
     window: iced::Size,
     /// The Main screen kept while Setup is open from the gear, so Cancel restores it as it was.
     suspended: Option<Box<MainState>>,
+    /// PLAN-4: the reminder banner is shown (the local date it fired on).
+    pub reminder: Option<NaiveDate>,
+    /// Last local date the reminder fired (once a day).
+    reminder_day: Option<NaiveDate>,
 }
 
 impl Dayflow {
@@ -244,7 +297,15 @@ impl Dayflow {
             spinner: kit::spinner::SpinnerClock::new(),
             tz_label: String::new(),
             window: iced::Size::new(1200.0, 800.0),
+            reminder: None,
+            reminder_day: None,
         };
+        if let Some(r) = app.config.plan.reminder.as_deref()
+            && !r.trim().is_empty()
+            && dayflow_core::plan::parse_reminder(r).is_none()
+        {
+            tracing::warn!("ignoring [plan] reminder {r:?}: expected HH:MM");
+        }
         app.tz_label = app.compute_tz_label();
         let task = app.enter_initial_screen();
         (app, task)
@@ -321,7 +382,7 @@ impl Dayflow {
             scrolled: false,
             scroll_y: 0.0,
             cache: canvas::Cache::new(),
-            focus: FocusChain::new(&FocusStop::ALL.map(FocusStop::id)),
+            focus: FocusChain::new(&FocusStop::MAIN.map(FocusStop::id)),
             writes: Writes::default(),
             form: None,
             modal: None,
@@ -334,7 +395,9 @@ impl Dayflow {
             locks: Vec::new(),
             warnings: HashMap::new(),
             pending_create: None,
+            plan: None,
         }));
+        self.check_reminder();
         task
     }
 
@@ -375,6 +438,10 @@ impl Dayflow {
                         "d" => Some(Message::SetView(ViewKind::Day)),
                         "w" => Some(Message::SetView(ViewKind::Week)),
                         "n" => Some(Message::Create),
+                        "p" => Some(Message::Plan(PlanMsg::Toggle)),
+                        "1" => Some(Message::Plan(PlanMsg::Days(1))),
+                        "3" => Some(Message::Plan(PlanMsg::Days(3))),
+                        "[" => Some(Message::Plan(PlanMsg::ToggleToday)),
                         _ => None,
                     }
                 }
@@ -439,6 +506,17 @@ impl Dayflow {
                     | Message::DuplicateSelected
                     | Message::OpenSettings
                     | Message::ToggleCalendar(_)
+                    | Message::Plan(_)
+            )
+        {
+            return Task::none();
+        }
+        // Plan mode does not navigate weeks (PRP Y6).
+        if let Screen::Main(m) = &self.screen
+            && m.plan.is_some()
+            && matches!(
+                message,
+                Message::Prev | Message::Next | Message::Today | Message::SetView(_)
             )
         {
             return Task::none();
@@ -555,7 +633,11 @@ impl Dayflow {
                     return sync_driver::run(actions, &m.client, Message::Sync);
                 }
             }
-            Message::Minute => self.today = today_in(&self.zone.tz),
+            Message::Minute => {
+                self.today = today_in(&self.zone.tz);
+                self.check_reminder();
+            }
+            Message::Plan(msg) => return self.update_plan(msg),
             Message::Frame => {}
             Message::ToggleCalendar(url) => {
                 let hidden = &mut self.config.ui.hidden_calendars;
@@ -669,6 +751,8 @@ impl Dayflow {
                         m.popover = None;
                     } else if m.selected.is_some() {
                         m.selected = None;
+                    } else if m.plan.is_some() {
+                        return self.update_plan(PlanMsg::Exit);
                     } else {
                         m.focus.clear();
                     }
@@ -799,10 +883,17 @@ impl Dayflow {
     fn after_navigation(&mut self) -> Task<Message> {
         let tz = self.zone.tz;
         let view = self.config.ui.view;
+        let (collapsed, n) = (
+            self.config.ui.plan_today_collapsed,
+            self.config.ui.plan_days(),
+        );
         let Screen::Main(m) = &mut self.screen else {
             return Task::none();
         };
-        m.days = view::visible_days(view, m.anchor);
+        m.days = match &m.plan {
+            Some(p) => plan_days(p.today, collapsed, n),
+            None => view::visible_days(view, m.anchor),
+        };
         m.popover = None;
         m.selected = None;
         m.expanded = false;
@@ -955,6 +1046,13 @@ impl Dayflow {
             locks: &m.locks,
             warnings: &m.warnings,
             pending_create: m.pending_create,
+            plan: m.plan.as_ref().map(|_| {
+                if self.plan_collapsed() {
+                    0.0
+                } else {
+                    metrics::grid::PLAN_TODAY_WIDTH
+                }
+            }),
         };
         let body = scrollable(grid::body(data, &m.cache).map(Message::Grid))
             .id(SCROLL_ID)
@@ -962,48 +1060,51 @@ impl Dayflow {
             .height(Fill);
 
         let loading = matches!(m.sync.status, SyncStatus::Connecting | SyncStatus::Loading);
-        let overlay: Option<Element<'a, Message>> = if !m.events.is_empty() {
-            None
-        } else if loading {
-            Some(
-                row![
-                    kit::spinner::spinner(self.spinner.angle(std::time::Instant::now()), 16.0),
-                    ty::body("Đang tải lịch…").style(kit::surface::muted),
-                ]
-                .spacing(metrics::SPACE_2)
-                .align_y(iced::Center)
-                .into(),
-            )
-        } else if matches!(m.sync.status, SyncStatus::Synced { .. }) {
-            let (title, desc) = match self.config.ui.view {
-                ViewKind::Week => (
-                    "Tuần này chưa có gì",
-                    "Không có event nào trong tuần này. Kéo vào lưới để tạo event.",
-                ),
-                ViewKind::Day => (
-                    "Ngày này chưa có gì",
-                    "Không có event nào trong ngày này. Kéo vào lưới để tạo event.",
-                ),
+        let overlay: Option<Element<'a, Message>> =
+            if !m.events.is_empty() || (m.plan.is_some() && !loading) {
+                None
+            } else if loading {
+                Some(
+                    row![
+                        kit::spinner::spinner(self.spinner.angle(std::time::Instant::now()), 16.0),
+                        ty::body("Đang tải lịch…").style(kit::surface::muted),
+                    ]
+                    .spacing(metrics::SPACE_2)
+                    .align_y(iced::Center)
+                    .into(),
+                )
+            } else if matches!(m.sync.status, SyncStatus::Synced { .. }) {
+                let (title, desc) = match self.config.ui.view {
+                    ViewKind::Week => (
+                        "Tuần này chưa có gì",
+                        "Không có event nào trong tuần này. Kéo vào lưới để tạo event.",
+                    ),
+                    ViewKind::Day => (
+                        "Ngày này chưa có gì",
+                        "Không có event nào trong ngày này. Kéo vào lưới để tạo event.",
+                    ),
+                };
+                Some(kit::blankslate::blankslate::<Message>(
+                    kit::icon::Icon::Calendar,
+                    title,
+                    desc,
+                    None,
+                ))
+            } else {
+                None
             };
-            Some(kit::blankslate::blankslate::<Message>(
-                kit::icon::Icon::Calendar,
-                title,
-                desc,
-                None,
-            ))
-        } else {
-            None
-        };
         // Always a stack: a changing tree shape would reset the scroll offset.
         let hint: Element<'a, Message> = if m.selected.is_some() && m.form.is_none() {
-            container(shell::shortcut_hint())
-                .padding(iced::Padding {
-                    left: metrics::grid::TIME_COLUMN + metrics::SPACE_2,
-                    ..iced::Padding::new(metrics::SPACE_2)
-                })
-                .align_bottom(Fill)
-                .align_left(Fill)
-                .into()
+            container(shell::shortcut_hint(
+                m.selected.as_ref().is_some_and(|k| m.plan_read_only(k)),
+            ))
+            .padding(iced::Padding {
+                left: metrics::grid::TIME_COLUMN + metrics::SPACE_2,
+                ..iced::Padding::new(metrics::SPACE_2)
+            })
+            .align_bottom(Fill)
+            .align_left(Fill)
+            .into()
         } else {
             iced::widget::space().into()
         };
@@ -1014,20 +1115,48 @@ impl Dayflow {
         ]
         .into();
 
-        let mut main = column![shell::header(self, m)];
-        if let Some(b) = shell::status_banner(self, m) {
-            main = main.push(b);
-        }
-        let main = main
-            .push(grid::header(data).map(Message::Grid))
-            .push(body)
+        let base: Element<'a, Message> = if let Some(p) = &m.plan {
+            let mut top = column![
+                crate::ui::plan::header(self, m, p),
+                kit::surface::divider_h()
+            ];
+            if let Some(b) = shell::status_banner(self, m) {
+                top = top.push(container(b).padding(iced::Padding {
+                    top: metrics::SPACE_2,
+                    ..iced::Padding::ZERO
+                }));
+            }
+            let grid_area = column![
+                crate::ui::plan::titles(self, m, p),
+                grid::header(data).map(Message::Grid),
+                body
+            ]
             .width(Fill)
             .height(Fill);
-
-        let base: Element<'a, Message> =
+            let mut cols = row![];
+            if self.plan_collapsed() {
+                cols = cols.push(crate::ui::plan::collapsed_strip(self, p));
+            }
+            container(top.push(cols.push(grid_area).height(Fill)))
+                .style(kit::surface::page)
+                .into()
+        } else {
+            let mut main = column![shell::header(self, m)];
+            if let Some(b) = shell::status_banner(self, m) {
+                main = main.push(b);
+            }
+            if self.reminder.is_some() {
+                main = main.push(crate::ui::plan::reminder_banner());
+            }
+            let main = main
+                .push(grid::header(data).map(Message::Grid))
+                .push(body)
+                .width(Fill)
+                .height(Fill);
             container(row![shell::sidebar(self, m), main].height(Fill))
                 .style(kit::surface::page)
-                .into();
+                .into()
+        };
 
         // Fixed four-layer stack (page, popover/form, dialog, notice): a changing
         // tree shape would reset the grid's scroll offset (V16).
@@ -1097,11 +1226,18 @@ impl Dayflow {
             .copied()
             .unwrap_or_else(|| resolve_color(None, ev.calendar.as_str()));
         let reason = m.edit_blocker(key);
+        let read_only = m.plan_read_only(key);
         let actions = event_popover::Actions {
-            edit: reason.is_none().then_some(Message::EditSelected),
-            delete: reason.is_none().then_some(Message::DeleteSelected),
+            edit: (reason.is_none() && !read_only).then_some(Message::EditSelected),
+            delete: (reason.is_none() && !read_only).then_some(Message::DeleteSelected),
             duplicate: (reason.is_none() && !self.zone.fallback)
                 .then_some(Message::DuplicateSelected),
+            duplicate_label: if read_only {
+                "Nhân bản sang mai"
+            } else {
+                "Nhân bản"
+            },
+            read_only,
             reason,
         };
         let (content, size) = event_popover::view::<Message>(ev, cal, color, Some(actions));

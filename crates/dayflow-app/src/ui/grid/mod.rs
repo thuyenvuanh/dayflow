@@ -76,6 +76,10 @@ pub struct GridData<'a> {
     pub warnings: &'a HashMap<usize, usize>,
     /// The range of the create form opened by a drag (stays drawn while it is open).
     pub pending_create: Option<(NaiveDateTime, NaiveDateTime)>,
+    /// Plan mode: width of the read-only first column ("Hôm nay"), its own
+    /// time column included. `None`: week/day view. The header canvas then
+    /// draws only the all-day strip (the day titles are widgets).
+    pub plan: Option<f32>,
 }
 
 impl GridData<'_> {
@@ -92,9 +96,18 @@ impl GridData<'_> {
     }
 
     fn cols(&self, width: f32) -> Cols {
-        Cols {
-            width,
-            ndays: self.days.len().max(1),
+        match self.plan {
+            Some(first) => Cols::plan(width, self.days.len(), first),
+            None => Cols::uniform(width, self.days.len()),
+        }
+    }
+
+    /// Height of the day-name row of the header canvas (none in Plan mode).
+    fn names_h(&self) -> f32 {
+        if self.plan.is_some() {
+            0.0
+        } else {
+            g::DAY_HEADER_HEIGHT
         }
     }
 
@@ -104,7 +117,7 @@ impl GridData<'_> {
 
     pub fn header_height(&self) -> f32 {
         let c = self.cols(1000.0);
-        g::DAY_HEADER_HEIGHT
+        self.names_h()
             + all_day_height(all_day_rects(c, &self.layout.all_day, self.row_limit()).rows_shown)
     }
 }
@@ -354,7 +367,7 @@ impl canvas::Program<GridMsg, Theme, Renderer> for BodyProgram<'_> {
         let cols = d.cols(bounds.width);
 
         let base = self.cache.draw(renderer, bounds.size(), |frame| {
-            paint::background(frame, t, bounds.width, cols.ndays, cols.day_width());
+            paint::background(frame, t, cols);
             for (di, day) in d.layout.days.iter().enumerate() {
                 for b in &day.timed {
                     let ev = &d.events[b.key];
@@ -424,7 +437,7 @@ impl canvas::Program<GridMsg, Theme, Renderer> for BodyProgram<'_> {
                 &mut overlay,
                 t,
                 cols.day_x(di),
-                cols.day_x(di) + cols.day_width(),
+                cols.day_x(di) + cols.day_width(di),
                 y,
             );
         }
@@ -517,17 +530,17 @@ impl HeaderProgram<'_> {
     }
 
     /// Strip rectangles are local to the strip; shift them below the day names.
-    fn shifted(r: Rectangle) -> Rectangle {
+    fn shifted(&self, r: Rectangle) -> Rectangle {
         Rectangle {
-            y: r.y + g::DAY_HEADER_HEIGHT,
+            y: r.y + self.data.names_h(),
             ..r
         }
     }
 
-    fn collapse_rect() -> Rectangle {
+    fn collapse_rect(&self) -> Rectangle {
         Rectangle {
             x: 0.0,
-            y: g::DAY_HEADER_HEIGHT + g::ALL_DAY_PAD,
+            y: self.data.names_h() + g::ALL_DAY_PAD,
             width: g::TIME_COLUMN,
             height: g::ALL_DAY_ROW,
         }
@@ -552,20 +565,20 @@ impl canvas::Program<GridMsg, Theme, Renderer> for HeaderProgram<'_> {
         }
         let p = cursor.position_in(bounds)?;
         let strip = self.strip(bounds.width);
-        if self.data.expanded && Self::collapse_rect().contains(p) {
+        if self.data.expanded && self.collapse_rect().contains(p) {
             return Some(Action::publish(GridMsg::CollapseAllDay).and_capture());
         }
         if strip
             .overflow
             .iter()
-            .any(|(_, _, r)| Self::shifted(*r).contains(p))
+            .any(|(_, _, r)| self.shifted(*r).contains(p))
         {
             return Some(Action::publish(GridMsg::ExpandAllDay).and_capture());
         }
         let rects: Vec<_> = strip
             .bars
             .iter()
-            .map(|(k, r, _, _)| (*k, Self::shifted(*r)))
+            .map(|(k, r, _, _)| (*k, self.shifted(*r)))
             .collect();
         let msg = hit(&rects, p).and_then(|i| {
             rects
@@ -590,13 +603,14 @@ impl canvas::Program<GridMsg, Theme, Renderer> for HeaderProgram<'_> {
         let mut f = Frame::new(renderer, bounds.size());
         let strip = self.strip(bounds.width);
 
+        let top = d.names_h();
         // Strip background and the separator under the header.
         f.fill_rectangle(
-            Point::new(0.0, g::DAY_HEADER_HEIGHT),
-            Size::new(bounds.width, bounds.height - g::DAY_HEADER_HEIGHT),
+            Point::new(0.0, top),
+            Size::new(bounds.width, bounds.height - top),
             t.bg_muted,
         );
-        for y in [g::DAY_HEADER_HEIGHT, bounds.height - 0.5] {
+        for y in [top, bounds.height - 0.5] {
             f.stroke(
                 &Path::line(Point::new(0.0, y), Point::new(bounds.width, y)),
                 canvas::Stroke::default()
@@ -604,8 +618,9 @@ impl canvas::Program<GridMsg, Theme, Renderer> for HeaderProgram<'_> {
                     .with_width(1.0),
             );
         }
-        for i in 0..=cols.ndays {
-            let x = g::TIME_COLUMN + cols.day_width() * i as f32;
+        let mut lines: Vec<f32> = (0..cols.ndays).map(|i| cols.day_x(i)).collect();
+        lines.extend(cols.gutters().into_iter().skip(1));
+        for x in lines {
             f.stroke(
                 &Path::line(Point::new(x, 0.0), Point::new(x, bounds.height)),
                 canvas::Stroke::default()
@@ -615,40 +630,45 @@ impl canvas::Program<GridMsg, Theme, Renderer> for HeaderProgram<'_> {
         }
 
         // Left labels: time zone above, "Cả ngày" or "Thu gọn" below.
-        paint::text(
-            &mut f,
-            d.tz_label,
-            Point::new(g::TIME_COLUMN - g::CHIP_PAD_X, g::DAY_HEADER_HEIGHT - 24.0),
-            t.fg_muted,
-            g::HOUR_LABEL_TEXT,
-            false,
-            g::TIME_COLUMN,
-            iced::Alignment::End,
-        );
+        if d.plan.is_none() {
+            paint::text(
+                &mut f,
+                d.tz_label,
+                Point::new(g::TIME_COLUMN - g::CHIP_PAD_X, g::DAY_HEADER_HEIGHT - 24.0),
+                t.fg_muted,
+                g::HOUR_LABEL_TEXT,
+                false,
+                g::TIME_COLUMN,
+                iced::Alignment::End,
+            );
+        }
         let label = if d.expanded {
             "˄ Thu gọn"
         } else {
             "Cả ngày"
         };
         let lc = if d.expanded { t.fg_accent } else { t.fg_muted };
-        paint::text(
-            &mut f,
-            label,
-            Point::new(
-                g::TIME_COLUMN - g::CHIP_PAD_X,
-                g::DAY_HEADER_HEIGHT + g::ALL_DAY_PAD + 3.0,
-            ),
-            lc,
-            g::HOUR_LABEL_TEXT,
-            false,
-            g::TIME_COLUMN,
-            iced::Alignment::End,
-        );
+        for gx in cols.gutters() {
+            paint::text(
+                &mut f,
+                label,
+                Point::new(
+                    gx + g::TIME_COLUMN - g::CHIP_PAD_X,
+                    top + g::ALL_DAY_PAD + 3.0,
+                ),
+                lc,
+                g::HOUR_LABEL_TEXT,
+                false,
+                g::TIME_COLUMN,
+                iced::Alignment::End,
+            );
+        }
 
         // Day names: "T2 7"; today in accent with a round badge.
-        for (i, day) in d.days.iter().enumerate() {
+        let names: &[NaiveDate] = if d.plan.is_some() { &[] } else { d.days };
+        for (i, day) in names.iter().enumerate() {
             let is_today = *day == d.today;
-            let cx = cols.day_x(i) + cols.day_width() / 2.0;
+            let cx = cols.day_x(i) + cols.day_width(i) / 2.0;
             let wd = paint::weekday_label(*day);
             let num = chrono::Datelike::day(day).to_string();
             let wd_w = paint::measure(wd, g::CHIP_TEXT, false);
@@ -695,7 +715,7 @@ impl canvas::Program<GridMsg, Theme, Renderer> for HeaderProgram<'_> {
 
         // All-day bars.
         for (idx, r, cb, ca) in &strip.bars {
-            let r = Self::shifted(*r);
+            let r = self.shifted(*r);
             let ev = &d.events[*idx];
             let p = CalendarPaint::new(d.color(&ev.calendar), t);
             f.fill(
@@ -724,7 +744,7 @@ impl canvas::Program<GridMsg, Theme, Renderer> for HeaderProgram<'_> {
             );
         }
         for (_, n, r) in &strip.overflow {
-            let r = Self::shifted(*r);
+            let r = self.shifted(*r);
             f.fill(
                 &Path::rounded_rectangle(r.position(), r.size(), 3.0.into()),
                 alpha(t.bg_accent_emphasis, 0.12),
@@ -756,12 +776,12 @@ impl canvas::Program<GridMsg, Theme, Renderer> for HeaderProgram<'_> {
         let over = strip
             .bars
             .iter()
-            .any(|(_, r, _, _)| Self::shifted(*r).contains(p))
+            .any(|(_, r, _, _)| self.shifted(*r).contains(p))
             || strip
                 .overflow
                 .iter()
-                .any(|(_, _, r)| Self::shifted(*r).contains(p))
-            || (self.data.expanded && Self::collapse_rect().contains(p));
+                .any(|(_, _, r)| self.shifted(*r).contains(p))
+            || (self.data.expanded && self.collapse_rect().contains(p));
         if over {
             mouse::Interaction::Pointer
         } else {

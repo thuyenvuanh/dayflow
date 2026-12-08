@@ -7,19 +7,85 @@ use iced::{Point, Rectangle};
 use super::interaction::GridPoint;
 use crate::ui::kit::metrics::grid as g;
 
-/// Width split of one canvas: a time column, then `ndays` equal day columns.
+/// Width split of one canvas. Week/day view: a time column, then `ndays`
+/// equal day columns. Plan mode (`split > 0`): the first day takes `split`
+/// pixels (its own time column included) and is read-only; the other days
+/// share the rest behind a second time column.
 #[derive(Debug, Clone, Copy)]
 pub struct Cols {
     pub width: f32,
     pub ndays: usize,
+    pub split: f32,
 }
 
 impl Cols {
-    pub fn day_width(&self) -> f32 {
+    pub const fn uniform(width: f32, ndays: usize) -> Self {
+        Self {
+            width,
+            ndays: if ndays == 0 { 1 } else { ndays },
+            split: 0.0,
+        }
+    }
+
+    /// Plan mode: `ndays` includes the fixed first column.
+    pub fn plan(width: f32, ndays: usize, first: f32) -> Self {
+        if ndays < 2 {
+            return Self::uniform(width, ndays);
+        }
+        Self {
+            width,
+            ndays,
+            split: first.min(width / 2.0),
+        }
+    }
+
+    pub fn is_split(&self) -> bool {
+        self.split > 0.0 && self.ndays > 1
+    }
+
+    pub fn day_width(&self, i: usize) -> f32 {
+        if self.is_split() {
+            if i == 0 {
+                return (self.split - g::TIME_COLUMN).max(1.0);
+            }
+            return ((self.width - self.split - g::TIME_COLUMN) / (self.ndays - 1) as f32).max(1.0);
+        }
         ((self.width - g::TIME_COLUMN) / self.ndays.max(1) as f32).max(1.0)
     }
+
     pub fn day_x(&self, i: usize) -> f32 {
-        g::TIME_COLUMN + self.day_width() * i as f32
+        if self.is_split() && i > 0 {
+            return self.split + g::TIME_COLUMN + self.day_width(1) * (i - 1) as f32;
+        }
+        g::TIME_COLUMN + self.day_width(0) * i as f32
+    }
+
+    /// Left edges of the time columns (one, or two in plan mode).
+    pub fn gutters(&self) -> Vec<f32> {
+        if self.is_split() {
+            vec![0.0, self.split]
+        } else {
+            vec![0.0]
+        }
+    }
+
+    /// The first column of a split canvas is read-only (Plan mode "Hôm nay").
+    pub fn editable(&self, i: usize) -> bool {
+        !(self.is_split() && i == 0)
+    }
+
+    /// Day column under `x` (nearest one when `x` is in a time column or outside).
+    pub fn column_at(&self, x: f32) -> usize {
+        let last = self.ndays.saturating_sub(1);
+        if self.is_split() {
+            if x < self.split {
+                return 0;
+            }
+            let col = ((x - self.split - g::TIME_COLUMN) / self.day_width(1)).floor();
+            return (1 + col.max(0.0) as usize).min(last);
+        }
+        let col = ((x - g::TIME_COLUMN) / self.day_width(0)).floor();
+        (col.max(0.0) as usize).min(last)
     }
 }
 
@@ -29,7 +95,7 @@ pub fn minute_y(min: u16) -> f32 {
 
 /// The chip rectangle (no travel strip), local to the canvas.
 pub fn chip_rect(c: Cols, day: usize, b: &TimedBox<usize>) -> Rectangle {
-    let col_w = c.day_width() / f32::from(b.cols.max(1));
+    let col_w = c.day_width(day) / f32::from(b.cols.max(1));
     let x = c.day_x(day) + col_w * f32::from(b.col);
     let top = minute_y(b.top_min);
     let h = (minute_y(b.bottom_min) - top - g::CHIP_GAP_BELOW).max(g::MIN_CHIP_HEIGHT);
@@ -106,17 +172,30 @@ pub fn all_day_rects(c: Cols, layout: &AllDayLayout<usize>, limit: u8) -> AllDay
     let mut hidden = vec![0usize; c.ndays];
     for b in &layout.bars {
         if b.row < keep_rows {
-            bars.push((
-                b.key,
-                Rectangle {
-                    x: c.day_x(usize::from(b.first_day)) + 1.0,
-                    y: row_y(b.row),
-                    width: c.day_width() * f32::from(b.span) - 2.0,
-                    height: g::ALL_DAY_ROW - 2.0,
-                },
-                b.clipped_before,
-                b.clipped_after,
-            ));
+            let first = usize::from(b.first_day);
+            let last = usize::from(b.first_day + b.span).saturating_sub(1);
+            // Plan mode: a bar never crosses the second time column.
+            let pieces = if c.is_split() && first == 0 && last > 0 {
+                vec![
+                    (0, 0, b.clipped_before, true),
+                    (1, last, true, b.clipped_after),
+                ]
+            } else {
+                vec![(first, last, b.clipped_before, b.clipped_after)]
+            };
+            for (from, to, before, after) in pieces {
+                bars.push((
+                    b.key,
+                    Rectangle {
+                        x: c.day_x(from) + 1.0,
+                        y: row_y(b.row),
+                        width: c.day_x(to) + c.day_width(to) - c.day_x(from) - 2.0,
+                        height: g::ALL_DAY_ROW - 2.0,
+                    },
+                    before,
+                    after,
+                ));
+            }
         } else {
             for d in usize::from(b.first_day)..usize::from(b.first_day + b.span) {
                 if let Some(h) = hidden.get_mut(d) {
@@ -136,7 +215,7 @@ pub fn all_day_rects(c: Cols, layout: &AllDayLayout<usize>, limit: u8) -> AllDay
                 Rectangle {
                     x: c.day_x(d) + 1.0,
                     y: row_y(keep_rows),
-                    width: c.day_width() - 2.0,
+                    width: c.day_width(d) - 2.0,
                     height: g::ALL_DAY_ROW - 2.0,
                 },
             )
@@ -157,11 +236,10 @@ pub fn all_day_height(rows_shown: u8) -> f32 {
 /// The grid point under `p` (canvas coordinates; may be outside the canvas
 /// while dragging): nearest day column, minutes clamped to the day.
 pub fn grid_point(c: Cols, days: &[NaiveDate], p: Point) -> Option<GridPoint> {
-    let last = days.len().checked_sub(1)?;
-    let col = ((p.x - g::TIME_COLUMN) / c.day_width()).floor();
-    let i = (col.max(0.0) as usize).min(last);
+    let i = c.column_at(p.x).min(days.len().checked_sub(1)?);
     Some(GridPoint {
         date: days[i],
+        editable: c.editable(i),
         minute: (p.y / g::HOUR_HEIGHT * 60.0).clamp(0.0, 1440.0),
         x: p.x,
         y: p.y,
@@ -215,7 +293,7 @@ pub fn span_rects(
         out.push(Rectangle {
             x: c.day_x(i) + 1.0,
             y,
-            width: c.day_width() - 3.0,
+            width: c.day_width(i) - 3.0,
             height: h,
         });
     }
@@ -239,10 +317,7 @@ mod tests {
             continues_after: false,
         }
     }
-    const C: Cols = Cols {
-        width: 56.0 + 700.0,
-        ndays: 7,
-    };
+    const C: Cols = Cols::uniform(56.0 + 700.0, 7);
 
     #[test]
     fn chip_sits_in_its_column_with_a_gap_below() {
@@ -379,10 +454,7 @@ mod tests {
 
     #[test]
     fn grid_point_clamps_to_columns_and_the_day() {
-        let c = Cols {
-            width: 56.0 + 300.0,
-            ndays: 3,
-        };
+        let c = Cols::uniform(56.0 + 300.0, 3);
         let days = days3();
         let p = grid_point(c, &days, Point::new(56.0 + 150.0, 48.0 * 9.5)).unwrap();
         assert_eq!((p.date, p.minute), (days[1], 570.0));
@@ -394,10 +466,7 @@ mod tests {
 
     #[test]
     fn bottom_edge_vs_body_on_long_and_short_chips() {
-        let c = Cols {
-            width: 56.0 + 100.0,
-            ndays: 1,
-        };
+        let c = Cols::uniform(56.0 + 100.0, 1);
         let day = |b: TimedBox<usize>| {
             vec![DayLayout {
                 date: days3()[0],
@@ -436,10 +505,7 @@ mod tests {
 
     #[test]
     fn span_rects_split_at_midnight() {
-        let c = Cols {
-            width: 56.0 + 300.0,
-            ndays: 3,
-        };
+        let c = Cols::uniform(56.0 + 300.0, 3);
         let days = days3();
         let s = days[0].and_hms_opt(23, 0, 0).unwrap();
         let r = span_rects(c, &days, s, s + TimeDelta::hours(2));
@@ -447,5 +513,56 @@ mod tests {
         assert_eq!(r[0].y, 23.0 * 48.0);
         assert_eq!(r[1].y, 0.0);
         assert!((r[1].height - 47.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn plan_columns_have_a_fixed_first_day_and_two_gutters() {
+        // 300px "Hôm nay" (56 gutter + 244), then gutter + 2 x 200.
+        let c = Cols::plan(300.0 + 56.0 + 400.0, 3, 300.0);
+        assert_eq!(c.day_x(0), 56.0);
+        assert_eq!(c.day_width(0), 244.0);
+        assert_eq!(c.day_x(1), 356.0);
+        assert_eq!(c.day_width(1), 200.0);
+        assert_eq!(c.day_x(2), 556.0);
+        assert_eq!(c.gutters(), vec![0.0, 300.0]);
+        assert!(!c.editable(0) && c.editable(1));
+        assert_eq!(c.column_at(100.0), 0);
+        assert_eq!(
+            c.column_at(320.0),
+            1,
+            "second gutter counts as the first plan day"
+        );
+        assert_eq!(c.column_at(600.0), 2);
+        assert_eq!(c.column_at(9999.0), 2);
+        // One plan day only: uniform, all editable.
+        let one = Cols::plan(800.0, 1, 300.0);
+        assert!(one.editable(0));
+        assert_eq!(one.day_x(0), 56.0);
+    }
+
+    #[test]
+    fn plan_all_day_bar_breaks_at_the_second_gutter() {
+        let c = Cols::plan(300.0 + 56.0 + 400.0, 3, 300.0);
+        let layout = AllDayLayout {
+            bars: vec![dayflow_core::layout::AllDayBar {
+                key: 0usize,
+                first_day: 0,
+                span: 3,
+                row: 0,
+                clipped_before: false,
+                clipped_after: false,
+            }],
+            rows: 1,
+        };
+        let p = all_day_rects(c, &layout, 3);
+        assert_eq!(p.bars.len(), 2);
+        let (_, a, a_before, a_after) = p.bars[0];
+        let (_, b, b_before, b_after) = p.bars[1];
+        assert_eq!((a.x, a.width), (57.0, 242.0));
+        assert_eq!((b.x, b.width), (357.0, 398.0));
+        assert_eq!(
+            (a_before, a_after, b_before, b_after),
+            (false, true, true, false)
+        );
     }
 }
