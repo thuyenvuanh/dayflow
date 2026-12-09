@@ -297,7 +297,7 @@ impl Dayflow {
         let (first, before) = if m.plan.is_some() {
             (FocusStop::PlanToday, FocusStop::PlanDone)
         } else {
-            (FocusStop::Gear, FocusStop::Refresh)
+            (FocusStop::Theme, FocusStop::Refresh)
         };
         let entering = if back {
             m.focus.current().is_none() || m.focus.current() == Some(first.id())

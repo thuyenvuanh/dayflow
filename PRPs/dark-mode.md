@@ -1,6 +1,6 @@
 # PRP: Giao diện tối (dark mode)
 
-Status: draft (chờ owner duyệt)
+Status: implemented 2026-12-09 (chờ owner thử trên Windows). Approved 2026-12-09 (owner chốt Q1–Q7 theo cột "Đề xuất")
 PRD ref: P1 "Dark mode" (làm sau bộ cài, owner chốt 2026-12-08)
 Features: P1-DARK (phụ thuộc KIT-1 token light+dark, UI-*; đã xong)
 Milestone: M5. Cỡ: ~1 ngày, 1 PR. Không phụ thuộc PRP nào khác.
@@ -217,7 +217,7 @@ nội dung. Cách xử lý đề xuất ở Q4; việc vẽ title bar riêng là
 
 ## Owner chốt
 
-Chờ owner chọn; cột "Đề xuất" là mặc định nếu không có ý kiến khác.
+Owner chốt 2026-12-09: tất cả theo cột "Đề xuất".
 
 | # | Câu hỏi | Đề xuất |
 |---|---|---|
@@ -228,3 +228,24 @@ Chờ owner chọn; cột "Đề xuất" là mặc định nếu không có ý k
 | Q5 | Phím tắt đổi theme? | **Không** ở PRP này (không có sự kiện cần ngay; dùng nút ở sidebar). Thêm sau nếu owner muốn |
 | Q6 | Nút chọn theme: cần mockup trước không? | **Không**, dựng từ kit (`ActionList` + `Popover`) rồi chụp ảnh gửi owner xem trong PR; sửa nếu không hợp |
 | Q7 | Vị trí nút? | **Cuối sidebar, cạnh nút Cài đặt**, popover 3 lựa chọn. Phương án khác: một mục mới trong màn hình Settings (hiện chỉ có tài khoản) |
+
+## Kết quả triển khai (2026-12-09)
+
+- Làm đúng PRP: `ThemePref` (`[ui] theme`, giá trị lạ -> `system` nhờ
+  `#[serde(other)]` nên không làm hỏng cả file config), `kit::theme::resolve` /
+  `from_system`, `Dayflow::mode()`, `SystemTheme` (task lúc mở +
+  `system::theme_changes`), `SetTheme`, `ThemeMenu`.
+- Chuyển nóng: `mode_changed()` xoá `canvas::Cache` của lưới (đã chụp headless
+  chuyển Tối -> Sáng, lưới vẽ lại đúng).
+- Nút "Giao diện" (Sun/Moon theo mode đang hiện) bên trái nút Cài đặt; menu 3
+  dòng; bàn phím: Tab tới nút (`FocusStop::Theme`, đứng đầu chuỗi Tab), Enter mở,
+  ↑/↓ chọn dòng, Enter áp dụng, Esc đóng. Menu chỉ có ở màn Main thường (Plan mode
+  không có sidebar; đổi theme ở đó thì thoát Plan mode trước).
+- Q3: thanh màu và chấm màu lịch được nâng sáng ở dark tới 3:1 với nền
+  (`calendar::mark_color`); nền chip và chữ không đổi; light không đổi. Test quét
+  lưới màu ở cả hai theme.
+- Q4: title bar chưa xử lý (spike S2 còn mở: owner xem khi ép theme khác Windows).
+- Spike S1 (iced trả đúng `Mode` trên Windows) chưa kiểm được trên cloud (Linux
+  headless trả `Mode::None` -> mặc định Light): owner kiểm trên Windows. Nếu sai,
+  dự phòng đọc registry như mục Rủi ro.
+- Không đổi: tokens, `export_test`.

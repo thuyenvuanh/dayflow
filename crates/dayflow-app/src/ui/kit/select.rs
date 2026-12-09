@@ -5,6 +5,7 @@ use iced::{Background, Border, Color, Element, Length, Padding, Theme};
 
 use super::action_list::{self, Leading};
 use super::anchored::Anchored;
+use super::calendar::mark_color;
 use super::dialog::overlay_style;
 use super::focus::ring;
 use super::icon::{Icon, icon};
@@ -129,8 +130,8 @@ fn action_dot<'a, M: 'a>(c: Color) -> Element<'a, M> {
     container("")
         .width(10)
         .height(10)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(c)),
+        .style(move |theme: &Theme| container::Style {
+            background: Some(Background::Color(mark_color(c, tokens(theme)))),
             border: Border {
                 radius: 5.0.into(),
                 ..Border::default()

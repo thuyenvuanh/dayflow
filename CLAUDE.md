@@ -173,4 +173,5 @@ set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug
   (per-user, Start menu, autostart task, uninstall step with a checkbox to remove data), `cli.rs`
   (`--minimized`, `--forget-credentials`), build + smoke test scripts in CI and
   release. Owner checked on Windows 2026-12-09: OK.
-- Next: owner checks on Windows; next PRP `dark-mode` (P1-DARK).
+- 2026-12-09: PRP `dark-mode` approved (Q1-Q7 defaults) and implemented (P1-DARK): `[ui] theme` = system|light|dark (default follows Windows via `iced::system::theme_changes`), hot switch (grid `canvas::Cache` cleared), sidebar menu "Giao diện" with keyboard, dark calendar bar lifted to 3:1. Pending owner check on Windows (spike S1 system mode, S2 title bar when theme differs from Windows).
+- Next: owner checks on Windows.

@@ -3,6 +3,7 @@
 use iced::widget::{Column, button, column, container, row, space};
 use iced::{Background, Border, Color, Element, Length, Padding, Theme};
 
+use super::calendar::mark_color;
 use super::checkbox::check_box;
 use super::focus::ring;
 use super::icon::{Icon, icon};
@@ -90,8 +91,8 @@ impl<'a, M: Clone + 'a> From<Item<'a, M>> for Element<'a, M> {
                     container(space())
                         .width(10)
                         .height(10)
-                        .style(move |_: &Theme| container::Style {
-                            background: Some(Background::Color(color)),
+                        .style(move |theme: &Theme| container::Style {
+                            background: Some(Background::Color(mark_color(color, tokens(theme)))),
                             border: Border {
                                 radius: 5.0.into(),
                                 ..Border::default()
@@ -105,8 +106,8 @@ impl<'a, M: Clone + 'a> From<Item<'a, M>> for Element<'a, M> {
                     container(space())
                         .width(10)
                         .height(10)
-                        .style(move |_: &Theme| container::Style {
-                            background: Some(Background::Color(color)),
+                        .style(move |theme: &Theme| container::Style {
+                            background: Some(Background::Color(mark_color(color, tokens(theme)))),
                             border: Border {
                                 radius: 5.0.into(),
                                 ..Border::default()
