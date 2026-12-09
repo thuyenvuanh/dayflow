@@ -22,9 +22,21 @@ if (-not $iscc) {
 }
 if (-not $iscc) { throw 'Inno Setup (ISCC.exe) not found; install Inno Setup 6.7+ or 7' }
 
-$innoVersion = [version](Get-Item $iscc).VersionInfo.ProductVersion.Split(' ')[0]
-Write-Host "Inno Setup $innoVersion at $iscc"
-if ($innoVersion -lt [version]'6.7') { throw "Inno Setup $innoVersion is too old; need 6.7+" }
+# ISCC.exe itself carries no version resource (reads 0.0.0.0); the compiler
+# DLL and the IDE do.
+$innoDir = Split-Path $iscc
+$innoVersion = @('ISCmplr.dll', 'ISIDE.exe', 'Compil32.exe', 'ISCC.exe') |
+    ForEach-Object { Join-Path $innoDir $_ } |
+    Where-Object { Test-Path $_ } |
+    ForEach-Object { (Get-Item $_).VersionInfo.FileVersionRaw } |
+    Where-Object { $_ -and $_.Major -gt 0 } |
+    Select-Object -First 1
+if ($innoVersion) {
+    Write-Host "Inno Setup $innoVersion at $iscc"
+    if ($innoVersion -lt [version]'6.7') { throw "Inno Setup $innoVersion is too old; need 6.7+" }
+} else {
+    Write-Warning "Could not read the Inno Setup version at $iscc; ISCC will fail on unsupported directives"
+}
 
 # VERSIONINFO needs a numeric version: 0.2.0-rc.1 -> 0.2.0
 $numVersion = ($Version -split '-')[0]
