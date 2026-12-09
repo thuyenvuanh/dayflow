@@ -192,7 +192,7 @@ sang `week-view` vì cần control của KIT:
 | `planning-interactions` | INT-1..INT-6, TRV-3 | M4 |
 | `plan-mode` | PLAN-1..PLAN-4 | M5 |
 | `installer` (done 2026-12-09) | OPS-4 | M5 |
-| `dark-mode` (chưa viết) | P1-DARK | M5 |
+| `dark-mode` (implemented, `PRPs/dark-mode.md`) | P1-DARK | M5 |
 | (sau, chưa lên lịch) | UI-9 | sau M5 |
 
 Trạng thái PRP (2026-12-07): `ics-lossless`, `caldav-read`, `ui-kit` xong;

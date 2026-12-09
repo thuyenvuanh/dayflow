@@ -91,6 +91,40 @@ pub struct CalendarPaint {
     pub tint_alpha: f32,
 }
 
+/// Minimum contrast for non-text marks such as the chip bar (WCAG 1.4.11).
+pub const NON_TEXT: f32 = 3.0;
+
+/// A calendar color as a dot or bar on the page of `t` (lifted in dark mode only).
+pub fn mark_color(color: Color, t: &Tokens) -> Color {
+    if t.is_dark {
+        lift_for_dark(color, t.bg_default)
+    } else {
+        color
+    }
+}
+
+/// Dark mode only (PRP dark-mode Q3): a very dark calendar color would vanish
+/// into the page, so mix it toward white until the bar is 3:1 against `bg`.
+/// The server's color is never changed; light mode and the tint keep it as is.
+pub fn lift_for_dark(color: Color, bg: Color) -> Color {
+    if contrast(color, bg) >= NON_TEXT {
+        return color;
+    }
+    let mut out = color;
+    for step in 1..=20 {
+        if contrast(out, bg) >= NON_TEXT {
+            break;
+        }
+        let k = step as f32 * 0.05;
+        out = Color::from_rgb(
+            color.r + (1.0 - color.r) * k,
+            color.g + (1.0 - color.g) * k,
+            color.b + (1.0 - color.b) * k,
+        );
+    }
+    out
+}
+
 impl CalendarPaint {
     pub fn new(color: Color, t: &Tokens) -> Self {
         let (std_tint, hover) = if t.is_dark {
@@ -108,7 +142,11 @@ impl CalendarPaint {
             alpha -= 1;
         }
         Self {
-            bar: color,
+            bar: if t.is_dark {
+                lift_for_dark(color, t.bg_default)
+            } else {
+                color
+            },
             tint: with(alpha as f32 / 255.0),
             hover_line: with(hover as f32 / 255.0),
             stripe: with(0x1a as f32 / 255.0),
@@ -232,6 +270,38 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn dark_bar_is_visible_for_any_color_and_light_is_untouched() {
+        let steps: Vec<u8> = (0..=255).step_by(17).collect();
+        for &r in &steps {
+            for &g in &steps {
+                for &b in &steps {
+                    let c = Color::from_rgb8(r, g, b);
+                    let dark = CalendarPaint::new(c, &DARK);
+                    assert!(
+                        contrast(dark.bar, DARK.bg_default) >= NON_TEXT,
+                        "{r},{g},{b}"
+                    );
+                    assert_eq!(CalendarPaint::new(c, &LIGHT).bar, c);
+                }
+            }
+        }
+        // A color that is already visible is not changed.
+        let blue = Color::from_rgb8(0x58, 0xa6, 0xff);
+        assert_eq!(CalendarPaint::new(blue, &DARK).bar, blue);
+    }
+
+    #[test]
+    fn chrome_text_is_readable_in_both_modes() {
+        for t in [&LIGHT, &DARK] {
+            for bg in [t.bg_default, t.bg_muted, t.overlay] {
+                assert!(contrast(t.fg_default, bg) >= AA);
+                assert!(contrast(t.fg_muted, bg) >= AA, "muted dark={}", t.is_dark);
+            }
+            assert!(contrast(t.border_default, t.bg_default) >= 1.2);
         }
     }
 }

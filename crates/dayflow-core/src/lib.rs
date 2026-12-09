@@ -14,7 +14,7 @@ pub mod recur;
 pub mod redact;
 pub mod view;
 
-pub use config::{AppConfig, ConfigError, ServerConfig, UiState};
+pub use config::{AppConfig, ConfigError, ServerConfig, ThemePref, UiState};
 pub use model::{
     Alarm, AlarmAction, AlarmTrigger, Calendar, EndSource, EventData, EventResource, EventTime,
     OccKey, Occurrence, TzRef,

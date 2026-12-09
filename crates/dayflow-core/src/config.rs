@@ -34,6 +34,24 @@ pub struct ServerConfig {
     pub username: String,
 }
 
+/// P1-DARK: which colour mode the app uses. `System` follows Windows.
+/// An unknown value in the file reads as `System` (never fails the whole load).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemePref {
+    Light,
+    Dark,
+    #[default]
+    #[serde(other)]
+    System,
+}
+
+impl ThemePref {
+    pub fn is_system(&self) -> bool {
+        *self == ThemePref::System
+    }
+}
+
 /// CFG-3: small UI preferences that survive restarts.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -54,6 +72,9 @@ pub struct UiState {
     /// else reads as 1; use [`UiState::plan_days`].
     #[serde(skip_serializing_if = "is_zero")]
     pub plan_days: u8,
+    /// P1-DARK: colour mode, `"system"` (default, not written), `"light"`, `"dark"`.
+    #[serde(skip_serializing_if = "ThemePref::is_system")]
+    pub theme: ThemePref,
 }
 
 fn is_zero(n: &u8) -> bool {
@@ -158,6 +179,20 @@ mod tests {
     }
 
     #[test]
+    fn theme_pref_reads_defaults_and_is_not_written_when_system() {
+        let config: AppConfig = toml::from_str("[ui]\ntheme = \"dark\"\n").unwrap();
+        assert_eq!(config.ui.theme, ThemePref::Dark);
+        let text = toml::to_string_pretty(&config).unwrap();
+        assert!(text.contains("theme = \"dark\""), "{text}");
+        let none: AppConfig = toml::from_str("[ui]\nplan_days = 3\n").unwrap();
+        assert_eq!(none.ui.theme, ThemePref::System);
+        let odd: AppConfig = toml::from_str("[ui]\ntheme = \"sepia\"\n").unwrap();
+        assert_eq!(odd.ui.theme, ThemePref::System);
+        let text = toml::to_string_pretty(&AppConfig::default()).unwrap();
+        assert!(!text.contains("theme"), "{text}");
+    }
+
+    #[test]
     fn round_trip() {
         let dir = std::env::temp_dir().join(format!("dayflow-test-{}", std::process::id()));
         let path = dir.join("config.toml");
@@ -175,6 +210,7 @@ mod tests {
                 last_calendar: Some(Url::parse("https://cal.example.com/alice/work/").unwrap()),
                 plan_today_collapsed: true,
                 plan_days: 3,
+                theme: ThemePref::Dark,
             },
             plan: PlanConfig {
                 reminder: Some("21:00".into()),

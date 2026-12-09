@@ -36,6 +36,7 @@ use crate::ui::kit::{self, Mode, metrics};
 use crate::ui::setup::{self, SetupState};
 use crate::ui::{dialogs, event_popover, shell};
 use crate::write_driver::Writes;
+use dayflow_core::ThemePref;
 
 pub use edit::{Modal, ModalMsg, write_blocker};
 pub use plan::{PlanMsg, PlanState, plan_days};
@@ -58,6 +59,12 @@ pub enum Message {
     Frame,
     ToggleCalendar(Url),
     OpenSettings,
+    /// P1-DARK: Windows reported its colour mode (at start and on change).
+    SystemTheme(iced::theme::Mode),
+    /// P1-DARK: the user picked a mode in the sidebar menu.
+    SetTheme(ThemePref),
+    /// P1-DARK: open/close the mode menu in the sidebar.
+    ThemeMenu,
     Grid(GridMsg),
     Resized(iced::Size),
     /// Body scrolled: (offset, viewport height).
@@ -100,6 +107,8 @@ pub enum Message {
 /// Tab stops of the main screen, in order (PRP: sidebar -> gear -> header).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FocusStop {
+    /// Sidebar: colour mode menu (P1-DARK).
+    Theme,
     Gear,
     Prev,
     Today,
@@ -121,7 +130,8 @@ pub enum FocusStop {
 
 impl FocusStop {
     /// Tab order of the week/day view.
-    pub const MAIN: [FocusStop; 10] = [
+    pub const MAIN: [FocusStop; 11] = [
+        FocusStop::Theme,
         FocusStop::Gear,
         FocusStop::Prev,
         FocusStop::Today,
@@ -141,7 +151,8 @@ impl FocusStop {
         FocusStop::PlanDone,
         FocusStop::Grid,
     ];
-    pub const ALL: [FocusStop; 14] = [
+    pub const ALL: [FocusStop; 15] = [
+        FocusStop::Theme,
         FocusStop::Gear,
         FocusStop::Prev,
         FocusStop::Today,
@@ -160,6 +171,7 @@ impl FocusStop {
 
     pub fn id(self) -> &'static str {
         match self {
+            FocusStop::Theme => "theme",
             FocusStop::Gear => "gear",
             FocusStop::Prev => "prev",
             FocusStop::Today => "today",
@@ -179,6 +191,7 @@ impl FocusStop {
 
     fn message(self) -> Message {
         match self {
+            FocusStop::Theme => Message::ThemeMenu,
             FocusStop::Gear => Message::OpenSettings,
             FocusStop::Prev => Message::Prev,
             FocusStop::Today => Message::Today,
@@ -195,6 +208,13 @@ impl FocusStop {
             FocusStop::PlanDone => Message::Plan(PlanMsg::Exit),
         }
     }
+}
+
+/// Rows of the colour mode menu, top to bottom.
+pub const THEME_ROWS: [ThemePref; 3] = [ThemePref::System, ThemePref::Light, ThemePref::Dark];
+
+fn theme_row(pref: ThemePref) -> usize {
+    THEME_ROWS.iter().position(|p| *p == pref).unwrap_or(0)
 }
 
 const SCROLL_ID: &str = "grid-scroll";
@@ -244,6 +264,8 @@ pub struct MainState {
     pub pending_create: Option<(NaiveDateTime, NaiveDateTime)>,
     /// Plan mode is open (PRP `plan-mode`).
     pub plan: Option<PlanState>,
+    /// P1-DARK: the colour mode menu is open, with this row highlighted (0..3).
+    pub theme_menu: Option<usize>,
 }
 
 pub struct Dayflow {
@@ -252,7 +274,8 @@ pub struct Dayflow {
     secrets: Option<Box<dyn SecretStore>>,
     pub zone: LocalZone,
     pub today: NaiveDate,
-    mode: Mode,
+    /// What Windows says (P1-DARK); `Light` until the first answer.
+    system: Mode,
     pub screen: Screen,
     pub spinner: kit::spinner::SpinnerClock,
     pub tz_label: String,
@@ -291,7 +314,7 @@ impl Dayflow {
             secrets,
             zone,
             today,
-            mode: Mode::Light,
+            system: Mode::Light,
             screen: Screen::Setup(Box::new(SetupState::new(None, false, None, Vec::new()))),
             suspended: None,
             spinner: kit::spinner::SpinnerClock::new(),
@@ -307,7 +330,10 @@ impl Dayflow {
             tracing::warn!("ignoring [plan] reminder {r:?}: expected HH:MM");
         }
         app.tz_label = app.compute_tz_label();
-        let task = app.enter_initial_screen();
+        let task = Task::batch([
+            app.enter_initial_screen(),
+            iced::system::theme().map(Message::SystemTheme),
+        ]);
         (app, task)
     }
 
@@ -396,6 +422,7 @@ impl Dayflow {
             warnings: HashMap::new(),
             pending_create: None,
             plan: None,
+            theme_menu: None,
         }));
         self.check_reminder();
         task
@@ -406,7 +433,21 @@ impl Dayflow {
     }
 
     pub fn theme(&self) -> Theme {
-        kit::theme(self.mode)
+        kit::theme(self.mode())
+    }
+
+    /// The colour mode on screen: the user's choice, or Windows' when it is `System`.
+    pub fn mode(&self) -> Mode {
+        kit::theme::resolve(self.config.ui.theme, self.system)
+    }
+
+    /// The canvas cache holds painted colours: redraw after a mode change.
+    fn mode_changed(&mut self, before: Mode) {
+        if self.mode() != before
+            && let Screen::Main(m) = &mut self.screen
+        {
+            m.cache.clear();
+        }
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
@@ -451,6 +492,7 @@ impl Dayflow {
         });
         let mut subs = vec![
             keys,
+            iced::system::theme_changes().map(Message::SystemTheme),
             iced::window::resize_events().map(|(_, size)| Message::Resized(size)),
         ];
         if let Screen::Main(m) = &self.screen {
@@ -505,6 +547,7 @@ impl Dayflow {
                     | Message::DeleteSelected
                     | Message::DuplicateSelected
                     | Message::OpenSettings
+                    | Message::ThemeMenu
                     | Message::ToggleCalendar(_)
                     | Message::Plan(_)
             )
@@ -526,6 +569,13 @@ impl Dayflow {
                 if let Screen::Main(m) = &self.screen {
                     if m.modal_open() {
                         return self.form_arrow(dx, dy);
+                    }
+                    if let Some(row) = m.theme_menu {
+                        let next = (row as i64 + dy.signum()).clamp(0, 2) as usize;
+                        if let Screen::Main(m) = &mut self.screen {
+                            m.theme_menu = Some(next);
+                        }
+                        return Task::none();
                     }
                     if dy == 0 {
                         return self.update(if dx < 0 { Message::Prev } else { Message::Next });
@@ -639,6 +689,34 @@ impl Dayflow {
             }
             Message::Plan(msg) => return self.update_plan(msg),
             Message::Frame => {}
+            Message::SystemTheme(reported) => {
+                let before = self.mode();
+                self.system = kit::theme::from_system(reported, self.system);
+                self.mode_changed(before);
+            }
+            Message::SetTheme(pref) => {
+                let before = self.mode();
+                if let Screen::Main(m) = &mut self.screen {
+                    m.theme_menu = None;
+                }
+                if self.config.ui.theme != pref {
+                    self.config.ui.theme = pref;
+                    self.mode_changed(before);
+                    return self.save_config();
+                }
+            }
+            Message::ThemeMenu => {
+                if let Screen::Main(m) = &mut self.screen {
+                    m.theme_menu = match m.theme_menu {
+                        Some(_) => None,
+                        None => {
+                            m.popover = None;
+                            m.selected = None;
+                            Some(theme_row(self.config.ui.theme))
+                        }
+                    };
+                }
+            }
             Message::ToggleCalendar(url) => {
                 let hidden = &mut self.config.ui.hidden_calendars;
                 match hidden.iter().position(|u| *u == url) {
@@ -704,6 +782,11 @@ impl Dayflow {
             }
             Message::Activate => {
                 if let Screen::Main(m) = &self.screen
+                    && let Some(row) = m.theme_menu
+                {
+                    return self.update(Message::SetTheme(THEME_ROWS[row]));
+                }
+                if let Screen::Main(m) = &self.screen
                     && m.modal_open()
                 {
                     return self.form_activate().unwrap_or_else(Task::none);
@@ -747,6 +830,8 @@ impl Dayflow {
                     if !m.gesture.is_idle() {
                         m.gesture.cancel();
                         m.last_point = None;
+                    } else if m.theme_menu.is_some() {
+                        m.theme_menu = None;
                     } else if m.popover.is_some() {
                         m.popover = None;
                     } else if m.selected.is_some() {
@@ -1176,6 +1261,8 @@ impl Dayflow {
                 false,
                 metrics::DIALOG_WIDTH,
             )
+        } else if let Some(row) = m.theme_menu {
+            self.theme_menu_layer(row)
         } else {
             self.popover_layer(m)
                 .unwrap_or_else(|| iced::widget::space().into())
@@ -1214,6 +1301,19 @@ impl Dayflow {
         };
         let layer3 = kit::notice::layer(&m.notices, Message::NoticeDismiss, Message::NoticeHover);
         stack![base, layer1, layer2, layer3].into()
+    }
+
+    /// P1-DARK: the "Giao diện" menu next to the sidebar button.
+    fn theme_menu_layer<'a>(&'a self, row: usize) -> Element<'a, Message> {
+        let (content, size) = shell::theme_menu(self.config.ui.theme, row);
+        // The button sits left of the gear at the bottom of the sidebar.
+        let anchor = iced::Rectangle {
+            x: metrics::grid::SIDEBAR_WIDTH - metrics::SPACE_3 - 2.0 * metrics::CONTROL_MEDIUM,
+            y: self.window.height - metrics::SPACE_3 - metrics::CONTROL_MEDIUM,
+            width: metrics::CONTROL_MEDIUM,
+            height: metrics::CONTROL_MEDIUM,
+        };
+        kit::popover::popover_layer(content, anchor, size, self.window)
     }
 
     fn popover_layer<'a>(&'a self, m: &'a MainState) -> Option<Element<'a, Message>> {

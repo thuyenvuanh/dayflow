@@ -30,10 +30,13 @@ pub enum Icon {
     Trash,
     Pencil,
     Copy,
+    Sun,
+    Moon,
+    DeviceDesktop,
 }
 
 impl Icon {
-    pub const ALL: [Icon; 24] = [
+    pub const ALL: [Icon; 27] = [
         Icon::Plus,
         Icon::ChevronLeft,
         Icon::ChevronRight,
@@ -58,6 +61,9 @@ impl Icon {
         Icon::Trash,
         Icon::Pencil,
         Icon::Copy,
+        Icon::Sun,
+        Icon::Moon,
+        Icon::DeviceDesktop,
     ];
 
     /// Octicons name, e.g. `chevron-left`.
@@ -87,6 +93,9 @@ impl Icon {
             Icon::Trash => "trash",
             Icon::Pencil => "pencil",
             Icon::Copy => "copy",
+            Icon::Sun => "sun",
+            Icon::Moon => "moon",
+            Icon::DeviceDesktop => "device-desktop",
         }
     }
 
@@ -116,6 +125,9 @@ impl Icon {
             Icon::Trash => include_bytes!("icons/trash.svg"),
             Icon::Pencil => include_bytes!("icons/pencil.svg"),
             Icon::Copy => include_bytes!("icons/copy.svg"),
+            Icon::Sun => include_bytes!("icons/sun.svg"),
+            Icon::Moon => include_bytes!("icons/moon.svg"),
+            Icon::DeviceDesktop => include_bytes!("icons/device-desktop.svg"),
         }
     }
 }

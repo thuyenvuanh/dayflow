@@ -84,7 +84,7 @@ fn app() -> Dayflow {
         secrets: None,
         zone,
         today: day(1),
-        mode: Mode::Light,
+        system: Mode::Light,
         screen: Screen::Main(Box::new(MainState {
             client,
             sync,
@@ -113,6 +113,7 @@ fn app() -> Dayflow {
             warnings: HashMap::new(),
             pending_create: None,
             plan: None,
+            theme_menu: None,
         })),
         spinner: kit::spinner::SpinnerClock::new(),
         tz_label: String::new(),
@@ -356,7 +357,7 @@ fn tab_walks_the_events_then_leaves_the_grid() {
     // Past the last event focus goes on (wraps to the sidebar), no trap.
     let _ = app.update(Message::Tab(false));
     assert!(main(&app).selected.is_none());
-    assert!(main(&app).focus.ring(FocusStop::Gear.id()));
+    assert!(main(&app).focus.ring(FocusStop::Theme.id()));
     // Shift+Tab from the sidebar comes back to the last event.
     let _ = app.update(Message::Tab(true));
     assert_eq!(
@@ -492,4 +493,45 @@ fn plan_summary_follows_the_drag_preview() {
         during.scheduled - before.scheduled,
         chrono::TimeDelta::hours(1)
     );
+}
+
+#[test]
+fn system_theme_changes_mode_only_for_system_pref() {
+    use iced::theme::Mode as Os;
+    let mut app = app();
+    assert_eq!(app.mode(), Mode::Light);
+    let _ = app.update(Message::SystemTheme(Os::Dark));
+    assert_eq!(app.mode(), Mode::Dark, "follows Windows");
+    let _ = app.update(Message::SystemTheme(Os::None));
+    assert_eq!(app.mode(), Mode::Dark, "unknown keeps the last one");
+    let _ = app.update(Message::SetTheme(dayflow_core::ThemePref::Light));
+    assert_eq!(app.config.ui.theme, dayflow_core::ThemePref::Light);
+    let _ = app.update(Message::SystemTheme(Os::Dark));
+    assert_eq!(app.mode(), Mode::Light, "an explicit choice wins");
+    let _ = app.update(Message::SetTheme(dayflow_core::ThemePref::System));
+    assert_eq!(app.mode(), Mode::Dark, "back to Windows' mode");
+}
+
+#[test]
+fn theme_menu_opens_navigates_and_applies_with_the_keyboard() {
+    use dayflow_core::ThemePref;
+    let mut app = app();
+    let _ = app.update(Message::ThemeMenu);
+    assert_eq!(
+        main(&app).theme_menu,
+        Some(0),
+        "starts on the current choice"
+    );
+    let _ = app.update(Message::Arrow(0, 1));
+    let _ = app.update(Message::Arrow(0, 1));
+    let _ = app.update(Message::Arrow(0, 1));
+    assert_eq!(main(&app).theme_menu, Some(2), "clamped at the last row");
+    let _ = app.update(Message::Activate);
+    assert_eq!(app.config.ui.theme, ThemePref::Dark);
+    assert_eq!(main(&app).theme_menu, None);
+    let _ = app.update(Message::ThemeMenu);
+    assert_eq!(main(&app).theme_menu, Some(2));
+    let _ = app.update(Message::Escape);
+    assert_eq!(main(&app).theme_menu, None);
+    assert_eq!(app.config.ui.theme, ThemePref::Dark, "Esc keeps the choice");
 }

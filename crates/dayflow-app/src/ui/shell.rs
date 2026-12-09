@@ -5,10 +5,12 @@ use std::time::Instant;
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use chrono_tz::Tz;
 use dayflow_caldav::SyncStatus;
+use dayflow_core::ThemePref;
 use dayflow_core::view::ViewKind;
 use iced::widget::{column, container, row, space};
 use iced::{Element, Fill, Theme};
 
+use super::kit::Mode;
 use super::kit::action_list::{self, Leading};
 use super::kit::banner::{Severity, banner};
 use super::kit::button::{GroupItem, button_group, button_with, icon_button};
@@ -95,6 +97,15 @@ pub fn sidebar<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
             status,
             space::horizontal(),
             icon_button(
+                match app.mode() {
+                    Mode::Light => Icon::Sun,
+                    Mode::Dark => Icon::Moon,
+                },
+                "Giao diện",
+                Message::ThemeMenu,
+                app.main_ring(FocusStop::Theme)
+            ),
+            icon_button(
                 Icon::Gear,
                 "Cài đặt tài khoản",
                 Message::OpenSettings,
@@ -111,6 +122,33 @@ pub fn sidebar<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
         .height(Fill)
         .style(surface::panel)
         .into()
+}
+
+/// P1-DARK: the "Giao diện" menu (content, fixed size) with `row` highlighted.
+pub fn theme_menu<'a>(current: ThemePref, row: usize) -> (Element<'a, Message>, iced::Size) {
+    let rows = [
+        ("Theo hệ thống", Icon::DeviceDesktop),
+        ("Sáng", Icon::Sun),
+        ("Tối", Icon::Moon),
+    ];
+    let items = rows
+        .into_iter()
+        .zip(crate::app::THEME_ROWS)
+        .enumerate()
+        .map(|(i, ((label, glyph), pref))| {
+            action_list::item(label)
+                .leading(Leading::Icon(glyph))
+                .selected(pref == current)
+                .focused(i == row)
+                .on_press(Message::SetTheme(pref))
+                .into()
+        })
+        .collect();
+    let size = iced::Size::new(
+        200.0,
+        3.0 * metrics::CONTROL_MEDIUM + 2.0 * metrics::SPACE_3,
+    );
+    (action_list::action_list(items), size)
 }
 
 fn status_line<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
