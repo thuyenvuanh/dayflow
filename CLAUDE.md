@@ -172,5 +172,5 @@ set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug
 - 2026-12-09: PRP `installer` implemented (OPS-4, ADR D8): `installer/dayflow.iss`
   (per-user, Start menu, autostart task, uninstall step with a checkbox to remove data), `cli.rs`
   (`--minimized`, `--forget-credentials`), build + smoke test scripts in CI and
-  release. Pending owner check on Windows (PRP "Thủ công"; S2 minimized start, S3 Restart Manager).
+  release. Owner checked on Windows 2026-12-09: OK.
 - Next: owner checks on Windows; next PRP `dark-mode` (P1-DARK).
