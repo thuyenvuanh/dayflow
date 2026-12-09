@@ -191,7 +191,7 @@ sang `week-view` vì cần control của KIT:
 | `release` | OPS-5 (làm được bất cứ lúc nào, không phụ thuộc) | M3 |
 | `planning-interactions` | INT-1..INT-6, TRV-3 | M4 |
 | `plan-mode` | PLAN-1..PLAN-4 | M5 |
-| `installer` (approved 2026-12-09) | OPS-4 | M5 |
+| `installer` (implemented 2026-12-09) | OPS-4 | M5 |
 | `dark-mode` (chưa viết) | P1-DARK | M5 |
 | (sau, chưa lên lịch) | UI-9 | sau M5 |
 
@@ -205,6 +205,7 @@ có trường travel time. P1-NOTIF, P1-DARK, OPS-4 chưa thuộc PRP nào.
 2026-12-07: OPS-5 đã implement (workflow, CRT tĩnh, cargo-deny/about, runbook); còn bước thử tag `v0.1.0-rc.1` trên GitHub.
 2026-12-07: `week-view` xong (PR #22, chờ owner kiểm trên Windows). PRP kế tiếp: `safe-write` (đã rà lại theo code week-view, approved, Q1–Q5 theo đề xuất).
 2026-12-08: mọi PRP trên đã implement. Owner chốt: bỏ P1-NOTIF (Apple Calendar đã nhắc); OPS-4 (bộ cài) làm trước P1-DARK; thêm UI-9 (làm sau). Việc nhỏ chưa thành feature nằm ở `docs/to-do.md`.
+2026-12-09: PRP `installer` (OPS-4) approved (Q1–Q11 theo đề xuất) và implement: Inno Setup per-user, tự chạy, gỡ hỏi xoá dữ liệu; chờ owner kiểm trên Windows.
 
 ## Quyết định của owner
 

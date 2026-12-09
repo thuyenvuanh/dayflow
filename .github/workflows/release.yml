@@ -1,7 +1,7 @@
 name: Release
 
 # Push a tag like v0.2.0 (or v0.2.0-rc.1 for a prerelease) to publish a GitHub
-# Release with dayflow.exe zipped. See docs/RELEASING.md.
+# Release with the installer and dayflow.exe zipped. See docs/RELEASING.md.
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
@@ -75,12 +75,27 @@ jobs:
         run: |
           set -euo pipefail
           name="dayflow-${VER}-windows-x64"
-          mkdir -p "dist/$name"
-          cp target/release/dayflow.exe README.md "dist/$name/"
-          cargo about generate --locked about.hbs -o "dist/$name/THIRD_PARTY_LICENSES.html"
+          mkdir -p "dist/$name" build
+          cargo about generate --locked about.hbs -o build/THIRD_PARTY_LICENSES.html
+          cp target/release/dayflow.exe README.md build/THIRD_PARTY_LICENSES.html "dist/$name/"
           (cd dist && 7z a -tzip "$name.zip" "$name" > /dev/null)
           rm -rf "dist/$name"
-          (cd dist && sha256sum "$name.zip" > SHA256SUMS.txt)
+
+      - name: Build installer
+        shell: pwsh
+        run: >-
+          scripts/build-installer.ps1 -Version $env:VER
+          -Exe target/release/dayflow.exe
+          -Licenses build/THIRD_PARTY_LICENSES.html -OutDir dist
+
+      - name: Smoke test installer
+        shell: pwsh
+        run: scripts/test-installer.ps1 -Setup "dist/dayflow-$env:VER-windows-x64-setup.exe"
+
+      - name: Checksums
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum *.zip *-setup.exe > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v4
@@ -108,8 +123,12 @@ jobs:
         run: |
           set -euo pipefail
           cat > notes-header.md <<'NOTES'
-          **Windows SmartScreen:** the exe is not code-signed. On first run click
-          "More info" then "Run anyway". Verify the zip with `SHA256SUMS.txt`.
+          **Install:** download `dayflow-<version>-windows-x64-setup.exe` (per-user,
+          no admin rights; upgrades in place). The `.zip` is the portable build.
+
+          **Windows SmartScreen:** Dayflow is not code-signed. When running the setup
+          (or the exe from the zip) click "More info" then "Run anyway". Verify
+          downloads with `SHA256SUMS.txt`.
 
           ---
           NOTES

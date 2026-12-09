@@ -4,15 +4,35 @@ App lịch CalDAV native cho Windows, viết bằng Rust + [iced](https://iced.r
 
 ![Month view](docs/images/skeleton-month-view.png)
 
-## Chạy
+## Cài đặt
+
+Tải ở trang [Releases](https://github.com/thuyenvuanh/dayflow/releases):
+
+- `dayflow-<version>-windows-x64-setup.exe` (khuyên dùng): cài cho user hiện tại
+  vào `%LOCALAPPDATA%\Programs\Dayflow`, không cần quyền admin, có Start menu và
+  tuỳ chọn tự chạy khi đăng nhập. Bản mới: chạy Setup.exe mới, cài đè.
+- `dayflow-<version>-windows-x64.zip`: bản portable, giải nén và chạy `dayflow.exe`.
+
+Dayflow chưa ký code: SmartScreen hiện "Windows protected your PC", bấm
+**More info** → **Run anyway**. Kiểm file tải về bằng `SHA256SUMS.txt`.
+
+- Tắt/bật tự chạy: Settings > Apps > Startup (hoặc Task Manager > Startup apps).
+- Gỡ: Settings > Apps > Installed apps > Dayflow. Bộ gỡ hỏi có xoá cấu hình,
+  log và mật khẩu đã lưu không (mặc định giữ lại để cài lại dùng tiếp).
+- Dữ liệu: cấu hình `%APPDATA%\Dayflow\config\config.toml`, log
+  `%LOCALAPPDATA%\Dayflow\data\logs\`, mật khẩu trong Windows Credential Manager
+  (mục `Dayflow`). Bộ cài và zip dùng chung các chỗ này.
+
+## Chạy từ mã nguồn
 
 ```sh
 cargo run
 ```
 
 Build bản release: `cargo build --release -p dayflow-app` → `target/release/dayflow.exe`.
-Bản phát hành (zip) tải ở trang [Releases](https://github.com/thuyenvuanh/dayflow/releases); cách ra bản: [docs/RELEASING.md](docs/RELEASING.md).
-CI cũng build sẵn `dayflow.exe` (artifact `dayflow-windows`) cho mỗi PR.
+Cách ra bản: [docs/RELEASING.md](docs/RELEASING.md).
+CI build sẵn `dayflow.exe` (artifact `dayflow-windows`) và bộ cài (artifact
+`dayflow-windows-setup`) cho mỗi PR.
 
 ## Cấu hình
 

@@ -41,6 +41,26 @@ jobs:
         with:
           name: dayflow-windows
           path: target/release/dayflow.exe
+      # OPS-4: build + smoke-test the installer so it can be tried from any PR.
+      - name: Install cargo-about
+        shell: bash
+        run: cargo install cargo-about --locked --version "=0.9.3" --features cli
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $ver = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages |
+            Where-Object name -eq 'dayflow-app' | Select-Object -ExpandProperty version
+          New-Item -ItemType Directory -Force build | Out-Null
+          cargo about generate --locked about.hbs -o build/THIRD_PARTY_LICENSES.html
+          if ($LASTEXITCODE -ne 0) { throw 'cargo about failed' }
+          scripts/build-installer.ps1 -Version $ver -Exe target/release/dayflow.exe `
+            -Licenses build/THIRD_PARTY_LICENSES.html -OutDir dist
+          scripts/test-installer.ps1 -Setup "dist/dayflow-$ver-windows-x64-setup.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dayflow-windows-setup
+          path: dist/*-setup.exe
+          if-no-files-found: error
 
   radicale:
     runs-on: ubuntu-latest

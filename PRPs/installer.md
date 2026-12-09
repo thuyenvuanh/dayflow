@@ -1,6 +1,6 @@
 # PRP: Bộ cài Windows + tự chạy cùng Windows
 
-Status: approved 2026-12-09 (owner chốt Q1–Q11 theo cột "Đề xuất")
+Status: implemented 2026-12-09 (chờ owner kiểm trên Windows, xem "Kết quả triển khai"). Approved 2026-12-09 (owner chốt Q1–Q11 theo cột "Đề xuất")
 PRD ref: P1 "Bộ cài đặt (installer) và tự chạy cùng Windows" (làm trước dark mode, owner chốt 2026-12-08)
 Features: OPS-4 (phụ thuộc OPS-3 icon/version trong exe, OPS-5 release workflow; cả hai đã xong)
 Milestone: M5. Cỡ: ~1–2 ngày, 1 PR. Không phụ thuộc PRP nào khác.
@@ -76,7 +76,7 @@ Giấy phép Inno Setup: miễn phí, cho phép phân phối installer tạo ra;
 thương mại được *đề nghị* mua license. Dayflow là app cá nhân, không bán →
 không cần. Nếu sau này thương mại hoá thì xem lại (ghi trong RELEASING.md).
 
-Ghim phiên bản Inno Setup (7.1.x tại thời điểm viết, bản 7.1.1 ngày
+(Đã đổi khi implement, xem "Kết quả triển khai" S1.) Ghim phiên bản Inno Setup (7.1.x tại thời điểm viết, bản 7.1.1 ngày
 2026-10-28) để build lặp lại được; nâng version là một PR riêng.
 
 ### Bố cục cài đặt
@@ -90,7 +90,7 @@ Ghim phiên bản Inno Setup (7.1.x tại thời điểm viết, bản 7.1.1 ng�
 | File cài | `dayflow.exe`, `THIRD_PARTY_LICENSES.html` |
 | Shortcut | Start menu `Dayflow` (không tạo thư mục con, không shortcut "Uninstall" vì Settings > Apps đã có); desktop: task tuỳ chọn, mặc định **tắt** (Q6) |
 | Tự chạy | Task `autostart`, mặc định **bật** (Q3): `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value `Dayflow` = `"{app}\dayflow.exe" --minimized`, flag `uninsdeletevalue` |
-| Kiến trúc | `ArchitecturesAllowed=x64compatible`, `ArchitecturesInstallIn64BitMode=x64compatible`, `SetupArchitecture=x64` |
+| Kiến trúc | `ArchitecturesAllowed=x64compatible`, `ArchitecturesInstallIn64BitMode=x64compatible` (không dùng `SetupArchitecture`: chỉ có ở Inno 7, xem S1) |
 | Windows tối thiểu | Windows 10 (`MinVersion=10.0`) |
 | Ngôn ngữ bộ cài | Tiếng Anh (Q11) |
 | Trang wizard | Bỏ trang chọn thư mục và chọn nhóm Start menu (`DisableDirPage=auto`, `DisableProgramGroupPage=yes`); còn: chọn task → cài → "Chạy Dayflow" |
@@ -294,3 +294,33 @@ Owner chốt 2026-12-09: tất cả theo cột "Đề xuất".
 | Q9 | Cho cài bản cũ hơn đè bản mới? | **Cho phép, không hỏi** (đường lùi khi bản mới lỗi) |
 | Q10 | Build bộ cài trong CI cho mỗi PR? | **Có**, artifact `dayflow-windows-setup` để owner thử không cần tag (+~1 phút CI) |
 | Q11 | Ngôn ngữ của bộ cài? | **Tiếng Anh**: Inno không có bản tiếng Việt chính thức; app vẫn tiếng Việt. Muốn tiếng Việt thì dùng bản dịch cộng đồng (phải kiểm giấy phép + chất lượng) |
+
+## Kết quả triển khai (2026-12-09)
+
+Code: `installer/dayflow.iss`, `scripts/build-installer.ps1`,
+`scripts/test-installer.ps1`, `crates/dayflow-app/src/cli.rs`, `main.rs`
+(`run_app`, `forget_credentials`), `secrets::forget`; workflow `ci.yml` (artifact
+`dayflow-windows-setup`) và `release.yml` (Setup.exe trong Release, checksum cả
+hai file, notes mới). ADR D8 trong `docs/DESIGN.md`.
+
+Lệch so với plan:
+
+- **S1**: image `windows-latest` (Windows Server 2025) có sẵn **Inno Setup 6.7.1**
+  (runner-images README). Môi trường cloud không tải được từ jrsoftware.org /
+  chocolatey để kiểm hash, nên **không ghim chính xác** 7.1.x: dùng bản có sẵn,
+  `build-installer.ps1` tìm `ISCC.exe` (Inno 7 hoặc 6) và từ chối bản < 6.7.
+  Script chỉ dùng tính năng có ở 6.7 (bỏ `SetupArchitecture`).
+- **S2**: iced 0.14 không có `window::Settings.minimized`. `--minimized` mở cửa
+  sổ bình thường rồi task khởi động gọi `window::latest()` → `window::minimize`
+  (task boot chạy sau khi cửa sổ mở). Có thể nháy cửa sổ một khung hình; nếu
+  không minimize được thì cửa sổ vẫn mở bình thường (không bao giờ bị ẩn).
+  Cần owner kiểm.
+- **S3**: chưa kiểm được ở cloud (cần Windows có app đang mở). Owner kiểm ca
+  "Nâng cấp khi app đang mở".
+- Bỏ tick "autostart" khi cài đè: `[Registry]` chỉ ghi, nên `CurStepChanged`
+  xoá value `Run` cũ khi task tắt (có trong smoke test).
+- Smoke test thêm: `dayflow.exe --forget-credentials` thoát mã 0 trên máy chưa
+  có config; cài đè không chọn autostart thì value `Run` mất; shortcut Start menu.
+
+Chưa kiểm ở cloud (không chạy được Windows): toàn bộ bảng "Thủ công" ở trên.
+CI Windows chạy build + smoke test trên mỗi PR.
