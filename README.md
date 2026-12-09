@@ -17,8 +17,8 @@ Dayflow chưa ký code: SmartScreen hiện "Windows protected your PC", bấm
 **More info** → **Run anyway**. Kiểm file tải về bằng `SHA256SUMS.txt`.
 
 - Tắt/bật tự chạy: Settings > Apps > Startup (hoặc Task Manager > Startup apps).
-- Gỡ: Settings > Apps > Installed apps > Dayflow. Bộ gỡ hỏi có xoá cấu hình,
-  log và mật khẩu đã lưu không (mặc định giữ lại để cài lại dùng tiếp).
+- Gỡ: Settings > Apps > Installed apps > Dayflow. Bộ gỡ có ô tick (mặc định không tick) để xoá cả cấu hình,
+  log và mật khẩu đã lưu; không tick thì giữ lại để cài lại dùng tiếp.
 - Dữ liệu: cấu hình `%APPDATA%\Dayflow\config\config.toml`, log
   `%LOCALAPPDATA%\Dayflow\data\logs\`, mật khẩu trong Windows Credential Manager
   (mục `Dayflow`). Bộ cài và zip dùng chung các chỗ này.

@@ -170,7 +170,7 @@ set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug
 - 2026-12-08: PRP `installer` (OPS-4) drafted: Inno Setup 7, per-user, autostart via
   `HKCU\...\Run` + `--minimized`, ask before removing data on uninstall. Approved 2026-12-09 (Q1-Q11 defaults).
 - 2026-12-09: PRP `installer` implemented (OPS-4, ADR D8): `installer/dayflow.iss`
-  (per-user, Start menu, autostart task, uninstall asks to remove data), `cli.rs`
+  (per-user, Start menu, autostart task, uninstall step with a checkbox to remove data), `cli.rs`
   (`--minimized`, `--forget-credentials`), build + smoke test scripts in CI and
   release. Pending owner check on Windows (PRP "Thủ công"; S2 minimized start, S3 Restart Manager).
 - Next: owner checks on Windows; next PRP `dark-mode` (P1-DARK).

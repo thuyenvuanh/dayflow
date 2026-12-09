@@ -143,20 +143,27 @@ Luôn xoá: `dayflow.exe`, `THIRD_PARTY_LICENSES.html`, thư mục cài, shortcu
 value `Run`, mục trong Settings > Apps. App đang chạy → Restart Manager đóng
 như khi nâng cấp.
 
-Dữ liệu người dùng (Q5): khi gỡ **có giao diện**, hỏi một lần:
+Dữ liệu người dùng (Q5): khi gỡ **có giao diện**, cửa sổ gỡ có thêm một bước
+"Uninstall options" (trước khi xoá file) với ô tick, mặc định **không tick**:
 
-> Also remove Dayflow settings, logs and the saved password?
-> [Yes] [No]   (mặc định: No)
+> [ ] Also remove my Dayflow settings, logs and saved password
+> [Uninstall] [Cancel]
 
-- **No** (và mọi lần gỡ im lặng `/SILENT`, `/VERYSILENT`): giữ nguyên config,
+(Ban đầu là hộp thoại Yes/No hiện giữa lúc gỡ; owner đổi 2026-12-09 thành một
+bước trong bộ gỡ có ô tick. Inno không có trang wizard cho bộ gỡ, nên bước này
+là một trang thêm vào `UninstallProgressForm` trong
+`InitializeUninstallProgressForm`. Hộp xác nhận chuẩn "Are you sure…" của Inno
+vẫn hiện trước, không tắt được.)
+
+- **Không tick** (và mọi lần gỡ im lặng `/SILENT`, `/VERYSILENT`): giữ nguyên config,
   log, mật khẩu. Cài lại là dùng tiếp ngay.
-- **Yes**: theo thứ tự, (1) chạy `"{app}\dayflow.exe" --forget-credentials`
+- **Tick**: theo thứ tự, (1) chạy `"{app}\dayflow.exe" --forget-credentials`
   và đợi (trước khi exe bị xoá), (2) xoá `{userappdata}\Dayflow` (config) và
   `{localappdata}\Dayflow` (log). Lưu ý `{localappdata}\Programs\Dayflow` là
   thư mục cài, khác `{localappdata}\Dayflow`; script chỉ xoá đúng hai đường dẫn
   này, không dùng wildcard.
 
-Viết bằng Pascal script trong `CurUninstallStepChanged(usUninstall)`. Không
+Việc xoá chạy trong `CurUninstallStepChanged(usUninstall)`. Không
 dùng `[UninstallDelete]` cho dữ liệu vì nó chạy vô điều kiện.
 
 ### Workflow

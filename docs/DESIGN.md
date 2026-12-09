@@ -201,8 +201,8 @@ NSIS, Inno Setup. So sánh đầy đủ ở `PRPs/installer.md`.
    không UAC. `AppId` cố định, không bao giờ đổi.
 3. **Tự chạy** bằng value `HKCU\...\Run` (task trong bộ cài, mặc định bật),
    chạy `dayflow.exe --minimized`; bật/tắt ở Settings > Apps > Startup.
-4. **Dữ liệu người dùng không nằm trong thư mục cài.** Gỡ có giao diện hỏi một
-   lần (mặc định giữ); chọn xoá thì bộ gỡ gọi `dayflow.exe --forget-credentials`
+4. **Dữ liệu người dùng không nằm trong thư mục cài.** Bộ gỡ có một bước
+   với ô tick (mặc định không tick = giữ); tick thì thì bộ gỡ gọi `dayflow.exe --forget-credentials`
    (app biết entry Credential Manager của nó) rồi xoá `%APPDATA%\Dayflow` và
    `%LOCALAPPDATA%\Dayflow`.
 5. Dùng Inno Setup có sẵn trên `windows-latest` (6.7.x), script chạy được với 6.7+

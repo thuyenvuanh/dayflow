@@ -105,12 +105,94 @@ begin
   DelTree(ExpandConstant('{localappdata}\Dayflow'), True, True, True);
 end;
 
+var
+  // Set by the "Options" step of the uninstaller; silent uninstalls never set it.
+  RemoveData: Boolean;
+
+procedure UninstallButtonClick(Sender: TObject);
+begin
+  UninstallProgressForm.ModalResult := mrOk;
+end;
+
+// Shows an extra step inside the uninstall window, before files are removed:
+// a checkbox (off by default) to also remove user data. Inno's uninstaller has
+// no wizard pages, so the step is a page on the progress form's notebook,
+// shown modally until "Uninstall" or "Cancel" is pressed.
+procedure InitializeUninstallProgressForm();
+var
+  Page: TNewNotebookPage;
+  Hint: TNewStaticText;
+  DataBox: TNewCheckBox;
+  UninstallButton: TNewButton;
+  SavedName, SavedDescription: String;
+  SavedCancelEnabled: Boolean;
+  SavedCancelResult: Integer;
+begin
+  RemoveData := False;
+  if UninstallSilent then
+    Exit;
+
+  Page := TNewNotebookPage.Create(UninstallProgressForm);
+  Page.Notebook := UninstallProgressForm.InnerNotebook;
+  Page.Parent := UninstallProgressForm.InnerNotebook;
+  Page.Align := alClient;
+
+  DataBox := TNewCheckBox.Create(UninstallProgressForm);
+  DataBox.Parent := Page;
+  DataBox.Top := ScaleY(8);
+  DataBox.Width := Page.Width;
+  DataBox.Height := ScaleY(17);
+  DataBox.Caption := 'Also remove my Dayflow settings, logs and saved password';
+  DataBox.Checked := False;
+
+  Hint := TNewStaticText.Create(UninstallProgressForm);
+  Hint.Parent := Page;
+  Hint.Top := DataBox.Top + DataBox.Height + ScaleY(8);
+  Hint.Left := ScaleX(17);
+  Hint.Width := Page.Width - Hint.Left;
+  Hint.AutoSize := False;
+  Hint.WordWrap := True;
+  Hint.Height := ScaleY(60);
+  Hint.Caption := 'Leave this unticked to keep your server settings and password, ' +
+    'so a later reinstall works right away. Your calendars on the server are never touched.';
+
+  UninstallProgressForm.InnerNotebook.ActivePage := Page;
+  SavedName := UninstallProgressForm.PageNameLabel.Caption;
+  SavedDescription := UninstallProgressForm.PageDescriptionLabel.Caption;
+  UninstallProgressForm.PageNameLabel.Caption := 'Uninstall options';
+  UninstallProgressForm.PageDescriptionLabel.Caption := 'Choose what to remove besides the app.';
+
+  UninstallButton := TNewButton.Create(UninstallProgressForm);
+  UninstallButton.Parent := UninstallProgressForm;
+  UninstallButton.Width := UninstallProgressForm.CancelButton.Width;
+  UninstallButton.Height := UninstallProgressForm.CancelButton.Height;
+  UninstallButton.Top := UninstallProgressForm.CancelButton.Top;
+  UninstallButton.Left := UninstallProgressForm.CancelButton.Left - UninstallButton.Width - ScaleX(10);
+  UninstallButton.Caption := '&Uninstall';
+  UninstallButton.Default := True;
+  UninstallButton.OnClick := @UninstallButtonClick;
+
+  SavedCancelEnabled := UninstallProgressForm.CancelButton.Enabled;
+  SavedCancelResult := UninstallProgressForm.CancelButton.ModalResult;
+  UninstallProgressForm.CancelButton.Enabled := True;
+  UninstallProgressForm.CancelButton.ModalResult := mrCancel;
+
+  if UninstallProgressForm.ShowModal = mrCancel then
+    Abort;
+
+  RemoveData := DataBox.Checked;
+
+  // Back to the normal progress step.
+  UninstallButton.Visible := False;
+  UninstallProgressForm.CancelButton.Enabled := SavedCancelEnabled;
+  UninstallProgressForm.CancelButton.ModalResult := SavedCancelResult;
+  UninstallProgressForm.PageNameLabel.Caption := SavedName;
+  UninstallProgressForm.PageDescriptionLabel.Caption := SavedDescription;
+  UninstallProgressForm.InnerNotebook.ActivePage := UninstallProgressForm.InstallingPage;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
-  // Silent uninstalls always keep user data.
-  if (CurUninstallStep = usUninstall) and not UninstallSilent then
-    if MsgBox('Also remove Dayflow settings, logs and the saved password?' + #13#10 + #13#10 +
-              'Choose No to keep them for a later reinstall.',
-              mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-      RemoveUserData();
+  if (CurUninstallStep = usUninstall) and RemoveData then
+    RemoveUserData();
 end;
