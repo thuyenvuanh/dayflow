@@ -166,4 +166,6 @@ set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug
 - 2026-12-08: roadmap update: P1-NOTIF dropped (Apple Calendar already notifies),
   OPS-4 (installer) before P1-DARK, new UI-9 custom title bar (later, no PRP).
   Small unplanned items live in `docs/to-do.md`.
-- Next: all PRPs implemented; waiting for owner checks on Windows. Next PRP: `installer` (OPS-4).
+- 2026-12-08: PRP `installer` (OPS-4) drafted: Inno Setup 7, per-user, autostart via
+  `HKCU\...\Run` + `--minimized`, ask before removing data on uninstall (owner review pending, Q1-Q11).
+- Next: owner reviews PRP `installer`; other PRPs await owner checks on Windows.
