@@ -109,11 +109,6 @@ var
   // Set by the "Options" step of the uninstaller; silent uninstalls never set it.
   RemoveData: Boolean;
 
-procedure UninstallButtonClick(Sender: TObject);
-begin
-  UninstallProgressForm.ModalResult := mrOk;
-end;
-
 // Shows an extra step inside the uninstall window, before files are removed:
 // a checkbox (off by default) to also remove user data. Inno's uninstaller has
 // no wizard pages, so the step is a page on the progress form's notebook,
@@ -170,7 +165,8 @@ begin
   UninstallButton.Left := UninstallProgressForm.CancelButton.Left - UninstallButton.Width - ScaleX(10);
   UninstallButton.Caption := '&Uninstall';
   UninstallButton.Default := True;
-  UninstallButton.OnClick := @UninstallButtonClick;
+  // Closes the modal loop below with mrOk (TForm.ModalResult is not scriptable).
+  UninstallButton.ModalResult := mrOk;
 
   SavedCancelEnabled := UninstallProgressForm.CancelButton.Enabled;
   SavedCancelResult := UninstallProgressForm.CancelButton.ModalResult;
