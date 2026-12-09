@@ -186,6 +186,32 @@ một thay đổi từ máy khác là lỗi nặng nhất của app (PRD mục t
 vì Radicale bỏ qua `If-Match` (khe hở nhỏ, chỉ chuyển bản mới hơn, không ghi đè).
 Nhắc nhở của event có nhiều alarm hoặc alarm lạ bị khoá thay vì sửa nửa vời.
 
+### D8. Bộ cài: Inno Setup, cài per-user (2026-12-09)
+
+**Bối cảnh.** OPS-4 cần bộ cài + tự chạy cùng Windows cho một người dùng, exe
+**không ký** (PRP `release` Q2). Lựa chọn: MSIX, MSI (WiX/cargo-wix/`dist`),
+NSIS, Inno Setup. So sánh đầy đủ ở `PRPs/installer.md`.
+
+**Quyết định.**
+
+1. **Inno Setup** (`installer/dayflow.iss`), ra một `Setup.exe` cạnh zip trong
+   Release. MSIX bị loại vì bắt buộc chữ ký tin cậy; MSI phức tạp hơn mà không
+   thêm gì cho một người dùng.
+2. **Per-user** (`PrivilegesRequired=lowest`) vào `%LOCALAPPDATA%\Programs\Dayflow`,
+   không UAC. `AppId` cố định, không bao giờ đổi.
+3. **Tự chạy** bằng value `HKCU\...\Run` (task trong bộ cài, mặc định bật),
+   chạy `dayflow.exe --minimized`; bật/tắt ở Settings > Apps > Startup.
+4. **Dữ liệu người dùng không nằm trong thư mục cài.** Bộ gỡ có một bước
+   với ô tick (mặc định không tick = giữ); tick thì bộ gỡ gọi `dayflow.exe --forget-credentials`
+   (app biết entry Credential Manager của nó) rồi xoá `%APPDATA%\Dayflow` và
+   `%LOCALAPPDATA%\Dayflow`.
+5. Dùng Inno Setup có sẵn trên `windows-latest` (6.7.x), script chạy được với 6.7+
+   và 7.x; `scripts/build-installer.ps1` từ chối bản cũ hơn 6.7.
+
+**Đánh đổi.** SmartScreen cảnh báo mỗi Setup.exe mới (không ký); Smart App
+Control nếu bật sẽ chặn hẳn. Version Inno đi theo image runner thay vì ghim
+chính xác (proxy của môi trường dev không tải được từ jrsoftware.org để kiểm hash).
+
 ## UI
 
 - Bố cục: sidebar trái 240px (tài khoản, danh sách lịch, trạng thái sync) +

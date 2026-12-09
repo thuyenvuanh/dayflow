@@ -36,6 +36,7 @@ crates/
   dayflow-ical/    lossless iCalendar tree (byte-identical round trip) + mapping to core model + patch writer (edit.rs), new_event/duplicate (create.rs), VTIMEZONE.
   dayflow-caldav/  CalDAV client (PROPFIND/REPORT, PUT/DELETE/MOVE with If-Match, save flow). Depends on core + ical.
   dayflow-app/     iced desktop app, binary `dayflow`. app.rs = state/update (app/edit.rs = form/dialog flow), write_driver.rs = every write, ui/ = views, ui/form/ = event form, ui/kit/ = Primer UI kit.
+installer/         Inno Setup script (OPS-4); scripts/build-installer.ps1, test-installer.ps1.
 docs/              PRD.md, DESIGN.md, FEATURES.md, to-do.md, images/
 PRPs/              feature plans
 ```
@@ -56,9 +57,9 @@ git tag v0.2.0 && git push origin v0.2.0    # publish a release (see docs/RELEAS
 ```
 
 CI (`.github/workflows/ci.yml`) runs fmt on Linux and clippy/test/release build
-on `windows-latest`, uploading `dayflow.exe` as an artifact, and `cargo deny
+on `windows-latest`, uploading `dayflow.exe` and the installer (smoke-tested) as artifacts, and `cargo deny
 check licenses` on Linux. Pushing a tag `v*` runs `release.yml` (GitHub Release
-with zip + checksum); runbook in `docs/RELEASING.md`.
+with installer + zip + checksum); runbook in `docs/RELEASING.md`.
 
 Radicale integration tests (`dayflow-caldav/tests/radicale.rs`, all `#[ignore]`):
 
@@ -167,5 +168,9 @@ set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug
   OPS-4 (installer) before P1-DARK, new UI-9 custom title bar (later, no PRP).
   Small unplanned items live in `docs/to-do.md`.
 - 2026-12-08: PRP `installer` (OPS-4) drafted: Inno Setup 7, per-user, autostart via
-  `HKCU\...\Run` + `--minimized`, ask before removing data on uninstall (owner review pending, Q1-Q11).
-- Next: owner reviews PRP `installer`; other PRPs await owner checks on Windows.
+  `HKCU\...\Run` + `--minimized`, ask before removing data on uninstall. Approved 2026-12-09 (Q1-Q11 defaults).
+- 2026-12-09: PRP `installer` implemented (OPS-4, ADR D8): `installer/dayflow.iss`
+  (per-user, Start menu, autostart task, uninstall step with a checkbox to remove data), `cli.rs`
+  (`--minimized`, `--forget-credentials`), build + smoke test scripts in CI and
+  release. Owner checked on Windows 2026-12-09: OK.
+- Next: owner checks on Windows; next PRP `dark-mode` (P1-DARK).

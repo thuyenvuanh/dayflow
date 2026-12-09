@@ -152,6 +152,16 @@ fn load_password_with(
     Ok(env_fallback.filter(|p| !p.is_empty()))
 }
 
+/// OPS-4 `--forget-credentials`: deletes the password saved for the
+/// configured server. No server in the config, or no saved entry, is not an
+/// error: the uninstaller calls this blindly.
+pub fn forget(store: &dyn SecretStore, server: Option<&ServerConfig>) -> Result<bool, SecretError> {
+    match server {
+        Some(server) => store.delete(&account_key(server)).map(|()| true),
+        None => Ok(false),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -238,5 +248,22 @@ mod tests {
         assert_eq!(s.get(&account).unwrap().as_deref(), Some("fake-password"));
         s.delete(&account).unwrap();
         assert_eq!(s.get(&account).unwrap(), None);
+    }
+
+    #[test]
+    fn forget_deletes_the_configured_account_only() {
+        let s = MemoryStore::default();
+        s.set(&account_key(&server()), "pw").unwrap();
+        s.set("bob@other.example", "pw2").unwrap();
+        assert!(forget(&s, Some(&server())).unwrap());
+        assert_eq!(s.get(&account_key(&server())).unwrap(), None);
+        assert_eq!(s.get("bob@other.example").unwrap().as_deref(), Some("pw2"));
+    }
+
+    #[test]
+    fn forget_without_server_or_entry_is_ok() {
+        let s = MemoryStore::default();
+        assert!(!forget(&s, None).unwrap());
+        assert!(forget(&s, Some(&server())).unwrap());
     }
 }

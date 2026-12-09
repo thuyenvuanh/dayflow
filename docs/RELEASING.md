@@ -3,7 +3,8 @@
 Releases are tag-driven (PRP `release`, OPS-5). Pushing a tag `vX.Y.Z` runs
 `.github/workflows/release.yml`, which builds on Windows (job `build`, read-only token) and a separate job (`publish`,
 write token, runs no build code) publishes a GitHub
-Release with `dayflow-X.Y.Z-windows-x64.zip` and `SHA256SUMS.txt`.
+Release with `dayflow-X.Y.Z-windows-x64-setup.exe` (installer, OPS-4),
+`dayflow-X.Y.Z-windows-x64.zip` (portable) and `SHA256SUMS.txt`.
 
 ## Release a version
 
@@ -65,7 +66,29 @@ A failed check creates no Release.
 - Release notes group PRs by label (`feature`, `bug`; `docs`/`chore` excluded):
   `.github/release.yml`. Create the labels once:
   `gh label create feature; gh label create bug; gh label create docs; gh label create chore`.
-- The exe is unsigned: SmartScreen shows "Windows protected your PC" on first
-  run (More info, Run anyway). The release notes say so.
+- The exe and setup are unsigned: SmartScreen shows "Windows protected your PC"
+  on first run (More info, Run anyway). The release notes say so. The exe copied
+  by the installer has no Mark-of-the-Web, so launching it later does not warn.
+  Smart App Control (Windows 11), when on, blocks unsigned apps outright.
 - Optional hardening: a repository ruleset restricting who can create `v*` tags.
-- OPS-4 (installer) will add a build step and one more file in `dist/`.
+
+## Installer (OPS-4)
+
+- Script: `installer/dayflow.iss` (Inno Setup). Built by
+  `scripts/build-installer.ps1` and smoke-tested by `scripts/test-installer.ps1`
+  (silent install, autostart value, `--forget-credentials`, reinstall without
+  autostart, silent uninstall keeps config) in both `ci.yml` and `release.yml`.
+  The smoke test changes the current user's profile: run it on CI or a VM.
+- **Never change `AppId`** in the script: upgrades would install side by side.
+- Inno Setup comes with the `windows-latest` image (6.7.x). The script works with
+  6.7+ and 7.x; the build script refuses anything older. If the image drops Inno
+  Setup, install it in the workflow (`choco install innosetup`).
+- Inno Setup is free; commercial users are asked to buy a license. Dayflow is a
+  personal, non-commercial app; revisit if that changes.
+- Per-user install in `%LOCALAPPDATA%\Programs\Dayflow`; autostart is the `Dayflow`
+  value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
+  (`dayflow.exe --minimized`).
+- Downgrades are allowed (install an older setup over a newer one) as a rollback path.
+- Antivirus flags the unsigned setup: submit the file to Microsoft
+  (https://www.microsoft.com/wdsi/filesubmission) for review.
+- Try an installer without tagging: download the `dayflow-windows-setup` artifact from a PR's CI run.

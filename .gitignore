@@ -13,3 +13,9 @@
 .idea/
 .DS_Store
 Thumbs.db
+
+# Installer build output (scripts/build-installer.ps1, test-installer.ps1)
+/dist/
+/build/
+/install.log
+/upgrade.log
