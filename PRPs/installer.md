@@ -1,6 +1,6 @@
 # PRP: Bộ cài Windows + tự chạy cùng Windows
 
-Status: draft 2026-12-08 (chờ owner duyệt, câu hỏi ở mục "Owner chốt")
+Status: approved 2026-12-09 (owner chốt Q1–Q11 theo cột "Đề xuất")
 PRD ref: P1 "Bộ cài đặt (installer) và tự chạy cùng Windows" (làm trước dark mode, owner chốt 2026-12-08)
 Features: OPS-4 (phụ thuộc OPS-3 icon/version trong exe, OPS-5 release workflow; cả hai đã xong)
 Milestone: M5. Cỡ: ~1–2 ngày, 1 PR. Không phụ thuộc PRP nào khác.
@@ -278,6 +278,8 @@ Không chạy app trong smoke test (cần GPU/cửa sổ).
 - **Bật/tắt tự chạy trong app**: nếu sau này có màn hình Settings.
 
 ## Owner chốt
+
+Owner chốt 2026-12-09: tất cả theo cột "Đề xuất".
 
 | # | Câu hỏi | Đề xuất |
 |---|---|---|

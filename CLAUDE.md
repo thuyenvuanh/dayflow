@@ -167,5 +167,5 @@ set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug
   OPS-4 (installer) before P1-DARK, new UI-9 custom title bar (later, no PRP).
   Small unplanned items live in `docs/to-do.md`.
 - 2026-12-08: PRP `installer` (OPS-4) drafted: Inno Setup 7, per-user, autostart via
-  `HKCU\...\Run` + `--minimized`, ask before removing data on uninstall (owner review pending, Q1-Q11).
-- Next: owner reviews PRP `installer`; other PRPs await owner checks on Windows.
+  `HKCU\...\Run` + `--minimized`, ask before removing data on uninstall. Approved 2026-12-09 (Q1-Q11 defaults).
+- Next: implement PRP `installer` (OPS-4); other PRPs await owner checks on Windows.
