@@ -67,6 +67,16 @@ pub enum Message {
     ThemeMenu,
     Grid(GridMsg),
     Resized(iced::Size),
+    /// UI-9: a caption button.
+    Caption(kit::window_controls::Action),
+    /// UI-9: press on the header / sidebar top (drag the window).
+    WindowDrag,
+    /// UI-9: press on a resize handle.
+    WindowResize(iced::window::Direction),
+    /// UI-9: answer to `is_maximized` after a resize.
+    WindowMaximized(bool),
+    /// UI-9: the window gained / lost focus.
+    WindowFocus(bool),
     /// Body scrolled: (offset, viewport height).
     Scrolled(f32, f32),
     /// Alt/Ctrl/Shift changed (Alt+drag copies).
@@ -280,6 +290,8 @@ pub struct Dayflow {
     pub spinner: kit::spinner::SpinnerClock,
     pub tz_label: String,
     window: iced::Size,
+    /// UI-9: maximized / focused, for the caption buttons.
+    pub win: kit::window_controls::WindowState,
     /// The Main screen kept while Setup is open from the gear, so Cancel restores it as it was.
     suspended: Option<Box<MainState>>,
     /// PLAN-4: the reminder banner is shown (the local date it fired on).
@@ -320,6 +332,7 @@ impl Dayflow {
             spinner: kit::spinner::SpinnerClock::new(),
             tz_label: String::new(),
             window: iced::Size::new(1200.0, 800.0),
+            win: kit::window_controls::WindowState::default(),
             reminder: None,
             reminder_day: None,
         };
@@ -459,6 +472,7 @@ impl Dayflow {
                 Key::Named(Named::Enter) if modifiers.command() => Some(Message::CtrlEnter),
                 Key::Named(Named::Enter | Named::Space) => Some(Message::Activate),
                 Key::Named(Named::Escape) => Some(Message::Escape),
+                Key::Named(Named::F5) => Some(Message::Refresh),
                 Key::Named(Named::ArrowDown) if modifiers.alt() => Some(Message::AltDown),
                 Key::Named(Named::ArrowLeft) if !modifiers.command() => Some(Message::Arrow(-1, 0)),
                 Key::Named(Named::ArrowRight) if !modifiers.command() => Some(Message::Arrow(1, 0)),
@@ -494,6 +508,15 @@ impl Dayflow {
             keys,
             iced::system::theme_changes().map(Message::SystemTheme),
             iced::window::resize_events().map(|(_, size)| Message::Resized(size)),
+            iced::event::listen_with(|event, _, _| match event {
+                iced::Event::Window(iced::window::Event::Focused) => {
+                    Some(Message::WindowFocus(true))
+                }
+                iced::Event::Window(iced::window::Event::Unfocused) => {
+                    Some(Message::WindowFocus(false))
+                }
+                _ => None,
+            }),
         ];
         if let Screen::Main(m) = &self.screen {
             if m.sync.status != SyncStatus::AuthFailed {
@@ -742,7 +765,32 @@ impl Dayflow {
                 }
             }
             Message::Grid(msg) => return self.on_grid(msg),
-            Message::Resized(size) => self.window = size,
+            Message::Resized(size) => {
+                self.window = size;
+                return iced::window::latest()
+                    .and_then(iced::window::is_maximized)
+                    .map(Message::WindowMaximized);
+            }
+            Message::Caption(action) => {
+                use kit::window_controls::Action;
+                return match action {
+                    Action::Minimize => iced::window::latest()
+                        .and_then(|id| iced::window::minimize::<Message>(id, true)),
+                    Action::ToggleMaximize => {
+                        iced::window::latest().and_then(iced::window::toggle_maximize::<Message>)
+                    }
+                    Action::Close => iced::exit(),
+                };
+            }
+            Message::WindowDrag => {
+                return iced::window::latest().and_then(iced::window::drag::<Message>);
+            }
+            Message::WindowResize(dir) => {
+                return iced::window::latest()
+                    .and_then(move |id| iced::window::drag_resize::<Message>(id, dir));
+            }
+            Message::WindowMaximized(on) => self.win.maximized = on,
+            Message::WindowFocus(on) => self.win.focused = on,
             Message::Scrolled(y, h) => {
                 if let Screen::Main(m) = &mut self.screen {
                     m.viewport_h = h;
@@ -1105,11 +1153,60 @@ impl Dayflow {
         .discard()
     }
 
+    pub fn window_width(&self) -> f32 {
+        self.window.width
+    }
+
     pub fn view(&self) -> Element<'_, Message> {
-        match &self.screen {
-            Screen::Setup(s) => s.view().map(Message::Setup),
+        use kit::window_controls as wc;
+        let screen: Element<'_, Message> = match &self.screen {
+            Screen::Setup(s) => column![self.caption_strip(), s.view().map(Message::Setup)].into(),
             Screen::Main(m) => self.view_main(m),
-        }
+        };
+        // Top layer: resize handles (none while maximized).
+        let frame: Element<'_, Message> = if self.win.maximized {
+            iced::widget::space().into()
+        } else {
+            wc::resize_frame(Message::WindowResize)
+        };
+        stack![screen, frame].into()
+    }
+
+    /// UI-9: the Setup screen has no header; a thin strip carries the caption buttons.
+    fn caption_strip(&self) -> Element<'_, Message> {
+        use kit::window_controls as wc;
+        let bar = row![
+            iced::widget::space::horizontal(),
+            wc::window_controls(self.win, metrics::window::STRIP_HEIGHT, Message::Caption),
+        ]
+        .height(metrics::window::STRIP_HEIGHT);
+        container(wc::drag_area(
+            bar,
+            Message::WindowDrag,
+            Message::Caption(wc::Action::ToggleMaximize),
+        ))
+        .style(kit::surface::strip)
+        .into()
+    }
+
+    /// UI-9 / Q1: while a form or dialog is open its scrim would cover the
+    /// caption buttons; this layer keeps them (and the drag area) usable.
+    fn caption_overlay(&self) -> Element<'_, Message> {
+        use kit::window_controls as wc;
+        let bar = row![
+            iced::widget::space::horizontal(),
+            wc::window_controls(self.win, metrics::grid::HEADER_HEIGHT, Message::Caption),
+        ]
+        .height(metrics::grid::HEADER_HEIGHT);
+        column![
+            wc::drag_area(
+                bar,
+                Message::WindowDrag,
+                Message::Caption(wc::Action::ToggleMaximize)
+            ),
+            iced::widget::space::vertical(),
+        ]
+        .into()
     }
 
     fn view_main<'a>(&'a self, m: &'a MainState) -> Element<'a, Message> {
@@ -1300,7 +1397,12 @@ impl Dayflow {
             }
         };
         let layer3 = kit::notice::layer(&m.notices, Message::NoticeDismiss, Message::NoticeHover);
-        stack![base, layer1, layer2, layer3].into()
+        let layer4: Element<'a, Message> = if m.modal_open() {
+            self.caption_overlay()
+        } else {
+            iced::widget::space().into()
+        };
+        stack![base, layer1, layer2, layer3, layer4].into()
     }
 
     /// P1-DARK: the "Giao diện" menu next to the sidebar button.

@@ -212,6 +212,20 @@ NSIS, Inno Setup. So sánh đầy đủ ở `PRPs/installer.md`.
 Control nếu bật sẽ chặn hẳn. Version Inno đi theo image runner thay vì ghim
 chính xác (proxy của môi trường dev không tải được từ jrsoftware.org để kiểm hash).
 
+### D9. Thanh tiêu đề riêng (2026-12-09)
+
+**Bối cảnh.** UI-9: bỏ title bar Windows (lệch tông khi ép theme khác Windows, tốn một dải cao). PRP `titlebar`, design v2 trong `docs/design/v2/`.
+
+**Quyết định.**
+
+1. `decorations: false`; header của app kiêm thanh tiêu đề, nút Thu nhỏ/Phóng to/Đóng 46×56 ở góc trên phải. Đóng = thoát app.
+2. Kéo cửa sổ: cả hàng header và đỉnh sidebar (`window::drag`); double-click phóng to/khôi phục; kéo mép bằng 8 tay nắm 6px (`window::drag_resize`). Cỡ tối thiểu 960×640.
+3. Trên Windows bật `undecorated_shadow` + `corner_preference: Round` để giữ bóng và góc bo của Windows 11. Mất Snap Layouts (hover nút Phóng to): chấp nhận.
+4. Nút cửa sổ và vùng kéo vẫn dùng được khi form/dialog mở.
+5. Header co theo bề rộng cửa sổ (1244/1137/1100): chữ "Lên kế hoạch" → icon; `[Ngày|Tuần]` → một nút đổi chế độ; ẩn refresh (F5).
+
+**Đánh đổi.** Phải tự làm những gì Windows cho sẵn (kéo, đổi cỡ, phóng to); phương án giữ khung gốc và mở rộng client area (Win32) bị loại vì khó hơn.
+
 ## UI
 
 - Bố cục: sidebar trái 240px (tài khoản, danh sách lịch, trạng thái sync) +

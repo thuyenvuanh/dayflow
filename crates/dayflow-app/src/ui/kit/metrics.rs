@@ -10,6 +10,9 @@ pub const RADIUS_LARGE: f32 = 12.0;
 pub const CONTROL_SMALL: f32 = 28.0;
 pub const CONTROL_MEDIUM: f32 = 32.0;
 
+/// App mark in the sidebar top (UI-9).
+pub const ICON_APP: f32 = 20.0;
+
 pub const SPACE_HALF: f32 = 2.0;
 pub const SPACE_1: f32 = 4.0;
 pub const SPACE_2: f32 = 8.0;
@@ -85,4 +88,23 @@ pub mod grid {
 
 pub fn alpha(c: Color, a: f32) -> Color {
     Color { a, ..c }
+}
+
+/// UI-9: window chrome drawn by the app (`decorations: false`).
+pub mod window {
+    /// One caption button (Thu nhỏ / Phóng to / Đóng).
+    pub const BUTTON_W: f32 = 46.0;
+    /// Caption glyph box.
+    pub const ICON: f32 = 10.0;
+    /// Invisible grab zone around the window for resizing.
+    pub const RESIZE_BORDER: f32 = 6.0;
+    /// Setup screen has no header: a thin strip carries the buttons.
+    pub const STRIP_HEIGHT: f32 = 32.0;
+    /// Smallest window the layout survives (`min_size`).
+    pub const MIN_WIDTH: f32 = 960.0;
+    pub const MIN_HEIGHT: f32 = 640.0;
+    /// Header steps (window width, px): below each, one more control folds away.
+    pub const FULL_HEADER: f32 = 1244.0;
+    pub const SHORT_PLAN_BUTTON: f32 = 1137.0;
+    pub const SHORT_VIEW_SWITCH: f32 = 1100.0;
 }

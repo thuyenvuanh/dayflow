@@ -118,6 +118,7 @@ fn app() -> Dayflow {
         spinner: kit::spinner::SpinnerClock::new(),
         tz_label: String::new(),
         window: iced::Size::new(1200.0, 800.0),
+        win: Default::default(),
         suspended: None,
         reminder: None,
         reminder_day: None,

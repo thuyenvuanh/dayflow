@@ -1,6 +1,6 @@
 # PRP: Thanh tiêu đề riêng (UI-9)
 
-Status: draft (chờ owner duyệt, câu hỏi ở cuối)
+Status: implemented 2026-12-10 (chờ owner thử trên Windows, xem Spike). Approved 2026-12-10 (owner "okay" cho tóm tắt: Q1–Q5 theo cột "Đề xuất")
 PRD ref: UI (cảm giác app desktop gọn như GitHub Desktop)
 Features: UI-9 (phụ thuộc UI-1, KIT-*; dark-mode xong)
 Design: `docs/design/v2/` mục "Thanh tiêu đề" (`TitlebarSpec`, `WindowButtons`, `Narrow`, `NarrowDark`, `WeekMaxDark`); brief `docs/design-brief-titlebar.md`
@@ -119,3 +119,23 @@ Theo Q1: lớp phủ không che dải trên cùng 56px (hoặc nút cửa sổ n
 | Q3 | Đầu sidebar: bỏ host, chỉ icon + "Dayflow" + tài khoản? | **Có** (host còn ở Cài đặt tài khoản) |
 | Q4 | Nút Đóng thoát hẳn app? | **Có** (như hiện nay; tray để sau) |
 | Q5 | Nhớ vị trí/kích thước cửa sổ lần sau? | **Chưa** (ngoài phạm vi; thêm vào `docs/to-do.md`) |
+
+## Kết quả triển khai (2026-12-10)
+
+Owner chốt Q1–Q5 theo đề xuất. Đã làm trong PR #39 (cùng brief + design):
+
+- `ui/kit/window_controls.rs`: nút cửa sổ (glyph vẽ bằng canvas), `drag_area`, `resize_frame` (8 tay nắm 6px, ẩn khi phóng to), `app_mark`; `metrics::window`.
+- `app.rs`: `Message::{Caption, WindowDrag, WindowResize, WindowMaximized, WindowFocus}`, `Dayflow.win`, F5 = làm mới.
+- `main.rs`: `decorations: false`, `min_size` 960×640; trên Windows `undecorated_shadow: true` + `corner_preference: Round` (Q2). **Không vẽ viền 1px**: nếu trên Windows thấy mép cửa sổ không rõ (nhất là dark), bật viền bằng `surface::window_frame` (đã viết, chưa dùng).
+- Header (`shell::header`, `plan::header`) qua `shell::caption_header`: cả hàng là vùng kéo, double-click phóng to/khôi phục, nút cao 56 (B). `header_layout(width)` có test cho 4 bậc.
+- Sidebar: đầu 56px = icon + "Dayflow" + tài khoản, kéo được (Q3: bỏ host). Setup: dải 32px.
+- Q1: khi form/dialog mở, lớp `caption_overlay` đặt nút cửa sổ và vùng kéo lên trên lớp phủ.
+
+Lệch khỏi design v2:
+- Bậc 1100–1136px: `[Ngày | Tuần]` thành **một nút bấm đổi sang chế độ còn lại** (nhãn là chế độ hiện tại, tooltip nói rõ), không phải menu thả xuống "Tuần ▾", vì menu cần thêm trạng thái popover; phím `D`/`W` vẫn dùng được. Nếu owner muốn menu thật, làm sau.
+- Nút "Lên kế hoạch" dạng icon dùng `icon_button` (32×32).
+- Vòng Tab vẫn có điểm dừng Refresh khi nút bị ẩn (<1100px): Tab một lần "trống".
+- Plan mode: dòng gợi ý "Kéo từ Hôm nay…" ẩn khi header hẹp.
+
+### Spike (owner, trên bản CI)
+Chưa kiểm được trên Linux. Cần thử trên Windows 11: bóng + góc bo; Aero Snap khi kéo vào mép; `Win+↑/↓`; click taskbar; autostart `--minimized`; double-click phóng to; kéo 8 hướng; phóng to có che taskbar không (nhiều màn hình, taskbar tự ẩn); mở form rồi thu nhỏ/đóng; 125%/150%.

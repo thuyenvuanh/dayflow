@@ -174,4 +174,5 @@ set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug
   (`--minimized`, `--forget-credentials`), build + smoke test scripts in CI and
   release. Owner checked on Windows 2026-12-09: OK.
 - 2026-12-09: PRP `dark-mode` approved (Q1-Q7 defaults) and implemented (P1-DARK): `[ui] theme` = system|light|dark (default follows Windows via `iced::system::theme_changes`), hot switch (grid `canvas::Cache` cleared), sidebar menu "Giao diện" with keyboard, dark calendar bar lifted to 3:1. Pending owner check on Windows (spike S1 system mode, S2 title bar when theme differs from Windows).
+- 2026-12-10: PRP `titlebar` (UI-9, ADR D9) approved (Q1-Q5 defaults) and implemented: borderless window (`decorations: false`, `min_size` 960x640), caption buttons + drag/resize in `ui/kit/window_controls.rs`, header folds by width (`shell::header_layout`), F5 refresh. Pending owner spike on Windows 11 (shadow/corners, Aero Snap, autostart `--minimized`; PRP "Spike").
 - Next: owner checks on Windows.

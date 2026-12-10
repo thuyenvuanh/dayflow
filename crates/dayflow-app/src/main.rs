@@ -84,14 +84,33 @@ fn run_app(minimized: bool) -> anyhow::Result<()> {
         .theme(app::Dayflow::theme)
         .subscription(app::Dayflow::subscription)
         .default_font(ui::kit::typography::default_font())
-        .window(iced::window::Settings {
-            size: iced::Size::new(1200.0, 800.0),
-            position: iced::window::Position::Centered,
-            icon: window_icon(),
-            ..Default::default()
-        })
+        .window(window_settings())
         .run()?;
     Ok(())
+}
+
+/// UI-9: borderless window; the header draws the caption buttons.
+fn window_settings() -> iced::window::Settings {
+    use ui::kit::metrics::window as w;
+    let settings = iced::window::Settings {
+        size: iced::Size::new(1200.0, 800.0),
+        min_size: Some(iced::Size::new(w::MIN_WIDTH, w::MIN_HEIGHT)),
+        position: iced::window::Position::Centered,
+        decorations: false,
+        icon: window_icon(),
+        ..Default::default()
+    };
+    #[cfg(windows)]
+    let settings = iced::window::Settings {
+        // PRP titlebar Q2: let DWM draw the shadow and Windows 11 corners.
+        platform_specific: iced::window::settings::PlatformSpecific {
+            undecorated_shadow: true,
+            corner_preference: iced::window::settings::CornerPreference::Round,
+            ..Default::default()
+        },
+        ..settings
+    };
+    settings
 }
 
 /// OPS-3: title bar / taskbar icon (64x64 RGBA from `scripts/gen-app-icon.sh`).
