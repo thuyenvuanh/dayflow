@@ -33,10 +33,12 @@ pub enum Icon {
     Sun,
     Moon,
     DeviceDesktop,
+    /// Not an Octicon (it has no vehicle): Lucide `car`, ISC (see `icons/LICENSE-LUCIDE`).
+    Car,
 }
 
 impl Icon {
-    pub const ALL: [Icon; 27] = [
+    pub const ALL: [Icon; 28] = [
         Icon::Plus,
         Icon::ChevronLeft,
         Icon::ChevronRight,
@@ -64,6 +66,7 @@ impl Icon {
         Icon::Sun,
         Icon::Moon,
         Icon::DeviceDesktop,
+        Icon::Car,
     ];
 
     /// Octicons name, e.g. `chevron-left`.
@@ -96,6 +99,7 @@ impl Icon {
             Icon::Sun => "sun",
             Icon::Moon => "moon",
             Icon::DeviceDesktop => "device-desktop",
+            Icon::Car => "car",
         }
     }
 
@@ -128,6 +132,7 @@ impl Icon {
             Icon::Sun => include_bytes!("icons/sun.svg"),
             Icon::Moon => include_bytes!("icons/moon.svg"),
             Icon::DeviceDesktop => include_bytes!("icons/device-desktop.svg"),
+            Icon::Car => include_bytes!("icons/car.svg"),
         }
     }
 }

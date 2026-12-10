@@ -1223,6 +1223,7 @@ impl Dayflow {
             tz_label: &self.tz_label,
             expanded: m.expanded,
             viewport_h: self.window.height,
+            hour_h: metrics::grid::HOUR_HEIGHT,
             scroll_y: m.scroll_y,
             gesture: &m.gesture,
             locks: &m.locks,
@@ -1236,10 +1237,26 @@ impl Dayflow {
                 }
             }),
         };
-        let body = scrollable(grid::body(data, &m.cache).map(Message::Grid))
-            .id(SCROLL_ID)
-            .on_scroll(|v| Message::Scrolled(v.absolute_offset().y, v.bounds().height))
-            .height(Fill);
+        // DE005: the hour height follows the room the body gets (measured by
+        // `responsive`): never below `HOUR_HEIGHT`, more when the 24 h grid is
+        // shorter than the window, so no blank strip is left below 24:00.
+        let cache = &m.cache;
+        let body = iced::widget::responsive(move |size| {
+            let hour_h = grid::model::hour_height(size.height);
+            let fits = hour_h * 24.0 <= size.height + 0.5;
+            let data = GridData {
+                hour_h,
+                // A grid that fits cannot scroll, whatever offset was last reported.
+                scroll_y: if fits { 0.0 } else { data.scroll_y },
+                ..data
+            };
+            scrollable(grid::body(data, cache).map(Message::Grid))
+                .id(SCROLL_ID)
+                .on_scroll(|v| Message::Scrolled(v.absolute_offset().y, v.bounds().height))
+                .height(Fill)
+                .into()
+        })
+        .height(Fill);
 
         let loading = matches!(m.sync.status, SyncStatus::Connecting | SyncStatus::Loading);
         let overlay: Option<Element<'a, Message>> =
@@ -1357,6 +1374,7 @@ impl Dayflow {
                 (!f.saving).then_some(Message::Form(form_ui::Msg::Cancel)),
                 false,
                 metrics::DIALOG_WIDTH,
+                self.window.height,
             )
         } else if let Some(row) = m.theme_menu {
             self.theme_menu_layer(row)
@@ -1393,7 +1411,15 @@ impl Dayflow {
                         metrics::DIALOG_WIDTH,
                     ),
                 };
-                kit::dialog::dialog_layer(d.title, d.body, d.footer, Some(cancel), false, width)
+                kit::dialog::dialog_layer(
+                    d.title,
+                    d.body,
+                    d.footer,
+                    Some(cancel),
+                    false,
+                    width,
+                    self.window.height,
+                )
             }
         };
         let layer3 = kit::notice::layer(&m.notices, Message::NoticeDismiss, Message::NoticeHover);
@@ -1442,7 +1468,8 @@ impl Dayflow {
             read_only,
             reason,
         };
-        let (content, size) = event_popover::view::<Message>(ev, cal, color, Some(actions));
+        let (content, size) =
+            event_popover::view::<Message>(ev, cal, color, Some(actions), self.window.height);
         Some(kit::popover::popover_layer(
             content,
             anchor,

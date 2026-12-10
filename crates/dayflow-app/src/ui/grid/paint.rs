@@ -127,7 +127,7 @@ pub fn time_range_label(e: &DisplayEvent) -> String {
 /// Hour lines, 30-minute dashes, the off-hours tint and the hour labels of
 /// every time column (two in Plan mode).
 pub fn background(frame: &mut Frame, t: &Tokens, cols: Cols) {
-    let height = g::HOUR_HEIGHT * 24.0;
+    let height = cols.height();
     let width = cols.width;
     let gutters = cols.gutters();
     // Day areas: from the end of each time column to the next time column.
@@ -143,13 +143,13 @@ pub fn background(frame: &mut Frame, t: &Tokens, cols: Cols) {
         // Outside working hours.
         for (from, to) in [(0, g::WORK_START_HOUR), (g::WORK_END_HOUR, 24)] {
             frame.fill_rectangle(
-                Point::new(x0, f32::from(from) * g::HOUR_HEIGHT),
-                Size::new(x1 - x0, f32::from(to - from) * g::HOUR_HEIGHT),
+                Point::new(x0, f32::from(from) * cols.hour),
+                Size::new(x1 - x0, f32::from(to - from) * cols.hour),
                 t.bg_inset,
             );
         }
         for h in 0..24u16 {
-            let y = f32::from(h) * g::HOUR_HEIGHT;
+            let y = f32::from(h) * cols.hour;
             if h > 0 {
                 frame.stroke(
                     &Path::line(Point::new(x0, y), Point::new(x1, y)),
@@ -168,7 +168,7 @@ pub fn background(frame: &mut Frame, t: &Tokens, cols: Cols) {
                     iced::Alignment::End,
                 );
             }
-            let half = y + g::HOUR_HEIGHT / 2.0;
+            let half = y + cols.hour / 2.0;
             frame.stroke(
                 &Path::line(Point::new(x0, half), Point::new(x1, half)),
                 Stroke {
@@ -243,6 +243,21 @@ pub fn travel(
         alpha(p.bar, 1.0)
     };
     if let Some(d) = e.data.travel_time {
+        // DE004: the vehicle icon tells travel time from the event's own time.
+        let size = g::CHIP_TEXT;
+        if r.height >= size && r.x + r.width - x - g::CHIP_PAD_X > size {
+            frame.draw_svg(
+                Rectangle::new(
+                    Point::new(x, r.y + (r.height - size) / 2.0),
+                    Size::new(size, size),
+                ),
+                iced::advanced::svg::Svg::new(iced::advanced::svg::Handle::from_memory(
+                    Icon::Car.bytes(),
+                ))
+                .color(label_color),
+            );
+            x += size + 4.0;
+        }
         let label = format_duration_vi(d);
         text(
             frame,
