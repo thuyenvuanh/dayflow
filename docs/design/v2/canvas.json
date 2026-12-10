@@ -1,0 +1,640 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "UI-2 Week view · light",
+      "expand": "fill",
+      "page": "week"
+    },
+    {
+      "file": "WeekDark.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "UI-2 Week view · dark",
+      "expand": "fill",
+      "page": "week"
+    },
+    {
+      "file": "WeekEarly.dc.html",
+      "x": 0,
+      "y": 1020,
+      "w": 1440,
+      "h": 900,
+      "title": "Week view · cuộn 00:00 (chuỗi lặp, qua nửa đêm) · light",
+      "expand": "fill",
+      "page": "week"
+    },
+    {
+      "file": "WeekEarlyDark.dc.html",
+      "x": 1520,
+      "y": 1020,
+      "w": 1440,
+      "h": 900,
+      "title": "Week view · cuộn 00:00 · dark",
+      "expand": "fill",
+      "page": "week"
+    },
+    {
+      "file": "DetailPopover.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "UI-4 Chi tiết event · light",
+      "expand": "fill",
+      "page": "detail"
+    },
+    {
+      "file": "DetailPopoverDark.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "UI-4 Chi tiết event · dark",
+      "expand": "fill",
+      "page": "detail"
+    },
+    {
+      "file": "EventPopover.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 320,
+      "h": 440,
+      "title": "Popover · thường",
+      "page": "detail"
+    },
+    {
+      "file": "PopoverRecurring.dc.html",
+      "x": 3440,
+      "y": 0,
+      "w": 320,
+      "h": 440,
+      "title": "Popover · event lặp",
+      "page": "detail"
+    },
+    {
+      "file": "FormDialog.dc.html",
+      "x": 0,
+      "y": 1020,
+      "w": 1440,
+      "h": 900,
+      "title": "UI-6 Form dạng Dialog 480 · light (chọn)",
+      "expand": "fill",
+      "page": "detail"
+    },
+    {
+      "file": "FormDialogDark.dc.html",
+      "x": 1520,
+      "y": 1020,
+      "w": 1440,
+      "h": 900,
+      "title": "UI-6 Form dạng Dialog · dark",
+      "expand": "fill",
+      "page": "detail"
+    },
+    {
+      "file": "FormPanel.dc.html",
+      "x": 3040,
+      "y": 1020,
+      "w": 1440,
+      "h": 900,
+      "title": "Phương án B: panel phải 360",
+      "expand": "fill",
+      "page": "detail"
+    },
+    {
+      "file": "EventForm.dc.html",
+      "x": 0,
+      "y": 2040,
+      "w": 480,
+      "h": 800,
+      "title": "Form · tạo mới",
+      "page": "detail"
+    },
+    {
+      "file": "FormEdit.dc.html",
+      "x": 560,
+      "y": 2040,
+      "w": 480,
+      "h": 800,
+      "title": "Form · sửa",
+      "page": "detail"
+    },
+    {
+      "file": "FormRecurring.dc.html",
+      "x": 1120,
+      "y": 2040,
+      "w": 480,
+      "h": 800,
+      "title": "Form · sửa một lần trong chuỗi",
+      "page": "detail"
+    },
+    {
+      "file": "FormError.dc.html",
+      "x": 1680,
+      "y": 2040,
+      "w": 480,
+      "h": 800,
+      "title": "Form · lỗi kiểm tra",
+      "page": "detail"
+    },
+    {
+      "file": "FormSaving.dc.html",
+      "x": 2240,
+      "y": 2040,
+      "w": 480,
+      "h": 800,
+      "title": "Form · đang lưu",
+      "page": "detail"
+    },
+    {
+      "file": "FormTravelMenu.dc.html",
+      "x": 2800,
+      "y": 2040,
+      "w": 480,
+      "h": 800,
+      "title": "TRV-2 · menu travel time",
+      "page": "detail"
+    },
+    {
+      "file": "FormTravelCustom.dc.html",
+      "x": 3360,
+      "y": 2040,
+      "w": 480,
+      "h": 800,
+      "title": "TRV-2 · tuỳ chỉnh",
+      "page": "detail"
+    },
+    {
+      "file": "Setup.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "CFG-1 · trống",
+      "expand": "fill",
+      "page": "setup"
+    },
+    {
+      "file": "SetupChecking.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "CFG-1 · đang kiểm tra",
+      "expand": "fill",
+      "page": "setup"
+    },
+    {
+      "file": "SetupSuccess.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "CFG-1 · thành công",
+      "expand": "fill",
+      "page": "setup"
+    },
+    {
+      "file": "SetupSuccessDark.dc.html",
+      "x": 0,
+      "y": 1020,
+      "w": 1440,
+      "h": 900,
+      "title": "CFG-1 · thành công · dark",
+      "expand": "fill",
+      "page": "setup"
+    },
+    {
+      "file": "Setup401.dc.html",
+      "x": 1520,
+      "y": 1020,
+      "w": 1440,
+      "h": 900,
+      "title": "CFG-1 · sai mật khẩu (401)",
+      "expand": "fill",
+      "page": "setup"
+    },
+    {
+      "file": "SetupUrl.dc.html",
+      "x": 3040,
+      "y": 1020,
+      "w": 1440,
+      "h": 900,
+      "title": "CFG-1 · URL sai",
+      "expand": "fill",
+      "page": "setup"
+    },
+    {
+      "file": "SetupTls.dc.html",
+      "x": 0,
+      "y": 2040,
+      "w": 1440,
+      "h": 900,
+      "title": "CFG-1 · lỗi chứng chỉ TLS",
+      "expand": "fill",
+      "page": "setup"
+    },
+    {
+      "file": "SetupOffline.dc.html",
+      "x": 1520,
+      "y": 2040,
+      "w": 1440,
+      "h": 900,
+      "title": "CFG-1 · không có mạng",
+      "expand": "fill",
+      "page": "setup"
+    },
+    {
+      "file": "Loading.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Đang tải lần đầu",
+      "expand": "fill",
+      "page": "states"
+    },
+    {
+      "file": "Empty.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Tuần trống",
+      "expand": "fill",
+      "page": "states"
+    },
+    {
+      "file": "Offline.dc.html",
+      "x": 0,
+      "y": 1020,
+      "w": 1440,
+      "h": 900,
+      "title": "Mất kết nối · light",
+      "expand": "fill",
+      "page": "states"
+    },
+    {
+      "file": "OfflineDark.dc.html",
+      "x": 1520,
+      "y": 1020,
+      "w": 1440,
+      "h": 900,
+      "title": "Mất kết nối · dark",
+      "expand": "fill",
+      "page": "states"
+    },
+    {
+      "file": "AuthError.dc.html",
+      "x": 0,
+      "y": 2040,
+      "w": 1440,
+      "h": 900,
+      "title": "Lỗi đăng nhập",
+      "expand": "fill",
+      "page": "states"
+    },
+    {
+      "file": "SaveFailed.dc.html",
+      "x": 1520,
+      "y": 2040,
+      "w": 1440,
+      "h": 900,
+      "title": "Lưu thất bại",
+      "expand": "fill",
+      "page": "states"
+    },
+    {
+      "file": "Conflict.dc.html",
+      "x": 0,
+      "y": 3060,
+      "w": 1440,
+      "h": 900,
+      "title": "Xung đột khi lưu · light",
+      "expand": "fill",
+      "page": "states"
+    },
+    {
+      "file": "ConflictDark.dc.html",
+      "x": 1520,
+      "y": 3060,
+      "w": 1440,
+      "h": 900,
+      "title": "Xung đột khi lưu · dark",
+      "expand": "fill",
+      "page": "states"
+    },
+    {
+      "file": "Delete.dc.html",
+      "x": 3040,
+      "y": 3060,
+      "w": 1440,
+      "h": 900,
+      "title": "Xác nhận xoá (event lặp)",
+      "expand": "fill",
+      "page": "states"
+    },
+    {
+      "file": "Selected.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "INT · chọn event · light",
+      "expand": "fill",
+      "page": "interact"
+    },
+    {
+      "file": "SelectedDark.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "INT · chọn event · dark",
+      "expand": "fill",
+      "page": "interact"
+    },
+    {
+      "file": "Drag.dc.html",
+      "x": 0,
+      "y": 1020,
+      "w": 1440,
+      "h": 900,
+      "title": "INT · kéo dời",
+      "expand": "fill",
+      "page": "interact"
+    },
+    {
+      "file": "Resize.dc.html",
+      "x": 1520,
+      "y": 1020,
+      "w": 1440,
+      "h": 900,
+      "title": "INT · kéo mép dưới",
+      "expand": "fill",
+      "page": "interact"
+    },
+    {
+      "file": "Duplicate.dc.html",
+      "x": 0,
+      "y": 2040,
+      "w": 1440,
+      "h": 900,
+      "title": "INT · Ctrl+D nhân bản",
+      "expand": "fill",
+      "page": "interact"
+    },
+    {
+      "file": "AltDrag.dc.html",
+      "x": 1520,
+      "y": 2040,
+      "w": 1440,
+      "h": 900,
+      "title": "INT · Alt + kéo",
+      "expand": "fill",
+      "page": "interact"
+    },
+    {
+      "file": "CreateDrag.dc.html",
+      "x": 0,
+      "y": 3060,
+      "w": 1440,
+      "h": 900,
+      "title": "INT · kéo vào ô trống",
+      "expand": "fill",
+      "page": "interact"
+    },
+    {
+      "file": "DayView.dc.html",
+      "x": 1520,
+      "y": 3060,
+      "w": 1440,
+      "h": 900,
+      "title": "UI-3 Day view · light",
+      "expand": "fill",
+      "page": "interact"
+    },
+    {
+      "file": "DayViewDark.dc.html",
+      "x": 3040,
+      "y": 3060,
+      "w": 1440,
+      "h": 900,
+      "title": "UI-3 Day view · dark",
+      "expand": "fill",
+      "page": "interact"
+    },
+    {
+      "file": "Plan.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "PLAN-1 · light",
+      "expand": "fill",
+      "page": "plan"
+    },
+    {
+      "file": "PlanDark.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "PLAN-1 · dark",
+      "expand": "fill",
+      "page": "plan"
+    },
+    {
+      "file": "PlanCollapsed.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "PLAN-1 · thu gọn Hôm nay",
+      "expand": "fill",
+      "page": "plan"
+    },
+    {
+      "file": "Spec.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 2080,
+      "title": "Spec · token cho chip, travel, đường bây giờ",
+      "page": "spec"
+    },
+    {
+      "file": "TitlebarSpec.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 2340,
+      "title": "Chú thích: vùng kéo, nút cửa sổ, kích thước, quyết định",
+      "page": "titlebar"
+    },
+    {
+      "file": "WindowButtons.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 910,
+      "title": "Nút cửa sổ · bảng trạng thái (light + dark)",
+      "page": "titlebar"
+    },
+    {
+      "file": "Narrow.dc.html",
+      "x": 1520,
+      "y": 1030,
+      "w": 960,
+      "h": 640,
+      "title": "Header 960 × 640 · light",
+      "page": "titlebar"
+    },
+    {
+      "file": "NarrowDark.dc.html",
+      "x": 2560,
+      "y": 1030,
+      "w": 960,
+      "h": 640,
+      "title": "Header 960 × 640 · dark",
+      "page": "titlebar"
+    },
+    {
+      "file": "WeekMaxDark.dc.html",
+      "x": 1520,
+      "y": 1790,
+      "w": 1440,
+      "h": 900,
+      "title": "Week view · dark · phóng to + mất focus",
+      "expand": "fill",
+      "page": "titlebar"
+    }
+  ],
+  "annotations": [
+    {
+      "id": "t-week",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 2960,
+      "text": "Week view — màn hình chính",
+      "kind": "title1",
+      "page": "week"
+    },
+    {
+      "id": "t-detail",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 4480,
+      "text": "Chi tiết event và form",
+      "kind": "title1",
+      "page": "detail"
+    },
+    {
+      "id": "t-setup",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 4480,
+      "text": "Thiết lập lần đầu (CFG-1)",
+      "kind": "title1",
+      "page": "setup"
+    },
+    {
+      "id": "t-states",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 4480,
+      "text": "Trạng thái hệ thống",
+      "kind": "title1",
+      "page": "states"
+    },
+    {
+      "id": "t-interact",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 4480,
+      "text": "Tương tác lên kế hoạch và Day view",
+      "kind": "title1",
+      "page": "interact"
+    },
+    {
+      "id": "t-plan",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 4480,
+      "text": "Plan mode",
+      "kind": "title1",
+      "page": "plan"
+    },
+    {
+      "id": "t-spec",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 1440,
+      "text": "Spec token",
+      "kind": "title1",
+      "page": "spec"
+    },
+    {
+      "id": "t-titlebar",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 3520,
+      "text": "Thanh tiêu đề tự vẽ (bỏ title bar Windows)",
+      "kind": "title1",
+      "page": "titlebar"
+    }
+  ],
+  "launch": {
+    "view": "canvas",
+    "page": "week"
+  },
+  "pages": [
+    {
+      "id": "week",
+      "name": "1 · Week view"
+    },
+    {
+      "id": "detail",
+      "name": "2 · Chi tiết & form"
+    },
+    {
+      "id": "setup",
+      "name": "3 · Thiết lập lần đầu"
+    },
+    {
+      "id": "states",
+      "name": "4 · Trạng thái hệ thống"
+    },
+    {
+      "id": "interact",
+      "name": "5 · Tương tác & Day view"
+    },
+    {
+      "id": "plan",
+      "name": "6 · Plan mode"
+    },
+    {
+      "id": "spec",
+      "name": "7 · Spec"
+    },
+    {
+      "id": "titlebar",
+      "name": "8 · Thanh tiêu đề"
+    }
+  ]
+}
