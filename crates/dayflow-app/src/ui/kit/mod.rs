@@ -34,6 +34,7 @@ pub mod theme;
 pub mod tokens;
 pub mod tooltip;
 pub mod typography;
+pub mod window_controls;
 
 #[cfg(test)]
 mod export_test;

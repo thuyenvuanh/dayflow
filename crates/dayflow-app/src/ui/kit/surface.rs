@@ -107,3 +107,35 @@ pub fn attention(theme: &Theme) -> text::Style {
         color: Some(tokens(theme).fg_attention),
     }
 }
+
+/// 1px vertical divider of a fixed height in `borderColor-muted` (header groups).
+pub fn divider_short<'a, M: 'a>(height: f32) -> iced::Element<'a, M> {
+    container(iced::widget::column![])
+        .width(1)
+        .height(height)
+        .style(|theme: &Theme| container::Style {
+            background: Some(Background::Color(tokens(theme).border_muted)),
+            ..container::Style::default()
+        })
+        .into()
+}
+
+/// Whole-window frame (UI-9): 1px `borderColor-default`, square corners.
+pub fn window_frame(theme: &Theme) -> container::Style {
+    container::Style {
+        border: Border {
+            color: tokens(theme).border_default,
+            width: 1.0,
+            radius: 0.0.into(),
+        },
+        ..container::Style::default()
+    }
+}
+
+/// `bgColor-muted` strip (Setup screen's caption row).
+pub fn strip(theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(tokens(theme).bg_muted)),
+        ..container::Style::default()
+    }
+}

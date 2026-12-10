@@ -20,6 +20,7 @@ use super::kit::metrics::{self, grid as g};
 use super::kit::segmented::{Segment, segmented};
 use super::kit::spinner::spinner;
 use super::kit::theme::tokens;
+use super::kit::window_controls::{Action, app_mark, drag_area, window_controls};
 use super::kit::{surface, tooltip, typography as ty};
 use crate::app::{Dayflow, FocusStop, MainState, Message};
 
@@ -48,6 +49,49 @@ pub fn title_label(view: ViewKind, days: &[NaiveDate]) -> String {
     }
 }
 
+/// Short title for narrow headers: "T12, 2026", a day as "T3, 8/12/2026".
+pub fn short_title_label(view: ViewKind, days: &[NaiveDate]) -> String {
+    let (Some(first), Some(last)) = (days.first(), days.last()) else {
+        return String::new();
+    };
+    match view {
+        ViewKind::Day => format!(
+            "{}, {}/{}/{}",
+            super::grid::paint::weekday_label(*first),
+            first.day(),
+            first.month(),
+            first.year()
+        ),
+        ViewKind::Week if first.month() == last.month() => {
+            format!("T{}, {}", first.month(), first.year())
+        }
+        ViewKind::Week => title_label(view, days),
+    }
+}
+
+/// UI-9: which header controls fit at a window width (steps from the design).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeaderLayout {
+    /// "Lên kế hoạch" with its text (else an icon with a tooltip).
+    pub plan_label: bool,
+    /// `[Ngày | Tuần]` as a segmented control (else one toggle button).
+    pub view_segmented: bool,
+    /// Refresh button (else F5 / the sidebar status).
+    pub refresh: bool,
+    /// "T12, 2026" instead of "Tháng 12, 2026".
+    pub short_title: bool,
+}
+
+pub fn header_layout(width: f32) -> HeaderLayout {
+    use super::kit::metrics::window as w;
+    HeaderLayout {
+        plan_label: width >= w::FULL_HEADER,
+        view_segmented: width >= w::SHORT_PLAN_BUTTON,
+        refresh: width >= w::SHORT_VIEW_SWITCH,
+        short_title: width < w::SHORT_VIEW_SWITCH,
+    }
+}
+
 fn local_hm(at: DateTime<Utc>, tz: &Tz) -> String {
     at.with_timezone(tz).format("%H:%M").to_string()
 }
@@ -60,10 +104,6 @@ fn muted(t: &Theme) -> iced::widget::text::Style {
 
 pub fn sidebar<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
     let server = app.config.server.as_ref();
-    let host = server
-        .and_then(|s| s.url.host_str())
-        .unwrap_or_default()
-        .to_owned();
     let who = server.map(|s| s.username.clone()).unwrap_or_default();
 
     let items = m
@@ -83,13 +123,36 @@ pub fn sidebar<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
         })
         .collect();
 
+    let brand = drag_area(
+        container(
+            row![
+                app_mark(metrics::ICON_APP),
+                column![
+                    ty::BODY_MEDIUM.semibold().text("Dayflow"),
+                    ty::small(who).style(muted),
+                ],
+            ]
+            .spacing(metrics::SPACE_2)
+            .align_y(iced::Center),
+        )
+        .padding([0.0, metrics::SPACE_4])
+        .center_y(g::HEADER_HEIGHT)
+        .width(Fill),
+        Message::WindowDrag,
+        Message::Caption(Action::ToggleMaximize),
+    );
     let top = column![
-        column![ty::title_small(who), ty::small(host).style(muted),].spacing(metrics::SPACE_HALF),
-        ty::small("Lịch").style(muted),
-        action_list::action_list(items),
-    ]
-    .spacing(metrics::SPACE_3)
-    .padding(metrics::SPACE_4);
+        brand,
+        column![
+            ty::small("Lịch").style(muted),
+            action_list::action_list(items),
+        ]
+        .spacing(metrics::SPACE_3)
+        .padding(iced::Padding {
+            top: 0.0,
+            ..iced::Padding::from(metrics::SPACE_4)
+        }),
+    ];
 
     let status = status_line(app, m);
     let bottom = container(
@@ -216,54 +279,118 @@ pub fn header<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
         Some(why) => tooltip::tip(button, why),
         None => button.into(),
     };
-    container(
-        row![
-            ty::title_medium(title_label(view, &m.days)),
-            button_group(vec![
-                item(
-                    "Trước",
-                    Some(Icon::ChevronLeft),
-                    Message::Prev,
-                    FocusStop::Prev
-                ),
-                item("Hôm nay", None, Message::Today, FocusStop::Today),
-                item(
-                    "Sau",
-                    Some(Icon::ChevronRight),
-                    Message::Next,
-                    FocusStop::Next
-                ),
-            ]),
-            segmented(
-                vec![
-                    Segment {
-                        label: "Ngày",
-                        on_press: Message::SetView(ViewKind::Day),
-                        focused: app.main_ring(FocusStop::Day),
-                    },
-                    Segment {
-                        label: "Tuần",
-                        on_press: Message::SetView(ViewKind::Week),
-                        focused: app.main_ring(FocusStop::Week),
-                    },
-                ],
-                usize::from(view == ViewKind::Week),
+    let lay = header_layout(app.window_width());
+    let title = if lay.short_title {
+        short_title_label(view, &m.days)
+    } else {
+        title_label(view, &m.days)
+    };
+    let view_switch: Element<'a, Message> = if lay.view_segmented {
+        segmented(
+            vec![
+                Segment {
+                    label: "Ngày",
+                    on_press: Message::SetView(ViewKind::Day),
+                    focused: app.main_ring(FocusStop::Day),
+                },
+                Segment {
+                    label: "Tuần",
+                    on_press: Message::SetView(ViewKind::Week),
+                    focused: app.main_ring(FocusStop::Week),
+                },
+            ],
+            usize::from(view == ViewKind::Week),
+        )
+    } else {
+        // Narrow: one button showing the current view; pressing it switches.
+        let (now, other, tip) = match view {
+            ViewKind::Week => ("Tuần", ViewKind::Day, "Chuyển sang xem Ngày (D)"),
+            ViewKind::Day => ("Ngày", ViewKind::Week, "Chuyển sang xem Tuần (W)"),
+        };
+        tooltip::tip(
+            button_with::<Message>(now)
+                .on_press(Message::SetView(other))
+                .focused(app.main_ring(FocusStop::Week)),
+            tip,
+        )
+    };
+    let plan: Element<'a, Message> = if lay.plan_label {
+        button_with::<Message>("Lên kế hoạch")
+            .icon(Icon::Calendar)
+            .on_press(Message::Plan(crate::app::PlanMsg::Toggle))
+            .focused(app.main_ring(FocusStop::PlanOpen))
+            .into()
+    } else {
+        icon_button(
+            Icon::Calendar,
+            "Lên kế hoạch (P)",
+            Message::Plan(crate::app::PlanMsg::Toggle),
+            app.main_ring(FocusStop::PlanOpen),
+        )
+    };
+    let spacing = if lay.refresh {
+        metrics::SPACE_4
+    } else {
+        metrics::SPACE_2
+    };
+    let mut bar = row![
+        ty::title_medium(title),
+        button_group(vec![
+            item(
+                "Trước",
+                Some(Icon::ChevronLeft),
+                Message::Prev,
+                FocusStop::Prev
             ),
-            space::horizontal(),
-            button_with::<Message>("Lên kế hoạch")
-                .icon(Icon::Calendar)
-                .on_press(Message::Plan(crate::app::PlanMsg::Toggle))
-                .focused(app.main_ring(FocusStop::PlanOpen)),
-            create,
-            refresh,
-        ]
-        .spacing(metrics::SPACE_4)
-        .align_y(iced::Center),
+            item("Hôm nay", None, Message::Today, FocusStop::Today),
+            item(
+                "Sau",
+                Some(Icon::ChevronRight),
+                Message::Next,
+                FocusStop::Next
+            ),
+        ]),
+        view_switch,
+        space::horizontal(),
+        plan,
+        create,
+    ]
+    .spacing(spacing)
+    .align_y(iced::Center);
+    if lay.refresh {
+        bar = bar.push(refresh);
+    }
+    caption_header(app, bar)
+}
+
+/// UI-9: header chrome shared by the week/day and Plan headers: the whole row
+/// drags the window (controls capture their own clicks), then a short divider
+/// and the caption buttons flush with the top-right corner.
+pub fn caption_header<'a>(
+    app: &'a Dayflow,
+    bar: iced::widget::Row<'a, Message>,
+) -> Element<'a, Message> {
+    let controls = window_controls(app.win, g::HEADER_HEIGHT, Message::Caption);
+    let full = row![
+        container(bar.width(Fill))
+            .padding(iced::Padding {
+                left: metrics::SPACE_4,
+                ..iced::Padding::ZERO
+            })
+            .center_y(g::HEADER_HEIGHT)
+            .width(Fill),
+        space().width(metrics::SPACE_3),
+        surface::divider_short(24.0),
+        space().width(metrics::SPACE_2),
+        controls,
+    ]
+    .align_y(iced::Center)
+    .height(g::HEADER_HEIGHT);
+    drag_area(
+        full,
+        Message::WindowDrag,
+        Message::Caption(Action::ToggleMaximize),
     )
-    .padding([0.0, metrics::SPACE_4])
-    .height(g::HEADER_HEIGHT)
-    .center_y(g::HEADER_HEIGHT)
-    .into()
 }
 
 /// Banner under the header for the sync states that need the user's attention.
@@ -343,6 +470,29 @@ mod tests {
 
     fn d(y: i32, m: u32, day: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(y, m, day).expect("date")
+    }
+
+    #[test]
+    fn header_steps_follow_the_design() {
+        let at = |w| header_layout(w);
+        let full = at(1440.0);
+        assert!(full.plan_label && full.view_segmented && full.refresh && !full.short_title);
+        assert!(at(1244.0).plan_label && !at(1243.0).plan_label);
+        assert!(at(1137.0).view_segmented && !at(1136.0).view_segmented);
+        assert!(at(1100.0).refresh && !at(1099.0).refresh);
+        let min = at(960.0);
+        assert!(!min.plan_label && !min.view_segmented && !min.refresh && min.short_title);
+        assert!(at(1100.0).refresh && !at(1100.0).short_title);
+    }
+
+    #[test]
+    fn short_titles() {
+        let week = dayflow_core::view::visible_days(ViewKind::Week, d(2026, 12, 9));
+        assert_eq!(short_title_label(ViewKind::Week, &week), "T12, 2026");
+        assert_eq!(
+            short_title_label(ViewKind::Day, &[d(2026, 12, 8)]),
+            "T3, 8/12/2026"
+        );
     }
 
     #[test]

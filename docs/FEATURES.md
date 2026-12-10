@@ -118,7 +118,7 @@ control lấy từ KIT. Quyết định từ design v1:
 | UI-6 | Widget chọn ngày và giờ (bước 15 phút, gõ tay được) | R3 | KIT-4, KIT-6 | M | M3 |
 | UI-7 | Form tạo/sửa: tiêu đề, thời gian, cả ngày, lịch, địa điểm, ghi chú, nhắc nhở | R3 | UI-6, KIT-5, KIT-6, ICS-3, ICS-5, DAV-4 | M | M3 |
 | UI-8 | Xoá có xác nhận; với event lặp chỉ có "chỉ lần này" | R3, R7 | KIT-6, DAV-4, REC-3 | S | M3 |
-| UI-9 | Bỏ thanh tiêu đề Windows, dùng thanh tiêu đề riêng như GitHub Desktop. Đề xuất mặc định: `decorations: false`, tự vẽ nút thu nhỏ/phóng to/đóng ngay trên hàng tiêu đề (cạnh "Tạo"/đồng bộ), kéo cửa sổ bằng `window::drag`. Đánh đổi: mất Snap Layouts, bóng cửa sổ, kéo mép để đổi cỡ (phải tự làm). **Làm sau**, chưa có PRP | – | UI-1, KIT-* | M | sau M5 |
+| UI-9 | Bỏ thanh tiêu đề Windows, dùng thanh tiêu đề riêng như GitHub Desktop. Đề xuất mặc định: `decorations: false`, tự vẽ nút thu nhỏ/phóng to/đóng ngay trên hàng tiêu đề (cạnh "Tạo"/đồng bộ), kéo cửa sổ bằng `window::drag`. Đánh đổi: mất Snap Layouts, bóng cửa sổ, kéo mép để đổi cỡ (phải tự làm). **Đã implement 2026-12-10 (PRP `titlebar`, ADR D9), chờ owner thử trên Windows.** Brief thiết kế: `docs/design-brief-titlebar.md`; design v2 trong `docs/design/v2/`; PRP `PRPs/titlebar.md` | – | UI-1, KIT-* | M | sau M5 |
 
 ## INT: tương tác lên kế hoạch
 
@@ -193,7 +193,7 @@ sang `week-view` vì cần control của KIT:
 | `plan-mode` | PLAN-1..PLAN-4 | M5 |
 | `installer` (done 2026-12-09) | OPS-4 | M5 |
 | `dark-mode` (implemented, `PRPs/dark-mode.md`) | P1-DARK | M5 |
-| (sau, chưa lên lịch) | UI-9 | sau M5 |
+| `titlebar` (implemented, `PRPs/titlebar.md`) | UI-9 | sau M5 |
 
 Trạng thái PRP (2026-12-07): `ics-lossless`, `caldav-read`, `ui-kit` xong;
 `week-view`, `safe-write`, `event-form`, `planning-interactions`, `plan-mode`

@@ -42,43 +42,42 @@ pub fn header<'a>(app: &'a Dayflow, m: &'a MainState, p: &'a PlanState) -> Eleme
         "Kéo từ Hôm nay sang Ngày mai để nhân bản"
     };
     let three = app.config.ui.plan_days() == 3;
-    container(
+    let bar = row![
+        ty::title_medium("Lên kế hoạch"),
+        ty::small(range_label(p.today, last)).style(surface::muted),
+        space::horizontal(),
+        if crate::ui::shell::header_layout(app.window_width()).plan_label {
+            Element::from(ty::small(hint).style(surface::muted))
+        } else {
+            space().into()
+        },
+        segmented(
+            vec![
+                Segment {
+                    label: "Ngày mai",
+                    on_press: Message::Plan(PlanMsg::Days(1)),
+                    focused: app.main_ring(FocusStop::PlanTomorrow),
+                },
+                Segment {
+                    label: "3 ngày tới",
+                    on_press: Message::Plan(PlanMsg::Days(3)),
+                    focused: app.main_ring(FocusStop::PlanThree),
+                },
+            ],
+            usize::from(three),
+        ),
         row![
-            ty::title_medium("Lên kế hoạch"),
-            ty::small(range_label(p.today, last)).style(surface::muted),
-            space::horizontal(),
-            ty::small(hint).style(surface::muted),
-            segmented(
-                vec![
-                    Segment {
-                        label: "Ngày mai",
-                        on_press: Message::Plan(PlanMsg::Days(1)),
-                        focused: app.main_ring(FocusStop::PlanTomorrow),
-                    },
-                    Segment {
-                        label: "3 ngày tới",
-                        on_press: Message::Plan(PlanMsg::Days(3)),
-                        focused: app.main_ring(FocusStop::PlanThree),
-                    },
-                ],
-                usize::from(three),
-            ),
-            row![
-                button_with::<Message>("Xong")
-                    .on_press(Message::Plan(PlanMsg::Exit))
-                    .focused(app.main_ring(FocusStop::PlanDone)),
-                keybinding_hint(&["Esc"]),
-            ]
-            .spacing(metrics::SPACE_2)
-            .align_y(iced::Center),
+            button_with::<Message>("Xong")
+                .on_press(Message::Plan(PlanMsg::Exit))
+                .focused(app.main_ring(FocusStop::PlanDone)),
+            keybinding_hint(&["Esc"]),
         ]
-        .spacing(metrics::SPACE_4)
+        .spacing(metrics::SPACE_2)
         .align_y(iced::Center),
-    )
-    .padding([0.0, metrics::SPACE_4])
-    .height(g::HEADER_HEIGHT)
-    .center_y(g::HEADER_HEIGHT)
-    .into()
+    ]
+    .spacing(metrics::SPACE_4)
+    .align_y(iced::Center);
+    crate::ui::shell::caption_header(app, bar)
 }
 
 /// Row of column titles, aligned with the canvas columns (`Cols::plan`).
