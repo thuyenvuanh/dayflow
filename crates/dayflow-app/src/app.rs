@@ -779,7 +779,13 @@ impl Dayflow {
                     Action::ToggleMaximize => {
                         iced::window::latest().and_then(iced::window::toggle_maximize::<Message>)
                     }
-                    Action::Close => iced::exit(),
+                    // DE007: hide first so the user never sees the white window
+                    // background DWM paints once the wgpu surface is torn down.
+                    Action::Close => iced::window::latest()
+                        .and_then(|id| {
+                            iced::window::set_mode::<Message>(id, iced::window::Mode::Hidden)
+                        })
+                        .chain(iced::exit()),
                 };
             }
             Message::WindowDrag => {
