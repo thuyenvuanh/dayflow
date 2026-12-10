@@ -16,6 +16,14 @@ pub struct Cols {
     pub width: f32,
     pub ndays: usize,
     pub split: f32,
+    /// Pixels per hour: `HOUR_HEIGHT`, or more when the window is taller than
+    /// the 24 h grid (DE005).
+    pub hour: f32,
+}
+
+/// Hour height that fills a body of `body_height` (never below `HOUR_HEIGHT`).
+pub fn hour_height(body_height: f32) -> f32 {
+    (body_height / 24.0).max(g::HOUR_HEIGHT)
 }
 
 impl Cols {
@@ -24,6 +32,7 @@ impl Cols {
             width,
             ndays: if ndays == 0 { 1 } else { ndays },
             split: 0.0,
+            hour: g::HOUR_HEIGHT,
         }
     }
 
@@ -36,7 +45,23 @@ impl Cols {
             width,
             ndays,
             split: first.min(width / 2.0),
+            hour: g::HOUR_HEIGHT,
         }
+    }
+
+    pub const fn with_hour(mut self, hour: f32) -> Self {
+        self.hour = hour;
+        self
+    }
+
+    /// Canvas y of minute-of-day `min`.
+    pub fn minute_y(&self, min: u16) -> f32 {
+        f32::from(min) / 60.0 * self.hour
+    }
+
+    /// Height of the whole 24 h grid.
+    pub fn height(&self) -> f32 {
+        self.hour * 24.0
     }
 
     pub fn is_split(&self) -> bool {
@@ -89,16 +114,12 @@ impl Cols {
     }
 }
 
-pub fn minute_y(min: u16) -> f32 {
-    f32::from(min) / 60.0 * g::HOUR_HEIGHT
-}
-
 /// The chip rectangle (no travel strip), local to the canvas.
 pub fn chip_rect(c: Cols, day: usize, b: &TimedBox<usize>) -> Rectangle {
     let col_w = c.day_width(day) / f32::from(b.cols.max(1));
     let x = c.day_x(day) + col_w * f32::from(b.col);
-    let top = minute_y(b.top_min);
-    let h = (minute_y(b.bottom_min) - top - g::CHIP_GAP_BELOW).max(g::MIN_CHIP_HEIGHT);
+    let top = c.minute_y(b.top_min);
+    let h = (c.minute_y(b.bottom_min) - top - g::CHIP_GAP_BELOW).max(g::MIN_CHIP_HEIGHT);
     let inner_gap = if b.cols > 1 { g::COLUMN_GAP } else { 0.0 };
     Rectangle {
         x,
@@ -112,7 +133,7 @@ pub fn chip_rect(c: Cols, day: usize, b: &TimedBox<usize>) -> Rectangle {
 pub fn travel_rect(c: Cols, day: usize, b: &TimedBox<usize>) -> Option<Rectangle> {
     let from = b.travel_top_min?;
     let chip = chip_rect(c, day, b);
-    let h = (chip.y - minute_y(from)).max(g::TRAVEL_MIN_HEIGHT);
+    let h = (chip.y - c.minute_y(from)).max(g::TRAVEL_MIN_HEIGHT);
     Some(Rectangle {
         y: chip.y - h,
         height: h,
@@ -240,7 +261,7 @@ pub fn grid_point(c: Cols, days: &[NaiveDate], p: Point) -> Option<GridPoint> {
     Some(GridPoint {
         date: days[i],
         editable: c.editable(i),
-        minute: (p.y / g::HOUR_HEIGHT * 60.0).clamp(0.0, 1440.0),
+        minute: (p.y / c.hour * 60.0).clamp(0.0, 1440.0),
         x: p.x,
         y: p.y,
     })
@@ -287,9 +308,8 @@ pub fn span_rects(
         }
         let top = (start.max(d0) - d0).num_minutes();
         let bottom = (end.min(d1) - d0).num_minutes();
-        let y = top as f32 / 60.0 * g::HOUR_HEIGHT;
-        let h = ((bottom - top) as f32 / 60.0 * g::HOUR_HEIGHT - g::CHIP_GAP_BELOW)
-            .max(g::MIN_CHIP_HEIGHT);
+        let y = top as f32 / 60.0 * c.hour;
+        let h = ((bottom - top) as f32 / 60.0 * c.hour - g::CHIP_GAP_BELOW).max(g::MIN_CHIP_HEIGHT);
         out.push(Rectangle {
             x: c.day_x(i) + 1.0,
             y,
@@ -320,6 +340,13 @@ mod tests {
     const C: Cols = Cols::uniform(56.0 + 700.0, 7);
 
     #[test]
+    fn hour_fills_a_tall_body_but_never_shrinks() {
+        assert_eq!(hour_height(600.0), g::HOUR_HEIGHT);
+        assert_eq!(hour_height(1152.0), g::HOUR_HEIGHT);
+        assert_eq!(hour_height(1440.0), 60.0);
+    }
+
+    #[test]
     fn chip_sits_in_its_column_with_a_gap_below() {
         let r = chip_rect(C, 1, &b(9 * 60, 10 * 60, 0, 1));
         assert_eq!(r.x, 56.0 + 100.0);
@@ -340,7 +367,8 @@ mod tests {
     #[test]
     fn short_chip_has_a_minimum_height() {
         assert_eq!(chip_rect(C, 0, &b(540, 545, 0, 1)).height, 12.0);
-        assert_eq!(minute_y(MINUTES_PER_DAY), 1152.0);
+        assert_eq!(C.minute_y(MINUTES_PER_DAY), 1152.0);
+        assert_eq!(C.with_hour(60.0).minute_y(MINUTES_PER_DAY), 1440.0);
     }
 
     #[test]

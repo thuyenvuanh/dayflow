@@ -25,6 +25,26 @@ pub fn format_before_vi(before: TimeDelta) -> String {
     }
 }
 
+/// Popover reminder (DE002): `Trước 15 phút`, or with travel time
+/// `Trước 15p khi di chuyển` (minutes abbreviated to fit the line), `Lúc bắt đầu`
+/// / `Lúc bắt đầu di chuyển` for a zero offset.
+pub fn format_reminder_vi(before: TimeDelta, has_travel: bool) -> String {
+    match (before <= TimeDelta::zero(), has_travel) {
+        (true, false) => "Lúc bắt đầu".into(),
+        (true, true) => "Lúc bắt đầu di chuyển".into(),
+        (false, false) => format!("Trước {}", format_duration_vi(before)),
+        (false, true) => {
+            let minutes = before.num_minutes();
+            let d = if minutes < 60 {
+                format!("{minutes}p")
+            } else {
+                format_duration_vi(before)
+            };
+            format!("Trước {d} khi di chuyển")
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -41,5 +61,16 @@ mod tests {
         assert_eq!(format_duration_vi(m(0)), "0 phút");
         assert_eq!(format_before_vi(m(15)), "15 phút trước");
         assert_eq!(format_before_vi(m(0)), "Lúc bắt đầu");
+    }
+
+    #[test]
+    fn reminder_wording_depends_on_travel() {
+        let m = TimeDelta::minutes;
+        assert_eq!(format_reminder_vi(m(15), false), "Trước 15 phút");
+        assert_eq!(format_reminder_vi(m(15), true), "Trước 15p khi di chuyển");
+        assert_eq!(format_reminder_vi(m(60), true), "Trước 1 giờ khi di chuyển");
+        assert_eq!(format_reminder_vi(m(90), false), "Trước 1 giờ 30");
+        assert_eq!(format_reminder_vi(m(0), false), "Lúc bắt đầu");
+        assert_eq!(format_reminder_vi(m(0), true), "Lúc bắt đầu di chuyển");
     }
 }

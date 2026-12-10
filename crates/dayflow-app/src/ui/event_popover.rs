@@ -1,9 +1,9 @@
 //! UI-4: read-only event details, shown as a popover next to the chip.
 
 use chrono::{Datelike, TimeDelta};
-use dayflow_core::duration::{format_before_vi, format_duration_vi};
+use dayflow_core::duration::{format_duration_vi, format_reminder_vi};
 use dayflow_core::{AlarmTrigger, Calendar};
-use iced::widget::{column, container, row, space};
+use iced::widget::{column, container, row, scrollable, space};
 use iced::{Color, Element, Size, Theme};
 
 use super::grid::paint::weekday_label;
@@ -16,6 +16,14 @@ use super::kit::{surface, typography as ty};
 use crate::display::DisplayEvent;
 
 pub const WIDTH: f32 = 320.0;
+
+/// Smallest scrolling area of an overflowing popover.
+const MIN_SCROLL: f32 = 48.0;
+
+/// The estimated `height` capped to what the window leaves (8px margin each side).
+pub fn fitted_height(height: f32, max_height: f32) -> f32 {
+    height.min((max_height - 2.0 * metrics::SPACE_2).max(MIN_SCROLL + 2.0 * metrics::SPACE_3))
+}
 
 /// "T3, 8/12 · 14:00 – 15:30", "Cả ngày", or "T3, 8/12 – T5, 10/12 · Cả ngày".
 pub fn when_label(e: &DisplayEvent) -> String {
@@ -35,8 +43,9 @@ pub fn when_label(e: &DisplayEvent) -> String {
     )
 }
 
-/// Visible alarms as "15 phút trước".
+/// Visible alarms as "Trước 15 phút" (or "Trước 15p khi di chuyển" with travel time).
 pub fn alarm_labels(e: &DisplayEvent) -> Vec<String> {
+    let travel = e.data.travel_time.is_some_and(|t| t > TimeDelta::zero());
     e.data
         .alarms
         .iter()
@@ -45,7 +54,7 @@ pub fn alarm_labels(e: &DisplayEvent) -> Vec<String> {
             AlarmTrigger::Relative {
                 offset,
                 from_end: false,
-            } => Some(format_before_vi(-*offset)),
+            } => Some(format_reminder_vi(-*offset, travel)),
             _ => None,
         })
         .collect()
@@ -66,11 +75,14 @@ pub struct Actions<M> {
 }
 
 /// Content and its fixed size (height is estimated from the number of lines).
+/// `max_height` is the room the window leaves: when the estimate is taller, the
+/// details scroll and the Sửa/Xoá row stays visible (DE006).
 pub fn view<'a, M: 'a + Clone>(
     e: &'a DisplayEvent,
     calendar: Option<&'a Calendar>,
     color: Color,
     actions: Option<Actions<M>>,
+    max_height: f32,
 ) -> (Element<'a, M>, Size) {
     let muted = |t: &Theme| iced::widget::text::Style {
         color: Some(tokens(t).fg_muted),
@@ -121,7 +133,7 @@ pub fn view<'a, M: 'a + Clone>(
     if let Some(t) = e.data.travel_time.filter(|t| *t > TimeDelta::zero()) {
         lines += 1.0;
         col = col.push(line(
-            Icon::Clock,
+            Icon::Car,
             format!("Di chuyển {}", format_duration_vi(t)),
         ));
     }
@@ -151,6 +163,7 @@ pub fn view<'a, M: 'a + Clone>(
         );
     }
     let mut extra = 0.0;
+    let mut foot = column![].spacing(SPACE_1);
     if let Some(a) = actions {
         let delete = if e.key.recurrence_id.is_some() {
             "Xoá lần này"
@@ -173,16 +186,26 @@ pub fn view<'a, M: 'a + Clone>(
                     .on_press_maybe(a.delete),
             ]
         };
-        col = col
-            .push(space().height(metrics::SPACE_2))
+        foot = foot
+            .push(space().height(metrics::SPACE_1))
             .push(buttons.spacing(SPACE_2));
         if let Some(r) = a.reason {
             extra += 20.0;
-            col = col.push(ty::small(r).style(surface::muted));
+            foot = foot.push(ty::small(r).style(surface::muted));
         }
     }
     let height = metrics::SPACE_3 * 2.0 + lines * 24.0 + extra;
-    (col.into(), Size::new(WIDTH, height))
+    let height = fitted_height(height, max_height);
+    let content: Element<'a, M> = if height < metrics::SPACE_3 * 2.0 + lines * 24.0 + extra {
+        // Too tall for the window: only the details scroll.
+        let body = (height - metrics::SPACE_3 * 2.0 - extra).max(MIN_SCROLL);
+        column![scrollable(col).height(body), foot]
+            .spacing(SPACE_2)
+            .into()
+    } else {
+        column![col, foot].spacing(SPACE_2).into()
+    };
+    (content, Size::new(WIDTH, height))
 }
 
 #[cfg(test)]
@@ -246,6 +269,13 @@ mod tests {
     }
 
     #[test]
+    fn popover_height_is_capped_by_the_window() {
+        assert_eq!(fitted_height(300.0, 800.0), 300.0);
+        assert_eq!(fitted_height(300.0, 200.0), 184.0);
+        assert_eq!(fitted_height(300.0, 10.0), 72.0);
+    }
+
+    #[test]
     fn labels() {
         assert_eq!(
             when_label(&ev(false, (14, 0), (15, 30))),
@@ -254,7 +284,10 @@ mod tests {
         assert_eq!(when_label(&ev(true, (0, 0), (0, 0))), "T3, 8/12 · Cả ngày");
         assert_eq!(
             alarm_labels(&ev(false, (14, 0), (15, 0))),
-            vec!["15 phút trước"]
+            vec!["Trước 15 phút"]
         );
+        let mut with_travel = ev(false, (14, 0), (15, 0));
+        with_travel.data.travel_time = Some(TimeDelta::minutes(30));
+        assert_eq!(alarm_labels(&with_travel), vec!["Trước 15p khi di chuyển"]);
     }
 }

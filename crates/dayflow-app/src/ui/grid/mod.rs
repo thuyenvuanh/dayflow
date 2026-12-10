@@ -67,6 +67,8 @@ pub struct GridData<'a> {
     pub expanded: bool,
     /// Window height, to cap the expanded all-day strip.
     pub viewport_h: f32,
+    /// Pixels per hour of the body (DE005): `HOUR_HEIGHT`, or more in a tall window.
+    pub hour_h: f32,
     /// Vertical scroll of the body: canvas `bounds` ignore it, popover anchors must not.
     pub scroll_y: f32,
     pub gesture: &'a Gesture,
@@ -100,6 +102,7 @@ impl GridData<'_> {
             Some(first) => Cols::plan(width, self.days.len(), first),
             None => Cols::uniform(width, self.days.len()),
         }
+        .with_hour(self.hour_h)
     }
 
     /// Height of the day-name row of the header canvas (none in Plan mode).
@@ -134,7 +137,7 @@ pub fn header<'a>(data: GridData<'a>) -> Element<'a, GridMsg> {
 pub fn body<'a>(data: GridData<'a>, cache: &'a Cache) -> Element<'a, GridMsg> {
     canvas::Canvas::new(BodyProgram { data, cache })
         .width(Length::Fill)
-        .height(g::HOUR_HEIGHT * 24.0)
+        .height(data.hour_h * 24.0)
         .into()
 }
 
@@ -254,7 +257,7 @@ impl BodyProgram<'_> {
         if let (Some(first), Some(tr)) = (rects.first(), ev.data.travel_time)
             && d.days.contains(&start.date())
         {
-            let h = (tr.num_minutes() as f32 / 60.0 * g::HOUR_HEIGHT).max(g::TRAVEL_MIN_HEIGHT);
+            let h = (tr.num_minutes() as f32 / 60.0 * cols.hour).max(g::TRAVEL_MIN_HEIGHT);
             let r = Rectangle {
                 y: first.y - h,
                 height: h,
@@ -431,8 +434,7 @@ impl canvas::Program<GridMsg, Theme, Renderer> for BodyProgram<'_> {
             paint::outline(&mut overlay, *r, color, 1.0);
         }
         if let Some(di) = d.days.iter().position(|x| *x == d.today) {
-            let y =
-                (d.now.time().hour() * 60 + d.now.time().minute()) as f32 / 60.0 * g::HOUR_HEIGHT;
+            let y = (d.now.time().hour() * 60 + d.now.time().minute()) as f32 / 60.0 * cols.hour;
             paint::now_line(
                 &mut overlay,
                 t,
