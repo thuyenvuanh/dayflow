@@ -105,7 +105,7 @@ fn window_settings() -> iced::window::Settings {
         // PRP titlebar Q2: let DWM draw the shadow and Windows 11 corners.
         platform_specific: iced::window::settings::PlatformSpecific {
             undecorated_shadow: true,
-            corner_preference: iced::window::settings::CornerPreference::Round,
+            corner_preference: iced::window::settings::platform::CornerPreference::Round,
             ..Default::default()
         },
         ..settings
