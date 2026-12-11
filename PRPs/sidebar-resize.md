@@ -1,6 +1,6 @@
 # PRP: Kéo đổi độ rộng sidebar (UI-10)
 
-Status: draft (chờ owner duyệt, chưa code)
+Status: implemented 2026-12-11 (chờ owner thử trên Windows). Approved 2026-12-11 (owner "okay": Q1–Q7 theo đề xuất)
 PRD ref: UI (app desktop gọn, tuỳ chỉnh được)
 Features: UI-10 (phụ thuộc UI-1, UI-9)
 Milestone: sau M5. Cỡ: S, 1 PR.

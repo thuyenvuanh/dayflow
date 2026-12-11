@@ -119,7 +119,7 @@ control lấy từ KIT. Quyết định từ design v1:
 | UI-7 | Form tạo/sửa: tiêu đề, thời gian, cả ngày, lịch, địa điểm, ghi chú, nhắc nhở | R3 | UI-6, KIT-5, KIT-6, ICS-3, ICS-5, DAV-4 | M | M3 |
 | UI-8 | Xoá có xác nhận; với event lặp chỉ có "chỉ lần này" | R3, R7 | KIT-6, DAV-4, REC-3 | S | M3 |
 | UI-9 | Bỏ thanh tiêu đề Windows, dùng thanh tiêu đề riêng như GitHub Desktop. Đề xuất mặc định: `decorations: false`, tự vẽ nút thu nhỏ/phóng to/đóng ngay trên hàng tiêu đề (cạnh "Tạo"/đồng bộ), kéo cửa sổ bằng `window::drag`. Đánh đổi: mất Snap Layouts, bóng cửa sổ, kéo mép để đổi cỡ (phải tự làm). **Đã implement 2026-12-10 (PRP `titlebar`, ADR D9), chờ owner thử trên Windows.** Brief thiết kế: `docs/design-brief-titlebar.md`; design v2 trong `docs/design/v2/`; PRP `PRPs/titlebar.md` | – | UI-1, KIT-* | M | sau M5 |
-| UI-10 | Kéo mép phải sidebar để đổi độ rộng trong khoảng cố định (đề xuất 200–360px, mặc định 240), double-click về mặc định, nhớ trong config. **Draft 2026-12-11**, PRP `PRPs/sidebar-resize.md` chờ owner duyệt | – | UI-1, UI-9 | S | sau M5 |
+| UI-10 | Kéo mép phải sidebar để đổi độ rộng trong khoảng cố định (đề xuất 200–360px, mặc định 240), double-click về mặc định, nhớ trong config. **Đã implement 2026-12-11** (PRP `PRPs/sidebar-resize.md`, Q1–Q7 theo đề xuất), chờ owner thử trên Windows | – | UI-1, UI-9 | S | sau M5 |
 
 ## INT: tương tác lên kế hoạch
 
@@ -195,7 +195,7 @@ sang `week-view` vì cần control của KIT:
 | `installer` (done 2026-12-09) | OPS-4 | M5 |
 | `dark-mode` (implemented, `PRPs/dark-mode.md`) | P1-DARK | M5 |
 | `titlebar` (implemented, `PRPs/titlebar.md`) | UI-9 | sau M5 |
-| `sidebar-resize` (draft, `PRPs/sidebar-resize.md`) | UI-10 | sau M5 |
+| `sidebar-resize` (implemented, `PRPs/sidebar-resize.md`) | UI-10 | sau M5 |
 
 Trạng thái PRP (2026-12-07): `ics-lossless`, `caldav-read`, `ui-kit` xong;
 `week-view`, `safe-write`, `event-form`, `planning-interactions`, `plan-mode`
