@@ -12,11 +12,14 @@ use super::typography::small;
 const DELAY: Duration = Duration::from_millis(500);
 
 /// Wrap `content` with a text tooltip below it.
-pub fn tip<'a, M: 'a>(content: impl Into<Element<'a, M>>, label: &'a str) -> Element<'a, M> {
+pub fn tip<'a, M: 'a>(
+    content: impl Into<Element<'a, M>>,
+    label: impl Into<String>,
+) -> Element<'a, M> {
     iced_tooltip(
         content,
         container(
-            small(label).style(|theme: &Theme| iced::widget::text::Style {
+            small(label.into()).style(|theme: &Theme| iced::widget::text::Style {
                 color: Some(tokens(theme).fg_on_emphasis),
             }),
         )

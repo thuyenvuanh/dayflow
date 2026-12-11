@@ -372,6 +372,8 @@ pub struct GroupItem<M> {
     pub icon: Option<Icon>,
     pub on_press: M,
     pub focused: bool,
+    /// Icon-only item: the label is not drawn and shown as a tooltip instead.
+    pub icon_only: bool,
 }
 
 /// Joined buttons sharing one 1px outline (Trước / Hôm nay / Sau).
@@ -379,9 +381,13 @@ pub fn button_group<'a, M: Clone + 'a>(items: Vec<GroupItem<M>>) -> Element<'a, 
     let mut r = row![];
     let n = items.len();
     for (i, item) in items.into_iter().enumerate() {
-        let b = button_with::<M>(item.label)
+        let tip = item.icon_only.then(|| item.label.clone());
+        let mut b = button_with::<M>(item.label)
             .on_press(item.on_press)
             .focused(item.focused);
+        if item.icon_only && item.icon.is_some() {
+            b.label = None;
+        }
         let b = if let Some(ic) = item.icon {
             b.icon(ic)
         } else {
@@ -395,7 +401,11 @@ pub fn button_group<'a, M: Clone + 'a>(items: Vec<GroupItem<M>>) -> Element<'a, 
             top_right: if i + 1 == n { inner } else { 0.0 },
             bottom_right: if i + 1 == n { inner } else { 0.0 },
         };
-        r = r.push(b.build(radius, false));
+        let b = b.build(radius, false);
+        r = r.push(match tip {
+            Some(t) => super::tooltip::tip(b, t),
+            None => b,
+        });
         if i + 1 < n {
             r = r.push(
                 container("")
