@@ -51,6 +51,9 @@ CloseApplicationsFilter=dayflow.exe
 RestartApplications=no
 
 SetupIconFile=..\crates\dayflow-app\assets\dayflow.ico
+; Makes Setup call SHChangeNotify(SHCNE_ASSOCCHANGED) at the end so Explorer
+; and the taskbar refresh cached icons of shortcuts after an upgrade (icon change).
+ChangesAssociations=yes
 UninstallDisplayIcon={app}\dayflow.exe
 UninstallDisplayName=Dayflow
 WizardStyle=modern

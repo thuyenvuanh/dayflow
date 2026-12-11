@@ -173,21 +173,7 @@ pub fn window_controls<'a, M: Clone + 'a>(
 
 /// Small app mark: calendar glyph on an accent square (sidebar top, UI-9).
 pub fn app_mark<'a, M: 'a>(size: f32) -> Element<'a, M> {
-    container(super::icon::tinted(
-        super::icon::Icon::Calendar,
-        size - 6.0,
-        |t| t.fg_on_emphasis,
-    ))
-    .center(size)
-    .style(|theme: &Theme| container::Style {
-        background: Some(Background::Color(tokens(theme).bg_accent_emphasis)),
-        border: Border {
-            radius: super::metrics::RADIUS_SMALL.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
-    .into()
+    super::logo::logo(size).into()
 }
 
 /// Everything inside is a grab handle: press drags the window, double-click

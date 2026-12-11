@@ -22,6 +22,7 @@ pub mod focus;
 pub mod icon;
 pub mod input;
 pub mod label;
+pub mod logo;
 pub mod metrics;
 pub mod notice;
 pub mod popover;
