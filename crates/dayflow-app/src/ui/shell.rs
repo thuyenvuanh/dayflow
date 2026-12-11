@@ -261,11 +261,13 @@ fn status_line<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
 
 pub fn header<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
     let view = app.config.ui.view;
+    // "Trước"/"Sau" are icon-only (tooltip carries the name) so the header fits at 960 px.
     let item = |label: &str, icon: Option<Icon>, on_press, stop| GroupItem {
         label: label.into(),
         icon,
         on_press,
         focused: app.main_ring(stop),
+        icon_only: icon.is_some(),
     };
     let loading = matches!(m.sync.status, SyncStatus::Connecting | SyncStatus::Loading);
     let refresh: Element<'a, Message> = if loading {
