@@ -1,0 +1,47 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1848,
+      "h": 678,
+      "title": "A, B, C ở 256px"
+    },
+    {
+      "file": "Proposal.dc.html",
+      "x": 0,
+      "y": 798,
+      "w": 1848,
+      "h": 1860,
+      "title": "Hướng đề xuất"
+    },
+    {
+      "file": "Mockups-taskbar.dc.html",
+      "x": 0,
+      "y": 2778,
+      "w": 1848,
+      "h": 1560,
+      "title": "Mockup taskbar, Alt+Tab, Start"
+    },
+    {
+      "file": "Mockups-app.dc.html",
+      "x": 0,
+      "y": 4458,
+      "w": 1848,
+      "h": 1250,
+      "title": "Mockup installer, Explorer, sidebar"
+    },
+    {
+      "file": "Colors.dc.html",
+      "x": 0,
+      "y": 5828,
+      "w": 1848,
+      "h": 860,
+      "title": "So sánh xanh lá và xanh dương"
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}
