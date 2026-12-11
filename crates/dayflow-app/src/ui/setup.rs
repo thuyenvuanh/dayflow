@@ -18,6 +18,7 @@ use super::kit::calendar::resolve_color;
 use super::kit::focus::FocusChain;
 use super::kit::icon::{Icon, tinted};
 use super::kit::input::{SecureToggle, form_control, text_field};
+use super::kit::logo::logo;
 use super::kit::metrics::{self, DIALOG_WIDTH};
 use super::kit::theme::tokens;
 use super::kit::{surface, typography as ty};
@@ -305,7 +306,9 @@ impl SetupState {
 
         let mut card = column![
             column![
-                ty::title_medium("Dayflow"),
+                row![logo(32.0), ty::title_medium("Dayflow")]
+                    .spacing(metrics::SPACE_2)
+                    .align_y(iced::Center),
                 ty::body("Kết nối server CalDAV để xem và xếp lịch mỗi tối.").style(surface::muted),
             ]
             .spacing(metrics::SPACE_HALF),
