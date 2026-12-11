@@ -65,8 +65,20 @@ pub fn short_title_label(view: ViewKind, days: &[NaiveDate]) -> String {
         ViewKind::Week if first.month() == last.month() => {
             format!("T{}, {}", first.month(), first.year())
         }
-        ViewKind::Week => title_label(view, days),
+        ViewKind::Week => format!("T{} – T{}, {}", first.month(), last.month(), last.year()),
     }
+}
+
+/// Characters of the usual full title ("Tháng 12, 2026"); the header steps are tuned to it.
+const STANDARD_TITLE_CHARS: usize = 14;
+/// Rough width of one title character (title_medium).
+const TITLE_CHAR_PX: f32 = 10.0;
+
+/// DE009: extra header width a long full title takes (week over two months,
+/// a day) compared with the standard one; 0 for the standard title.
+pub fn title_extra(view: ViewKind, days: &[NaiveDate]) -> f32 {
+    let chars = title_label(view, days).chars().count();
+    chars.saturating_sub(STANDARD_TITLE_CHARS) as f32 * TITLE_CHAR_PX
 }
 
 /// UI-9: which header controls fit at a window width (steps from the design).
@@ -82,8 +94,11 @@ pub struct HeaderLayout {
     pub short_title: bool,
 }
 
-pub fn header_layout(width: f32) -> HeaderLayout {
+/// `title_extra` widens the steps so a long title folds controls earlier
+/// instead of squeezing "Tạo" (DE009).
+pub fn header_layout(width: f32, title_extra: f32) -> HeaderLayout {
     use super::kit::metrics::window as w;
+    let width = width - title_extra;
     HeaderLayout {
         plan_label: width >= w::FULL_HEADER,
         view_segmented: width >= w::SHORT_PLAN_BUTTON,
@@ -279,7 +294,7 @@ pub fn header<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
         Some(why) => tooltip::tip(button, why),
         None => button.into(),
     };
-    let lay = header_layout(app.window_width());
+    let lay = header_layout(app.window_width(), title_extra(view, &m.days));
     let title = if lay.short_title {
         short_title_label(view, &m.days)
     } else {
@@ -474,7 +489,7 @@ mod tests {
 
     #[test]
     fn header_steps_follow_the_design() {
-        let at = |w| header_layout(w);
+        let at = |w| header_layout(w, 0.0);
         let full = at(1440.0);
         assert!(full.plan_label && full.view_segmented && full.refresh && !full.short_title);
         assert!(at(1244.0).plan_label && !at(1243.0).plan_label);
@@ -486,9 +501,25 @@ mod tests {
     }
 
     #[test]
+    fn long_titles_fold_earlier() {
+        let across = dayflow_core::view::visible_days(ViewKind::Week, d(2026, 12, 30));
+        let extra = title_extra(ViewKind::Week, &across);
+        assert!(extra > 0.0);
+        assert_eq!(title_extra(ViewKind::Week, &[d(2026, 12, 9)]), 0.0);
+        // Wide enough for the standard title but not for the long one.
+        assert!(header_layout(1244.0, 0.0).plan_label);
+        assert!(!header_layout(1244.0, extra).plan_label);
+        // Smallest window with the longest title stays on the short title.
+        let min = header_layout(960.0, extra);
+        assert!(min.short_title && !min.refresh);
+    }
+
+    #[test]
     fn short_titles() {
         let week = dayflow_core::view::visible_days(ViewKind::Week, d(2026, 12, 9));
         assert_eq!(short_title_label(ViewKind::Week, &week), "T12, 2026");
+        let across = dayflow_core::view::visible_days(ViewKind::Week, d(2026, 12, 30));
+        assert_eq!(short_title_label(ViewKind::Week, &across), "T12 – T1, 2027");
         assert_eq!(
             short_title_label(ViewKind::Day, &[d(2026, 12, 8)]),
             "T3, 8/12/2026"

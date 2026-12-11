@@ -134,8 +134,10 @@ begin
 
   DataBox := TNewCheckBox.Create(UninstallProgressForm);
   DataBox.Parent := Page;
+  // Same column as the page heading (the notebook sits flush with the window edge).
+  DataBox.Left := UninstallProgressForm.PageNameLabel.Left - UninstallProgressForm.InnerNotebook.Left;
   DataBox.Top := ScaleY(8);
-  DataBox.Width := Page.Width;
+  DataBox.Width := Page.Width - DataBox.Left;
   DataBox.Height := ScaleY(17);
   DataBox.Caption := 'Also remove my Dayflow settings, logs and saved password';
   DataBox.Checked := False;
@@ -143,7 +145,7 @@ begin
   Hint := TNewStaticText.Create(UninstallProgressForm);
   Hint.Parent := Page;
   Hint.Top := DataBox.Top + DataBox.Height + ScaleY(8);
-  Hint.Left := ScaleX(17);
+  Hint.Left := DataBox.Left + ScaleX(17);
   Hint.Width := Page.Width - Hint.Left;
   Hint.AutoSize := False;
   Hint.WordWrap := True;
