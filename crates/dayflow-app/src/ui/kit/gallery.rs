@@ -311,18 +311,21 @@ impl Gallery {
                 icon: Some(Icon::ChevronLeft),
                 on_press: Msg::Noop,
                 focused: false,
+                icon_only: true,
             },
             GroupItem {
                 label: "Hôm nay".into(),
                 icon: None,
                 on_press: Msg::Noop,
                 focused: true,
+                icon_only: false,
             },
             GroupItem {
                 label: "Sau".into(),
                 icon: Some(Icon::ChevronRight),
                 on_press: Msg::Noop,
                 focused: false,
+                icon_only: true,
             },
         ]);
         let seg = segmented(
