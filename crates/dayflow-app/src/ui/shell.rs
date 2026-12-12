@@ -7,7 +7,7 @@ use chrono_tz::Tz;
 use dayflow_caldav::SyncStatus;
 use dayflow_core::ThemePref;
 use dayflow_core::view::ViewKind;
-use iced::widget::{column, container, row, space};
+use iced::widget::{column, container, mouse_area, row, space, stack};
 use iced::{Element, Fill, Theme};
 
 use super::kit::Mode;
@@ -117,6 +117,45 @@ fn muted(t: &Theme) -> iced::widget::text::Style {
     }
 }
 
+/// UI-10: sidebar + `main`, with the draggable edge laid over their seam.
+pub fn with_sidebar<'a>(
+    app: &'a Dayflow,
+    m: &'a MainState,
+    main: Element<'a, Message>,
+) -> Element<'a, Message> {
+    let width = app.sidebar_width();
+    let dragging = m.sidebar_drag.is_some();
+    let line = container(space())
+        .width(1)
+        .height(Fill)
+        .style(move |theme: &Theme| {
+            let t = tokens(theme);
+            container::Style {
+                background: Some(iced::Background::Color(if dragging {
+                    t.border_accent_emphasis
+                } else {
+                    t.border_default
+                })),
+                ..container::Style::default()
+            }
+        });
+    let handle = mouse_area(
+        container(line)
+            .width(g::SIDEBAR_HANDLE)
+            .center_x(g::SIDEBAR_HANDLE),
+    )
+    .interaction(iced::mouse::Interaction::ResizingHorizontally)
+    .on_press(Message::SidebarDragStart)
+    .on_double_click(Message::SidebarReset);
+    let grab = container(handle)
+        .padding(iced::Padding {
+            left: width - g::SIDEBAR_HANDLE / 2.0,
+            ..iced::Padding::ZERO
+        })
+        .height(Fill);
+    stack![row![sidebar(app, m), main].height(Fill), grab].into()
+}
+
 pub fn sidebar<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
     let server = app.config.server.as_ref();
     let who = server.map(|s| s.username.clone()).unwrap_or_default();
@@ -196,7 +235,7 @@ pub fn sidebar<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
     .width(Fill);
 
     container(column![container(top).height(Fill), bottom])
-        .width(g::SIDEBAR_WIDTH)
+        .width(app.sidebar_width())
         .height(Fill)
         .style(surface::panel)
         .into()
@@ -296,7 +335,7 @@ pub fn header<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
         Some(why) => tooltip::tip(button, why),
         None => button.into(),
     };
-    let lay = header_layout(app.window_width(), title_extra(view, &m.days));
+    let lay = header_layout(app.header_width(), title_extra(view, &m.days));
     let title = if lay.short_title {
         short_title_label(view, &m.days)
     } else {

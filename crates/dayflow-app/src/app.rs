@@ -3,6 +3,7 @@
 mod drag;
 mod edit;
 pub mod plan;
+mod sidebar;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -65,6 +66,11 @@ pub enum Message {
     SetTheme(ThemePref),
     /// P1-DARK: open/close the mode menu in the sidebar.
     ThemeMenu,
+    /// UI-10: the sidebar edge was pressed / the cursor moved (window x) / released / double-clicked.
+    SidebarDragStart,
+    SidebarDragMove(f32),
+    SidebarDragEnd,
+    SidebarReset,
     Grid(GridMsg),
     Resized(iced::Size),
     /// UI-9: a caption button.
@@ -276,6 +282,8 @@ pub struct MainState {
     pub plan: Option<PlanState>,
     /// P1-DARK: the colour mode menu is open, with this row highlighted (0..3).
     pub theme_menu: Option<usize>,
+    /// UI-10: dragging the sidebar edge.
+    pub sidebar_drag: Option<sidebar::SidebarDrag>,
 }
 
 pub struct Dayflow {
@@ -436,6 +444,7 @@ impl Dayflow {
             pending_create: None,
             plan: None,
             theme_menu: None,
+            sidebar_drag: None,
         }));
         self.check_reminder();
         task
@@ -525,6 +534,17 @@ impl Dayflow {
             subs.push(iced::time::every(Duration::from_secs(60)).map(|_| Message::Minute));
             if m.autoscroll_dir() != 0 {
                 subs.push(iced::window::frames().map(|_| Message::AutoScroll));
+            }
+            if m.sidebar_drag.is_some() {
+                subs.push(iced::event::listen_with(|event, _, _| match event {
+                    iced::Event::Mouse(iced::mouse::Event::CursorMoved { position }) => {
+                        Some(Message::SidebarDragMove(position.x))
+                    }
+                    iced::Event::Mouse(iced::mouse::Event::ButtonReleased(
+                        iced::mouse::Button::Left,
+                    )) => Some(Message::SidebarDragEnd),
+                    _ => None,
+                }));
             }
             if m.modal_open() {
                 // A text field swallows Esc (it only blurs); the dialog still closes.
@@ -727,6 +747,35 @@ impl Dayflow {
                     self.mode_changed(before);
                     return self.save_config();
                 }
+            }
+            Message::SidebarDragStart => {
+                if let Screen::Main(m) = &mut self.screen {
+                    m.sidebar_drag = Some(sidebar::SidebarDrag::default());
+                }
+            }
+            Message::SidebarDragMove(x) => {
+                let now = self.sidebar_width();
+                let win = self.window.width;
+                if let Screen::Main(m) = &mut self.screen
+                    && let Some(d) = &mut m.sidebar_drag
+                {
+                    let w = d.width_at(x, now, win);
+                    self.config.ui.sidebar_width = sidebar::to_config(w);
+                }
+            }
+            Message::SidebarDragEnd => {
+                if let Screen::Main(m) = &mut self.screen
+                    && m.sidebar_drag.take().is_some()
+                {
+                    return self.save_config();
+                }
+            }
+            Message::SidebarReset => {
+                if let Screen::Main(m) = &mut self.screen {
+                    m.sidebar_drag = None;
+                }
+                self.config.ui.sidebar_width = None;
+                return self.save_config();
             }
             Message::ThemeMenu => {
                 if let Screen::Main(m) = &mut self.screen {
@@ -1159,8 +1208,15 @@ impl Dayflow {
         .discard()
     }
 
-    pub fn window_width(&self) -> f32 {
-        self.window.width
+    /// UI-10: the sidebar's current width (stored value kept inside its limits).
+    pub fn sidebar_width(&self) -> f32 {
+        sidebar::width(self.config.ui.sidebar_width, self.window.width)
+    }
+
+    /// UI-10: the window width the header would have with the default sidebar:
+    /// header steps (`header_layout`) are tuned for 240px.
+    pub fn header_width(&self) -> f32 {
+        self.window.width - (self.sidebar_width() - metrics::grid::SIDEBAR_WIDTH)
     }
 
     pub fn view(&self) -> Element<'_, Message> {
@@ -1358,7 +1414,7 @@ impl Dayflow {
                 .push(body)
                 .width(Fill)
                 .height(Fill);
-            container(row![shell::sidebar(self, m), main].height(Fill))
+            container(shell::with_sidebar(self, m, main.into()))
                 .style(kit::surface::page)
                 .into()
         };
@@ -1442,7 +1498,7 @@ impl Dayflow {
         let (content, size) = shell::theme_menu(self.config.ui.theme, row);
         // The button sits left of the gear at the bottom of the sidebar.
         let anchor = iced::Rectangle {
-            x: metrics::grid::SIDEBAR_WIDTH - metrics::SPACE_3 - 2.0 * metrics::CONTROL_MEDIUM,
+            x: self.sidebar_width() - metrics::SPACE_3 - 2.0 * metrics::CONTROL_MEDIUM,
             y: self.window.height - metrics::SPACE_3 - metrics::CONTROL_MEDIUM,
             width: metrics::CONTROL_MEDIUM,
             height: metrics::CONTROL_MEDIUM,

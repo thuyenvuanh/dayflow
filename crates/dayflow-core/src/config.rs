@@ -75,6 +75,9 @@ pub struct UiState {
     /// P1-DARK: colour mode, `"system"` (default, not written), `"light"`, `"dark"`.
     #[serde(skip_serializing_if = "ThemePref::is_system")]
     pub theme: ThemePref,
+    /// UI-10: sidebar width in px; missing = default. Clamped by the app on use.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sidebar_width: Option<u16>,
 }
 
 fn is_zero(n: &u8) -> bool {
@@ -211,6 +214,7 @@ mod tests {
                 plan_today_collapsed: true,
                 plan_days: 3,
                 theme: ThemePref::Dark,
+                sidebar_width: Some(300),
             },
             plan: PlanConfig {
                 reminder: Some("21:00".into()),

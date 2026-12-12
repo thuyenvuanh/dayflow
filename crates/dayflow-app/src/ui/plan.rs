@@ -46,7 +46,7 @@ pub fn header<'a>(app: &'a Dayflow, m: &'a MainState, p: &'a PlanState) -> Eleme
         ty::title_medium("Lên kế hoạch"),
         ty::small(range_label(p.today, last)).style(surface::muted),
         space::horizontal(),
-        if crate::ui::shell::header_layout(app.window_width(), 0.0).plan_label {
+        if crate::ui::shell::header_layout(app.header_width(), 0.0).plan_label {
             Element::from(ty::small(hint).style(surface::muted))
         } else {
             space().into()

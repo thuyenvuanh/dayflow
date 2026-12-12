@@ -46,7 +46,14 @@ pub mod grid {
     pub const HOUR_HEIGHT: f32 = 48.0;
     pub const SNAP: f32 = 12.0;
     pub const TIME_COLUMN: f32 = 56.0;
+    /// Default sidebar width (UI-10: the user can drag it between MIN and MAX).
     pub const SIDEBAR_WIDTH: f32 = 240.0;
+    pub const SIDEBAR_MIN: f32 = 200.0;
+    pub const SIDEBAR_MAX: f32 = 360.0;
+    /// Grab zone around the sidebar's right edge.
+    pub const SIDEBAR_HANDLE: f32 = 6.0;
+    /// The week grid always keeps at least this width.
+    pub const GRID_MIN_WIDTH: f32 = 600.0;
     pub const HEADER_HEIGHT: f32 = 56.0;
     pub const DAY_HEADER_HEIGHT: f32 = 48.0;
     pub const CHIP_BAR: f32 = 3.0;

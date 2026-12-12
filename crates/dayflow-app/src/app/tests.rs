@@ -114,6 +114,7 @@ fn app() -> Dayflow {
             pending_create: None,
             plan: None,
             theme_menu: None,
+            sidebar_drag: None,
         })),
         spinner: kit::spinner::SpinnerClock::new(),
         tz_label: String::new(),
@@ -535,4 +536,29 @@ fn theme_menu_opens_navigates_and_applies_with_the_keyboard() {
     let _ = app.update(Message::Escape);
     assert_eq!(main(&app).theme_menu, None);
     assert_eq!(app.config.ui.theme, ThemePref::Dark, "Esc keeps the choice");
+}
+
+#[test]
+fn sidebar_drag_resizes_within_limits_and_double_click_resets() {
+    let mut app = app();
+    let w0 = app.sidebar_width();
+    assert_eq!(w0, 240.0);
+    let _ = app.update(Message::SidebarDragMove(500.0));
+    assert_eq!(
+        app.sidebar_width(),
+        240.0,
+        "moves without a drag are ignored"
+    );
+    let _ = app.update(Message::SidebarDragStart);
+    let _ = app.update(Message::SidebarDragMove(w0)); // grab exactly on the edge
+    let _ = app.update(Message::SidebarDragMove(w0 + 50.0));
+    assert_eq!(app.sidebar_width(), 290.0);
+    let _ = app.update(Message::SidebarDragMove(5000.0));
+    assert_eq!(app.sidebar_width(), 360.0);
+    let _ = app.update(Message::SidebarDragEnd);
+    assert!(main(&app).sidebar_drag.is_none());
+    assert_eq!(app.config.ui.sidebar_width, Some(360));
+    let _ = app.update(Message::SidebarReset);
+    assert_eq!(app.sidebar_width(), 240.0);
+    assert_eq!(app.config.ui.sidebar_width, None);
 }
