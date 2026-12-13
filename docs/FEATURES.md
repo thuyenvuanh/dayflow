@@ -120,7 +120,6 @@ control lấy từ KIT. Quyết định từ design v1:
 | UI-8 | Xoá có xác nhận; với event lặp chỉ có "chỉ lần này" | R3, R7 | KIT-6, DAV-4, REC-3 | S | M3 |
 | UI-9 | Bỏ thanh tiêu đề Windows, dùng thanh tiêu đề riêng như GitHub Desktop. Đề xuất mặc định: `decorations: false`, tự vẽ nút thu nhỏ/phóng to/đóng ngay trên hàng tiêu đề (cạnh "Tạo"/đồng bộ), kéo cửa sổ bằng `window::drag`. Đánh đổi: mất Snap Layouts, bóng cửa sổ, kéo mép để đổi cỡ (phải tự làm). **Đã implement 2026-12-10 (PRP `titlebar`, ADR D9), chờ owner thử trên Windows.** Brief thiết kế: `docs/design-brief-titlebar.md`; design v2 trong `docs/design/v2/`; PRP `PRPs/titlebar.md` | – | UI-1, KIT-* | M | sau M5 |
 | UI-10 | Kéo mép phải sidebar để đổi độ rộng trong khoảng cố định (đề xuất 200–360px, mặc định 240), double-click về mặc định, nhớ trong config. **Đã implement 2026-12-11** (PRP `PRPs/sidebar-resize.md`, Q1–Q7 theo đề xuất), chờ owner thử trên Windows | – | UI-1, UI-9 | S | sau M5 |
-| UI-11 | **Màn hình Settings** (draft, chưa có PRP; owner 2026-12-13). Cần: thiết kế (design brief → Claude Design, theo Primer, light/dark, 960–1440px), UX (nhóm mục, cách mở: nút bánh răng sidebar + phím tắt, quay lại lưới), code (màn mới trong `ui/`, `FocusChain`, ghi `config.toml`), kiểm thử (unit cho đọc/ghi config, thủ công Windows). Gom các lựa chọn đang nằm rải rác: Giao diện (menu sidebar), độ rộng sidebar, múi giờ `[ui] timezone`, nhắc Plan mode `[plan] reminder`, bật/tắt thông báo `[notify] enabled` (P1-NOTIF), tự chạy cùng Windows (hiện chỉ đặt bằng installer), tài khoản/đăng xuất (CFG-1). Câu hỏi mở cho PRP: màn riêng hay dialog; có áp dụng ngay hay nút Lưu | – | UI-1, KIT-*, CFG-1, P1-DARK, P1-NOTIF | M | sau M5 |
 
 ## INT: tương tác lên kế hoạch
 
@@ -210,7 +209,6 @@ có trường travel time. P1-NOTIF, P1-DARK, OPS-4 chưa thuộc PRP nào.
 2026-12-07: `week-view` xong (PR #22, chờ owner kiểm trên Windows). PRP kế tiếp: `safe-write` (đã rà lại theo code week-view, approved, Q1–Q5 theo đề xuất).
 2026-12-08: mọi PRP trên đã implement. Owner chốt: bỏ P1-NOTIF (Apple Calendar đã nhắc); OPS-4 (bộ cài) làm trước P1-DARK; thêm UI-9 (làm sau). Việc nhỏ chưa thành feature nằm ở `docs/to-do.md`.
 2026-12-09: PRP `installer` (OPS-4) approved (Q1–Q11 theo đề xuất) và implement: Inno Setup per-user, tự chạy, gỡ hỏi xoá dữ liệu; chờ owner kiểm trên Windows.
-2026-12-13: thêm UI-11 (màn hình Settings, draft, chưa PRP) theo yêu cầu owner; công tắc thông báo chuyển sang đây.
 2026-12-13: owner mở lại P1-NOTIF (toast Windows cho VALARM); PRP `notifications` draft, chờ owner chốt Q1–Q9.
 
 ## Quyết định của owner

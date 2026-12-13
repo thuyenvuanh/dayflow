@@ -79,7 +79,7 @@ enabled = true          # tắt hẳn toast trên máy này
 catch_up_minutes = 15   # 0 = không bù alarm lỡ
 ```
 
-- UI: **chưa có công tắc trong app** (owner 2026-12-13: công tắc phải nằm trong màn Settings, mà app chưa có; xem UI-11 trong `docs/FEATURES.md`). Trong lúc chờ, tắt bằng `[notify] enabled = false` trong `config.toml` (ghi vào README). Khi UI-11 làm xong sẽ thêm công tắc ở đó.
+- UI: **chưa có công tắc trong app** (owner 2026-12-13: công tắc phải nằm trong màn Settings, mà app chưa có; làm ở một feature riêng). Trong lúc chờ, tắt bằng `[notify] enabled = false` trong `config.toml` (ghi vào README). Khi màn Settings làm xong sẽ thêm công tắc ở đó.
 
 ### Chạy nền (PR B)
 
@@ -116,13 +116,13 @@ Rủi ro khác: trùng với iPhone/Apple Watch (một nhắc hai nơi) — khô
 | # | Câu hỏi | Đề xuất |
 |---|---|---|
 | Q1 | App phải chạy mới nhắc được. Có làm chạy nền (tray, Đóng = ẩn) không? | **Có, cùng bản phát hành** (đổi sau review PM: thất bại im lặng khi lỡ đóng app là rủi ro lớn nhất). PR A (toast) merge trước, PR B (tray) sau S4; không tag release khi chưa có B |
-| Q2 | Trùng với iPhone/Apple: mặc định bật hay tắt? | Bật (bạn đã yêu cầu feature); tắt bằng `[notify] enabled`; công tắc UI chờ Settings (UI-11) |
+| Q2 | Trùng với iPhone/Apple: mặc định bật hay tắt? | Bật (bạn đã yêu cầu feature); tắt bằng `[notify] enabled`; công tắc UI chờ màn Settings |
 | Q3 | Alarm lỡ (app đóng/máy ngủ): bù thế nào? | Bù trong 15 phút gần nhất nếu event chưa kết thúc; xa hơn thì bỏ |
 | Q4 | Nút Hoãn (Snooze) trên toast? | Chưa làm; chỉ click mở event. Thêm sau nếu thấy cần |
 | Q5 | Loại alarm nào báo? | Mọi alarm hiển thị được (`DISPLAY`, `AUDIO`, `EMAIL`, lạ), bỏ `NONE`; mỗi alarm một toast |
 | Q6 | AppUserModelID | `VN.Dayflow` (hằng số dùng chung code + installer; không đổi sau khi phát hành) |
 | Q7 | Nội dung toast | Tên, giờ, địa điểm, "n phút nữa", và "Cần đi lúc …" khi có travel time; không hiện ghi chú/URL (riêng tư khi màn hình bị nhìn thấy) |
-| Q8 | Công tắc nằm đâu? | **Đã chốt (owner 2026-12-13)**: trong màn Settings (feature UI-11, draft). Trước mắt chỉ có `[notify]` trong config, không thêm vào menu sidebar |
+| Q8 | Công tắc nằm đâu? | **Đã chốt (owner 2026-12-13)**: trong màn Settings (feature riêng, làm sau, ngoài PR này). Trước mắt chỉ có `[notify]` trong config, không thêm vào menu sidebar |
 | Q9 | Âm thanh | Dùng âm mặc định của Windows cho toast, không tuỳ biến |
 
 ## Cập nhật sau review PM (2026-12-13)
