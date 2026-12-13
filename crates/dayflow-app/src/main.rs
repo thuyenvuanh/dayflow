@@ -11,6 +11,8 @@ mod notify;
 mod notify_win;
 mod secrets;
 mod sync_driver;
+#[cfg(windows)]
+mod tray_win;
 mod ui;
 mod write_driver;
 
@@ -100,6 +102,8 @@ fn window_settings() -> iced::window::Settings {
         min_size: Some(iced::Size::new(w::MIN_WIDTH, w::MIN_HEIGHT)),
         position: iced::window::Position::Centered,
         decorations: false,
+        // PRP notifications: the app decides (hide to the tray or quit).
+        exit_on_close_request: false,
         icon: window_icon(),
         ..Default::default()
     };

@@ -9,7 +9,7 @@ use iced::Task;
 use iced::futures::{Stream, StreamExt};
 
 use super::{Dayflow, Message, Screen};
-use crate::notify::{self, Click};
+use crate::notify::{self, Click, TrayCmd};
 
 /// How far ahead reminders look (alarms set up to a week before).
 const AHEAD: TimeDelta = TimeDelta::days(9);
@@ -17,6 +17,14 @@ const BEHIND: TimeDelta = TimeDelta::days(1);
 
 /// Result of one fetch of the upcoming events (all calendars).
 pub type Fetched = Result<Arc<Vec<EventResource>>, String>;
+
+/// Subscription: tray menu commands.
+pub fn tray_commands() -> impl Stream<Item = Message> {
+    match notify::take_tray_receiver() {
+        Some(rx) => rx.map(Message::Tray).boxed(),
+        None => iced::futures::stream::pending().boxed(),
+    }
+}
 
 /// Subscription: toast clicks arrive as messages.
 pub fn clicks() -> impl Stream<Item = Message> {
@@ -142,12 +150,76 @@ impl Dayflow {
         Task::batch([exit, nav, self.scroll_to_default(), self.focus_window()])
     }
 
-    fn focus_window(&self) -> Task<Message> {
+    /// Shows the window again (it may be hidden in the tray or minimized).
+    pub(super) fn focus_window(&self) -> Task<Message> {
         iced::window::latest().and_then(|id| {
             Task::batch([
+                iced::window::set_mode(id, iced::window::Mode::Windowed),
                 iced::window::minimize(id, false),
                 iced::window::gain_focus(id),
             ])
         })
+    }
+
+    /// DE007: hide first so the user never sees the white window background
+    /// DWM paints once the wgpu surface is torn down, then exit.
+    pub(super) fn quit_app(&self) -> Task<Message> {
+        iced::window::latest()
+            .and_then(|id| iced::window::set_mode::<Message>(id, iced::window::Mode::Hidden))
+            .chain(iced::exit())
+    }
+
+    pub(super) fn hide_to_tray(&self) -> Task<Message> {
+        iced::window::latest()
+            .and_then(|id| iced::window::set_mode::<Message>(id, iced::window::Mode::Hidden))
+    }
+
+    /// The window's X, Alt+F4 or the caption Close button.
+    pub(super) fn close_requested(&mut self) -> Task<Message> {
+        use dayflow_core::CloseBehavior;
+        let background_possible = self.tray_ok && self.config.notify.enabled;
+        let Screen::Main(m) = &self.screen else {
+            return self.quit_app();
+        };
+        if !background_possible {
+            return self.quit_app();
+        }
+        if m.modal.is_some() {
+            return Task::none();
+        }
+        match self.config.notify.close_behavior {
+            CloseBehavior::Quit => self.quit_app(),
+            CloseBehavior::Background => self.hide_to_tray(),
+            CloseBehavior::Ask => self.open_modal(super::edit::Modal::CloseAsk),
+        }
+    }
+
+    /// The answer of the first-close dialog (remembered in the config).
+    pub(super) fn close_answered(&mut self, background: bool) -> Task<Message> {
+        use dayflow_core::CloseBehavior;
+        self.config.notify.close_behavior = if background {
+            CloseBehavior::Background
+        } else {
+            CloseBehavior::Quit
+        };
+        let save = self.save_config();
+        let next = if background {
+            self.hide_to_tray()
+        } else {
+            self.quit_app()
+        };
+        Task::batch([save, next])
+    }
+
+    pub(super) fn tray_command(&mut self, cmd: TrayCmd) -> Task<Message> {
+        match cmd {
+            TrayCmd::Open => self.focus_window(),
+            TrayCmd::Pause => {
+                self.notify.paused_until = Some(Utc::now() + TimeDelta::hours(1));
+                tracing::info!("notify: paused for one hour from the tray");
+                Task::none()
+            }
+            TrayCmd::Quit => self.quit_app(),
+        }
     }
 }

@@ -47,6 +47,25 @@ impl Notifier for NullNotifier {
     }
 }
 
+/// Creates the tray icon; `false` when there is none (not Windows, or it failed),
+/// in which case closing the window always quits.
+pub fn start_tray() -> bool {
+    #[cfg(windows)]
+    {
+        match crate::tray_win::create() {
+            Ok(()) => true,
+            Err(e) => {
+                tracing::warn!("no tray icon, closing the window will quit: {e}");
+                false
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
 /// The notifier of this platform.
 pub fn default_notifier() -> Arc<dyn Notifier> {
     #[cfg(windows)]
@@ -227,6 +246,39 @@ pub fn take_click_receiver() -> Option<iced::futures::channel::mpsc::UnboundedRe
     bus().1.lock().ok().and_then(|mut r| r.take())
 }
 
+/// What the tray menu asks for (built by the Windows tray; tests build it too).
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrayCmd {
+    Open,
+    /// "Tắt nhắc 1 giờ".
+    Pause,
+    Quit,
+}
+
+type TrayBus = (
+    iced::futures::channel::mpsc::UnboundedSender<TrayCmd>,
+    std::sync::Mutex<Option<iced::futures::channel::mpsc::UnboundedReceiver<TrayCmd>>>,
+);
+static TRAY_BUS: std::sync::OnceLock<TrayBus> = std::sync::OnceLock::new();
+
+fn tray_bus() -> &'static TrayBus {
+    TRAY_BUS.get_or_init(|| {
+        let (tx, rx) = iced::futures::channel::mpsc::unbounded();
+        (tx, std::sync::Mutex::new(Some(rx)))
+    })
+}
+
+/// Called from the tray's event handler thread.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn send_tray(cmd: TrayCmd) {
+    let _ = tray_bus().0.unbounded_send(cmd);
+}
+
+pub fn take_tray_receiver() -> Option<iced::futures::channel::mpsc::UnboundedReceiver<TrayCmd>> {
+    tray_bus().1.lock().ok().and_then(|mut r| r.take())
+}
+
 /// One shown toast, for the click handler.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fired {
@@ -247,6 +299,8 @@ pub struct NotifyEngine {
     pub fetching: bool,
     /// `SyncState::generation` seen at the last fetch (a write bumps it).
     pub seen_generation: u64,
+    /// "Tắt nhắc 1 giờ" from the tray: nothing is shown until then.
+    pub paused_until: Option<DateTime<Utc>>,
 }
 
 impl NotifyEngine {
@@ -282,9 +336,10 @@ impl NotifyEngine {
         }
         let after = self.window(now, cfg);
         self.last_tick = Some(now);
-        if !cfg.enabled {
+        if !cfg.enabled || self.paused_until.is_some_and(|until| now < until) {
             return Vec::new();
         }
+        self.paused_until = None;
         let mut shown = Vec::new();
         for due in due_alarms(&self.upcoming, after, now, tz) {
             if self.fired.contains(&due.key) {

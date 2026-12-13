@@ -94,6 +94,20 @@ pub fn discard<'a, M: Clone + 'a>(focus: &FocusChain, keep: M, discard: M) -> Di
     }
 }
 
+/// First close with reminders on: keep running in the tray, or quit.
+/// Esc / backdrop (the `cancel` of the layer) leaves the window open.
+pub fn close_ask<'a, M: Clone + 'a>(focus: &FocusChain, quit: M, background: M) -> Dialog<'a, M> {
+    Dialog {
+        title: "Dayflow tiếp tục chạy nền?".into(),
+        body: ty::body(
+            "Để nhắc bạn đúng giờ, Dayflow chạy ở khay hệ thống khi đóng cửa sổ. \
+             Dayflow nhớ lựa chọn này; đổi lại bằng close_behavior trong config.toml.",
+        )
+        .into(),
+        footer: footer(focus, ("Thoát hẳn", quit), ("Chạy nền", background), false),
+    }
+}
+
 /// The server changed the event while the form was open.
 pub fn conflict<'a, M: Clone + 'a>(
     summary: &str,
