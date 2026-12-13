@@ -158,7 +158,7 @@ control lấy từ KIT. Quyết định từ design v1:
 | PLAN-2 | Kéo event từ hôm nay sang mai = nhân bản | P1 | PLAN-1, INT-5 | S | M5 |
 | PLAN-3 | Tổng thời gian đã xếp và tổng travel time của ngày mai | P1 | PLAN-1, TRV-1 | S | M5 |
 | PLAN-4 | Chế độ "3 ngày tới"; gợi ý mở Plan mode giờ cố định (mặc định tắt) | P1 | PLAN-1 | S | M5 |
-| P1-NOTIF | Toast Windows khi alarm (VALARM) tới giờ: engine tính alarm tới hạn (NOTIF-1), phát toast (NOTIF-2), click mở event (NOTIF-3), AUMID trong installer + công tắc (NOTIF-4); chạy nền/tray tuỳ chọn (PR B). **Mở lại** (owner 2026-12-13; đã bỏ 2026-12-08). PRP `notifications` (draft) | P1 | week-view, event-form, OPS-4 | M | sau M5 |
+| P1-NOTIF | Toast Windows khi alarm (VALARM) tới giờ: engine tính alarm tới hạn (NOTIF-1), phát toast (NOTIF-2), click mở event (NOTIF-3), AUMID trong installer + công tắc (NOTIF-4); chạy nền/tray tuỳ chọn (PR B). **Mở lại** (owner 2026-12-13; đã bỏ 2026-12-08). **Đã implement 2026-12-13** (PRP `notifications`, ADR D10), chờ owner thử trên Windows | P1 | week-view, event-form, OPS-4 | M | sau M5 |
 | P1-DARK | Nút chuyển dark mode (token dark đã có từ KIT-1), nhớ lựa chọn trong config. Làm **sau** OPS-4 | P1 | KIT-1, UI-* | S | M5 |
 
 ## Đường găng và đề xuất chia PRP
@@ -196,7 +196,7 @@ sang `week-view` vì cần control của KIT:
 | `dark-mode` (implemented, `PRPs/dark-mode.md`) | P1-DARK | M5 |
 | `titlebar` (implemented, `PRPs/titlebar.md`) | UI-9 | sau M5 |
 | `sidebar-resize` (implemented, `PRPs/sidebar-resize.md`) | UI-10 | sau M5 |
-| `notifications` (draft, `PRPs/notifications.md`) | P1-NOTIF | sau M5 |
+| `notifications` (implemented, `PRPs/notifications.md`) | P1-NOTIF | sau M5 |
 
 Trạng thái PRP (2026-12-07): `ics-lossless`, `caldav-read`, `ui-kit` xong;
 `week-view`, `safe-write`, `event-form`, `planning-interactions`, `plan-mode`

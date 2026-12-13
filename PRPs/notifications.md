@@ -1,6 +1,6 @@
 # PRP: Thông báo Windows cho nhắc nhở (VALARM)
 
-Status: approved 2026-12-13 (owner: Q1–Q11 theo đề xuất; đã qua review PM)
+Status: implemented 2026-12-13 (PR A + B cùng PR #48; chờ owner thử trên Windows, xem Spike). Approved 2026-12-13 (owner: Q1–Q11 theo đề xuất; đã qua review PM)
 PRD ref: P1 "Thông báo nhắc nhở trên Windows (toast)" — **mở lại** (owner 2026-12-13; trước đó bỏ 2026-12-08 vì Apple Calendar đã nhắc)
 Features: P1-NOTIF (chia NOTIF-1..4 dưới đây). Phụ thuộc: week-view (sync, `recur::expand`), event-form (alarm "n phút trước"), OPS-4 (installer, autostart `--minimized`)
 Milestone: sau M5. Cỡ: M, 2 PR (A: engine + toast; B: chạy nền/tray, chỉ nếu owner chốt Q1 = có)
@@ -156,4 +156,28 @@ dùng kit có sẵn cho phần còn lại.
 
 ## Kết quả triển khai
 
-_(điền khi làm xong)_
+Đã làm (PR #48, cả A và B):
+
+- `core::notify` (`due_alarms`, `AlarmKey`, `DueAlarm`), `[notify]` trong `AppConfig` (`enabled`, `catch_up_minutes`, `close_behavior = ask|background|quit`). Test: offset trước/sau/0, `from_end`, `Absolute`, cả ngày (00:00 local), RRULE + EXDATE + override có alarm riêng, `ACTION:NONE`, cancelled, event đã kết thúc, cửa sổ `(after, upto]`, đổi giờ → khoá khác.
+- `app/notify.rs` + `notify.rs`: tick 15s, `FiredSet` (`%LOCALAPPDATA%\Dayflow\data\notify-state.tsv`, cắt mục > 2 ngày), bù alarm lỡ khi mở app/máy dậy (`SLEEP_GAP` 45s), tạm dừng 1 giờ từ tray, nội dung toast (ux-copy ở trên), log `notify: fired uid=… late=…s`.
+- `notify_win.rs` (toast WinRT, `tauri-winrt-notification`), `tray_win.rs` (`tray-icon`), hộp thoại Đóng lần đầu (`Modal::CloseAsk`), `exit_on_close_request: false`, Đóng/Alt+F4/nút Đóng đi qua `Message::CloseRequested`.
+- Hai file Windows chỉ build trên Windows; trong môi trường dev đã typecheck riêng bằng target `x86_64-pc-windows-msvc` (crate scratch), còn lại dựa vào CI `windows-latest`.
+
+**Lệch khỏi plan (có chủ ý):**
+
+1. **Dữ liệu nhắc nhở tự fetch** (`now − 1 ngày … now + 9 ngày`, mọi lịch không bị ẩn, 5 phút một lần hoặc sau khi lưu): `SyncState` chỉ giữ khoảng đang xem trên lưới nên không đủ cho nhắc nhở. Offline lúc mở app thì chưa nhắc được cho tới khi fetch được.
+2. **AUMID đăng ký bằng registry lúc chạy** (`HKCU\Software\Classes\AppUserModelId\VN.Dayflow`: `DisplayName`, `IconUri` = `icon.png` ghi cạnh logs) thay vì thuộc tính shortcut của installer: chạy cả với bản zip portable (S3), và không lệch AUMID tiến trình/shortcut gây nhân đôi icon taskbar. Installer chỉ thêm dòng xoá key khi gỡ.
+3. **Bấm toast = đưa cửa sổ lên (kể cả đang ẩn trong tray), chuyển tới đúng ngày, chọn event** (chưa mở popover vì popover cần toạ độ chip; thêm sau nếu cần).
+4. **Tooltip tray tĩnh** (`Dayflow`), chưa có "Nhắc tiếp theo …"; menu tray: Mở Dayflow / Tắt nhắc 1 giờ / Thoát (chưa có dấu tick "Nhắc nhở: Bật").
+5. **Hộp thoại Đóng không có ô "Ghi nhớ"**: chọn nào cũng được nhớ (`close_behavior`), đổi lại bằng config.
+
+## Spike (owner/thread chạy trên Windows với CI artifact)
+
+| # | Việc kiểm | Kết quả |
+|---|---|---|
+| S1 | Toast hiện đúng tên "Dayflow" + icon (cả bản cài và zip) | _chờ_ |
+| S2 | Bấm toast khi cửa sổ thu nhỏ / ẩn trong tray → cửa sổ lên, chọn đúng event | _chờ_ |
+| S4 | Tray: icon hiện, menu, bấm trái mở; Đóng → hỏi lần đầu → ẩn; Thoát sạch (không trắng cửa sổ, DE007); autostart `--minimized` | _chờ_ |
+| S5 | Installer nâng cấp khi app đang chạy ẩn trong tray (Restart Manager gửi WM_CLOSE → app ẩn lại chứ không thoát; installer có tự kết thúc process không?) | _chờ_ |
+
+**Thủ công:** tạo event "+3 phút" với alarm "Lúc bắt đầu" (từ iPhone hoặc form), đợi toast; đổi giờ event → báo lại theo giờ mới; `[notify] enabled = false` → hết toast; ngủ máy rồi mở → bù nhắc trong 15 phút; Focus Assist; dark mode Windows; scale 125–150%.
