@@ -279,6 +279,13 @@ impl<M: Clone, T, R: iced::advanced::Renderer> overlay::Overlay<M, T, R>
         }
     }
 
+    /// Operations (focus a field in the popup, scroll its list) must reach the popup too.
+    fn operate(&mut self, layout: Layout<'_>, renderer: &R, operation: &mut dyn widget::Operation) {
+        self.popup
+            .as_widget_mut()
+            .operate(self.tree, layout, renderer, operation);
+    }
+
     fn mouse_interaction(
         &self,
         layout: Layout<'_>,

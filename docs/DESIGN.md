@@ -239,11 +239,11 @@ chính xác (proxy của môi trường dev không tải được từ jrsoftwar
 
 _Ảnh trên là skeleton cũ (lưới tháng, theme cũ). Mockup Primer: `images/designs/UI-2 Week view · light.png`._
 
-## Cài đặt (UI-11, đề xuất 2026-12-13)
+## Cài đặt (UI-11, 2026-12-13)
 
-Chờ design v3 của owner; PRP `settings`, brief `docs/design-brief-settings.md`.
+Design v3 của owner (`docs/design/v3/Settings*.dc.html`, nhánh `feature/icon-design`); PRP `settings`, brief `docs/design-brief-settings.md`.
 
-### D11. Cài đặt là dialog, áp dụng ngay (đề xuất)
+### D11. Cài đặt là dialog, áp dụng ngay
 
 **Bối cảnh.** Tuỳ chọn rải rác (menu Giao diện, bánh răng → Thiết lập, `config.toml`). Owner dùng một mình, vào cài đặt hiếm.
 

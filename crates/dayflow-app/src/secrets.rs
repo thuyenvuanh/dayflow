@@ -152,6 +152,12 @@ fn load_password_with(
     Ok(env_fallback.filter(|p| !p.is_empty()))
 }
 
+/// UI-11: is a password stored for `server`? Never returns the password, and
+/// ignores the debug-only `DAYFLOW_PASSWORD`.
+pub fn has_saved_password(store: &dyn SecretStore, server: &ServerConfig) -> bool {
+    matches!(store.get(&account_key(server)), Ok(Some(_)))
+}
+
 /// OPS-4 `--forget-credentials`: deletes the password saved for the
 /// configured server. No server in the config, or no saved entry, is not an
 /// error: the uninstaller calls this blindly.

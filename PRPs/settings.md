@@ -1,12 +1,12 @@
 # PRP: Màn hình Cài đặt (UI-11)
 
-Status: draft 2026-12-13 (chờ design v3 của owner và owner duyệt Q1–Q10)
+Status: implemented 2026-12-13 (owner giao làm đến hết, Q1–Q10 theo mặc định; chờ owner thử E2E trên Windows). Design v3: nhánh `feature/icon-design`, `docs/design/v3/Settings*.dc.html`
 PRD ref: UI (app desktop gọn, tuỳ chỉnh được); CFG-3
 Features: UI-11 (phụ thuộc UI-1, KIT-*, CFG-1, P1-DARK, UI-10)
-Milestone: sau M5. Cỡ: M, 2 PR (A: khung + 3 mục; B: tự chạy cùng Windows).
+Milestone: sau M5. Cỡ: M. Làm trong **một PR** (A + B) theo yêu cầu owner.
 Phân tích PM: `docs/notes/2026-12-13-settings-pm-feedback.md`.
 Brief thiết kế: `docs/design-brief-settings.md` (design v3, owner làm trong
-Claude Design). **Không code UI trước khi owner gửi design v3.**
+Claude Design).
 
 ## Mục tiêu
 
@@ -118,3 +118,30 @@ Rủi ro: (1) `Registry` chỉ kiểm được trên Windows → spike S1 + fake
 (2) hot-apply múi giờ chạm `rebuild()`/popover đang mở → đóng popover khi đổi,
 test riêng; (3) thêm `winreg` cần qua `cargo deny licenses` (MIT, dự kiến ổn);
 (4) design v3 lệch brief → cập nhật PRP trước khi code.
+
+## Kết quả triển khai (2026-12-13)
+
+Theo design v3 (`Settings.dc.html`, `SettingsStates.dc.html`, `SettingsSpec.dc.html`).
+
+- Kit: `toggle` (ToggleSwitch 40×22 + chữ Bật/Tắt), `nav_list`, `dialog::split_dialog_layer` (760×560 tối đa, chừa 32px hai bên và 80px trên/dưới), `select::combo` (popup tuỳ ý), `Icon::Person`, token `bg_neutral_emphasis` (đã thêm vào `gen-kit-tokens.py`). `Anchored` nay chuyển `operate` xuống popup (để focus được ô lọc nằm trong popup).
+- App: `app/settings.rs` (state, Tab/↑↓/←→/Enter/Esc, áp dụng ngay), `ui/settings.rs` (view), `autostart.rs` (`RunKey` + registry qua `winreg`, bản giả cho test và Linux), `secrets::has_saved_password`. `Ctrl+,` và bánh răng mở/đóng; "Sửa kết nối…" đi đường cũ (`Screen::Setup`, Huỷ khôi phục Main).
+- Múi giờ áp dụng ngay (`set_timezone` → `after_navigation`, không khởi động lại); danh sách có ô lọc theo từ, kết quả chứa nguyên cụm gõ lên trước.
+- Giờ nhắc: chỉ ghi giá trị hợp lệ; lỗi báo sau 500ms ngừng gõ, khi Enter hoặc rời ô; tắt công tắc giữ lại chữ để bật lại.
+- Tự chạy: đọc registry mỗi lần mở dialog, ghi lại đúng chuỗi của bộ cài, đọc ngược sau khi ghi, tôn trọng "tắt" của Task Manager (`StartupApproved`); lỗi ghi hiện trong hàng.
+- Hàng "Thông báo nhắc nhở" vẽ ở trạng thái "Sắp có" (khoá), đúng design.
+
+Lệch so với PRP/design, chủ ý:
+
+- Không làm `Home`/`End` trên thanh mục (design có ghi): subscription phím hiện chưa phân phối hai phím này; ↑/↓ đủ cho 4 mục. Làm khi có thêm mục.
+- Chuột bấm không dời vòng focus của dialog (chỉ phím Tab/mũi tên); nhất quán với các dialog hiện có.
+- Mở Cài đặt bị chặn khi đang mở form/dialog khác và trong Plan mode (bánh răng không hiện ở đó; `Ctrl+,` bỏ qua).
+- Chưa thêm toggle/nav vào gallery (`--gallery`).
+
+## Thủ công trên Windows (owner thử, artifact CI)
+
+1. `Ctrl+,` và bánh răng mở/đóng; `Esc`, ✕, bấm nền cũng đóng; focus về bánh răng.
+2. Giao diện: đổi Theo Windows/Sáng/Tối (nút phải đổi ngay); "Đặt lại" sidebar sau khi kéo; chọn múi giờ khác (giờ trên lưới nhảy đúng, header đổi nhãn GMT), gõ lọc, ↑/↓/Enter; "Dùng múi giờ của máy".
+3. Lên kế hoạch: bật/tắt, gõ giờ sai (báo lỗi) và đúng (`config.toml` đổi); đóng/mở lại app.
+4. Khởi động: bật rồi mở Task Manager > Khởi động (thấy Dayflow, lệnh có `--minimized`); tắt trong Task Manager rồi mở lại dialog (công tắc phải Tắt); bật lại; khởi động lại Windows; sau gỡ cài đặt khoá `Run` bị dọn.
+5. Tài khoản: thông tin đúng, mật khẩu "Đã lưu"; "Sửa kết nối…" rồi Huỷ về lại lịch; "Quên mật khẩu đã lưu" → xác nhận → màn Thiết lập hỏi lại mật khẩu.
+6. Chỉ bàn phím (Tab/Shift+Tab, mũi tên, Space/Enter); 125–150% scale; cửa sổ 960×640 (nội dung cuộn, chân cố định); light + dark.

@@ -115,6 +115,7 @@ fn app() -> Dayflow {
             plan: None,
             theme_menu: None,
             sidebar_drag: None,
+            settings: None,
         })),
         spinner: kit::spinner::SpinnerClock::new(),
         tz_label: String::new(),
@@ -123,6 +124,7 @@ fn app() -> Dayflow {
         suspended: None,
         reminder: None,
         reminder_day: None,
+        autostart: Box::new(crate::autostart::fake::Memory::default()),
     };
     app.rebuild();
     app
@@ -561,4 +563,234 @@ fn sidebar_drag_resizes_within_limits_and_double_click_resets() {
     let _ = app.update(Message::SidebarReset);
     assert_eq!(app.sidebar_width(), 240.0);
     assert_eq!(app.config.ui.sidebar_width, None);
+}
+
+// ---- UI-11 Settings ----------------------------------------------------------
+
+use super::settings::{Msg as S, Section, ids as sid};
+
+fn open_settings(app: &mut Dayflow) {
+    let _ = app.update(Message::SettingsShortcut);
+    assert!(app.settings_open(), "Ctrl+, opens the dialog");
+}
+
+fn st(app: &Dayflow) -> &settings::SettingsState {
+    main(app).settings.as_deref().expect("settings open")
+}
+
+#[test]
+fn ctrl_comma_toggles_the_dialog_and_focus_returns_to_the_gear() {
+    let mut app = app();
+    open_settings(&mut app);
+    assert!(
+        st(&app).focus.ring(sid::NAV),
+        "first stop is the section list"
+    );
+    let _ = app.update(Message::SettingsShortcut);
+    assert!(!app.settings_open());
+    assert!(main(&app).focus.current() == Some(FocusStop::Gear.id()));
+    // The gear does the same without the ring.
+    let _ = app.update(Message::OpenSettings);
+    assert!(app.settings_open() && !st(&app).focus.ring(sid::NAV));
+    let _ = app.update(Message::Escape);
+    assert!(!app.settings_open());
+}
+
+#[test]
+fn the_page_behind_the_dialog_does_not_move() {
+    let mut app = app();
+    let anchor = main(&app).anchor;
+    open_settings(&mut app);
+    for m in [
+        Message::Next,
+        Message::Prev,
+        Message::Today,
+        Message::Create,
+    ] {
+        let _ = app.update(m);
+    }
+    assert_eq!(main(&app).anchor, anchor);
+    assert!(main(&app).form.is_none(), "N does not open the form");
+}
+
+#[test]
+fn arrows_change_section_and_tab_cycles_inside_the_dialog() {
+    let mut app = app();
+    open_settings(&mut app);
+    let _ = app.update(Message::Arrow(0, 1));
+    assert_eq!(st(&app).section, Section::Plan);
+    let _ = app.update(Message::Arrow(0, 1));
+    let _ = app.update(Message::Arrow(0, 1));
+    let _ = app.update(Message::Arrow(0, 1));
+    assert_eq!(st(&app).section, Section::Account, "stops at the last one");
+    // Account: nav -> edit -> close -> x -> nav (no saved password in this fixture).
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        let _ = app.update(Message::Tab(false));
+        seen.push(st(&app).focus.current().expect("focus"));
+    }
+    assert_eq!(
+        seen,
+        [sid::EDIT_ACCOUNT, sid::CLOSE, sid::X, sid::NAV],
+        "Shift+Tab walks back the same way"
+    );
+}
+
+#[test]
+fn colour_mode_changes_at_once_with_left_and_right() {
+    let mut app = app();
+    open_settings(&mut app);
+    let _ = app.update(Message::Tab(false));
+    assert_eq!(st(&app).focus.current(), Some(sid::THEME));
+    let _ = app.update(Message::Arrow(1, 0));
+    assert_eq!(app.config.ui.theme, ThemePref::Light);
+    let _ = app.update(Message::Arrow(1, 0));
+    assert_eq!(app.config.ui.theme, ThemePref::Dark);
+    let _ = app.update(Message::Arrow(1, 0));
+    assert_eq!(app.config.ui.theme, ThemePref::Dark, "stops at the end");
+}
+
+#[test]
+fn the_timezone_applies_without_a_restart_and_follows_the_pc_again() {
+    let mut app = app();
+    open_settings(&mut app);
+    let _ = app.update(Message::Settings(S::TzPick(Some(chrono_tz::Asia::Tokyo))));
+    assert_eq!(app.config.ui.timezone.as_deref(), Some("Asia/Tokyo"));
+    assert_eq!(app.zone.tz, chrono_tz::Asia::Tokyo);
+    assert!(!app.tz_label.is_empty());
+    let _ = app.update(Message::Settings(S::TzPick(None)));
+    assert_eq!(app.config.ui.timezone, None);
+}
+
+#[test]
+fn the_reminder_applies_only_valid_times() {
+    let mut app = app();
+    open_settings(&mut app);
+    let _ = app.update(Message::Arrow(0, 1)); // Lên kế hoạch
+    let _ = app.update(Message::Settings(S::ReminderToggle));
+    assert_eq!(app.config.plan.reminder.as_deref(), Some("21:00"));
+    let _ = app.update(Message::Settings(S::ReminderInput("9:30".into())));
+    assert_eq!(app.config.plan.reminder.as_deref(), Some("09:30"));
+    let _ = app.update(Message::Settings(S::ReminderInput("25:00".into())));
+    assert_eq!(
+        app.config.plan.reminder.as_deref(),
+        Some("09:30"),
+        "a wrong time keeps the last good one"
+    );
+    assert!(!st(&app).reminder_error, "no error while still typing");
+    let seq = st(&app).reminder_seq();
+    let _ = app.update(Message::Settings(S::ReminderIdle(seq - 1)));
+    assert!(!st(&app).reminder_error, "a stale timer is ignored");
+    let _ = app.update(Message::Settings(S::ReminderIdle(seq)));
+    assert!(st(&app).reminder_error, "idle judges the field");
+    let _ = app.update(Message::Settings(S::ReminderInput("21:15".into())));
+    assert!(!st(&app).reminder_error);
+    let _ = app.update(Message::Settings(S::ReminderToggle));
+    assert_eq!(app.config.plan.reminder, None);
+    let _ = app.update(Message::Settings(S::ReminderToggle));
+    assert_eq!(
+        app.config.plan.reminder.as_deref(),
+        Some("21:15"),
+        "text is kept"
+    );
+}
+
+#[test]
+fn autostart_writes_the_run_entry_and_reads_it_back() {
+    let mut app = app();
+    open_settings(&mut app);
+    assert_eq!(st(&app).autostart, Some(false));
+    let _ = app.update(Message::Settings(S::AutostartToggle));
+    assert_eq!(st(&app).autostart, Some(true));
+    let cmd = app.autostart.command().expect("read").expect("entry");
+    assert!(cmd.ends_with("--minimized"), "{cmd}");
+    let _ = app.update(Message::Settings(S::AutostartToggle));
+    assert_eq!(st(&app).autostart, Some(false));
+    assert_eq!(app.autostart.command().expect("read"), None);
+}
+
+#[test]
+fn autostart_failure_shows_the_real_state_and_a_message() {
+    let mut app = app();
+    app.autostart = Box::new(crate::autostart::fake::Memory {
+        fail_writes: true,
+        ..Default::default()
+    });
+    open_settings(&mut app);
+    let _ = app.update(Message::Settings(S::AutostartToggle));
+    assert_eq!(st(&app).autostart, Some(false));
+    assert!(st(&app).autostart_error.is_some());
+}
+
+fn with_server(app: &mut Dayflow) {
+    let server = ServerConfig {
+        url: Url::parse("https://cal.example.com/alice/").expect("url"),
+        username: "alice".into(),
+    };
+    let store = secrets::MemoryStore::default();
+    store.set(&account_key(&server), "pw").expect("store");
+    app.config.server = Some(server);
+    app.secrets = Some(Box::new(store));
+}
+
+fn password_saved(app: &Dayflow) -> bool {
+    let server = app.config.server.clone().expect("server");
+    app.secrets
+        .as_ref()
+        .expect("store")
+        .get(&account_key(&server))
+        .expect("get")
+        .is_some()
+}
+
+#[test]
+fn forgetting_the_password_asks_first_and_then_returns_to_setup() {
+    let mut app = app();
+    with_server(&mut app);
+    open_settings(&mut app);
+    assert!(st(&app).password_saved);
+    let _ = app.update(Message::Settings(S::AskForget));
+    assert!(st(&app).confirm_forget);
+    // Esc closes only the confirmation.
+    let _ = app.update(Message::Escape);
+    assert!(app.settings_open() && !st(&app).confirm_forget);
+    assert!(password_saved(&app));
+    let _ = app.update(Message::Settings(S::AskForget));
+    let _ = app.update(Message::Settings(S::ForgetConfirm));
+    assert!(
+        matches!(app.screen, Screen::Setup(_)),
+        "asks for the password again"
+    );
+    assert!(!password_saved(&app));
+}
+
+#[test]
+fn edit_connection_opens_setup_and_cancel_restores_main() {
+    let mut app = app();
+    open_settings(&mut app);
+    let _ = app.update(Message::Settings(S::EditAccount));
+    assert!(matches!(app.screen, Screen::Setup(_)));
+    assert!(app.suspended.is_some());
+    let _ = app.update(Message::Setup(setup::Msg::Cancel));
+    assert!(matches!(app.screen, Screen::Main(_)));
+    assert!(!app.settings_open(), "the dialog does not come back");
+}
+
+#[test]
+fn reset_sidebar_works_from_inside_the_dialog() {
+    let mut app = app();
+    app.config.ui.sidebar_width = Some(300);
+    open_settings(&mut app);
+    let _ = app.update(Message::SidebarReset);
+    assert_eq!(app.config.ui.sidebar_width, None);
+}
+
+#[test]
+fn the_dialog_cannot_open_over_a_form_or_in_plan_mode() {
+    let mut app = app();
+    main_mut(&mut app).plan = None;
+    let _ = app.update(Message::Create);
+    assert!(main(&app).form.is_some());
+    let _ = app.update(Message::SettingsShortcut);
+    assert!(!app.settings_open());
 }

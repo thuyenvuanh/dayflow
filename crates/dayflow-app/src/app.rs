@@ -3,6 +3,7 @@
 mod drag;
 mod edit;
 pub mod plan;
+pub mod settings;
 mod sidebar;
 
 use std::collections::HashMap;
@@ -59,7 +60,12 @@ pub enum Message {
     /// Animation frame for spinners.
     Frame,
     ToggleCalendar(Url),
+    /// The gear in the sidebar: open (or close) the Settings dialog (UI-11).
     OpenSettings,
+    /// `Ctrl+,`: same, with the focus ring on the section list.
+    SettingsShortcut,
+    /// UI-11: something inside the Settings dialog.
+    Settings(settings::Msg),
     /// P1-DARK: Windows reported its colour mode (at start and on change).
     SystemTheme(iced::theme::Mode),
     /// P1-DARK: the user picked a mode in the sidebar menu.
@@ -284,6 +290,8 @@ pub struct MainState {
     pub theme_menu: Option<usize>,
     /// UI-10: dragging the sidebar edge.
     pub sidebar_drag: Option<sidebar::SidebarDrag>,
+    /// UI-11: the Settings dialog is open.
+    pub settings: Option<Box<settings::SettingsState>>,
 }
 
 pub struct Dayflow {
@@ -306,6 +314,8 @@ pub struct Dayflow {
     pub reminder: Option<NaiveDate>,
     /// Last local date the reminder fired (once a day).
     reminder_day: Option<NaiveDate>,
+    /// UI-11: the `Run` registry entry (a fake off Windows).
+    autostart: Box<dyn crate::autostart::RunKey>,
 }
 
 impl Dayflow {
@@ -343,6 +353,7 @@ impl Dayflow {
             win: kit::window_controls::WindowState::default(),
             reminder: None,
             reminder_day: None,
+            autostart: crate::autostart::system(),
         };
         if let Some(r) = app.config.plan.reminder.as_deref()
             && !r.trim().is_empty()
@@ -445,6 +456,7 @@ impl Dayflow {
             plan: None,
             theme_menu: None,
             sidebar_drag: None,
+            settings: None,
         }));
         self.check_reminder();
         task
@@ -489,6 +501,7 @@ impl Dayflow {
                 Key::Named(Named::ArrowDown) => Some(Message::Arrow(0, 1)),
                 Key::Named(Named::PageUp) => Some(Message::Page(false)),
                 Key::Named(Named::PageDown) => Some(Message::Page(true)),
+                Key::Character(",") if modifiers.command() => Some(Message::SettingsShortcut),
                 Key::Character(c) if modifiers.command() && c.eq_ignore_ascii_case("r") => {
                     Some(Message::Refresh)
                 }
@@ -546,7 +559,7 @@ impl Dayflow {
                     _ => None,
                 }));
             }
-            if m.modal_open() {
+            if m.modal_open() || m.settings.is_some() {
                 // A text field swallows Esc (it only blurs); the dialog still closes.
                 subs.push(iced::event::listen_with(|event, status, _| match event {
                     iced::Event::Keyboard(keyboard::Event::KeyPressed {
@@ -575,6 +588,12 @@ impl Dayflow {
     }
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
+        // UI-11: while Settings is open it owns the keyboard and the page does not move.
+        if self.settings_open()
+            && let Some(task) = self.settings_intercept(&message)
+        {
+            return task;
+        }
         // While the form or a dialog is open, the page behind it does not move.
         if let Screen::Main(m) = &self.screen
             && m.modal_open()
@@ -800,19 +819,10 @@ impl Dayflow {
                 self.rebuild();
                 return self.save_config();
             }
-            Message::OpenSettings => {
-                let server = self.config.server.clone();
-                let hidden = self.config.ui.hidden_calendars.clone();
-                let setup = Screen::Setup(Box::new(SetupState::new(
-                    server.as_ref(),
-                    true,
-                    None,
-                    hidden,
-                )));
-                if let Screen::Main(m) = std::mem::replace(&mut self.screen, setup) {
-                    self.suspended = Some(m);
-                }
-            }
+            Message::OpenSettings => return self.toggle_settings(false),
+            Message::SettingsShortcut => return self.toggle_settings(true),
+            // Only reaches here when the dialog is closed: nothing to do.
+            Message::Settings(_) => {}
             Message::Grid(msg) => return self.on_grid(msg),
             Message::Resized(size) => {
                 self.window = size;
@@ -1209,6 +1219,10 @@ impl Dayflow {
     }
 
     /// UI-10: the sidebar's current width (stored value kept inside its limits).
+    pub fn window_size(&self) -> iced::Size {
+        self.window
+    }
+
     pub fn sidebar_width(&self) -> f32 {
         sidebar::width(self.config.ui.sidebar_width, self.window.width)
     }
@@ -1438,6 +1452,8 @@ impl Dayflow {
                 metrics::DIALOG_WIDTH,
                 self.window.height,
             )
+        } else if let Some(st) = &m.settings {
+            crate::ui::settings::view(self, st)
         } else if let Some(row) = m.theme_menu {
             self.theme_menu_layer(row)
         } else {
@@ -1445,6 +1461,12 @@ impl Dayflow {
                 .unwrap_or_else(|| iced::widget::space().into())
         };
         let layer2: Element<'a, Message> = match &m.modal {
+            None if m.settings.as_ref().is_some_and(|s| s.confirm_forget) => {
+                crate::ui::settings::confirm_forget(
+                    &m.settings.as_ref().expect("checked").focus,
+                    self.window.height,
+                )
+            }
             None => iced::widget::space().into(),
             Some(modal) => {
                 let cancel = Message::Modal(ModalMsg::Cancel);

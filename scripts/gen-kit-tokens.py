@@ -16,6 +16,7 @@ FIELDS = [
     ("bg_default", "bgColor-default"), ("bg_muted", "bgColor-muted"),
     ("bg_inset", "bgColor-inset"), ("bg_emphasis", "bgColor-emphasis"),
     ("bg_neutral_muted", "bgColor-neutral-muted"),
+    ("bg_neutral_emphasis", "bgColor-neutral-emphasis"),
     ("bg_accent_emphasis", "bgColor-accent-emphasis"),
     ("bg_accent_muted", "bgColor-accent-muted"),
     ("bg_attention_muted", "bgColor-attention-muted"),

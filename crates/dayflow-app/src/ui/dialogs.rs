@@ -81,6 +81,19 @@ pub fn confirm_delete<'a, M: Clone + 'a>(
     }
 }
 
+/// UI-11: "Quên mật khẩu đã lưu?" over the Settings dialog.
+pub fn forget_password<'a, M: Clone + 'a>(
+    focus: &FocusChain,
+    cancel: M,
+    confirm: M,
+) -> Dialog<'a, M> {
+    Dialog {
+        title: "Quên mật khẩu đã lưu?".into(),
+        body: ty::body("Dayflow sẽ hỏi lại mật khẩu ở lần mở sau.").into(),
+        footer: footer(focus, ("Huỷ", cancel), ("Quên mật khẩu", confirm), true),
+    }
+}
+
 pub fn discard<'a, M: Clone + 'a>(focus: &FocusChain, keep: M, discard: M) -> Dialog<'a, M> {
     Dialog {
         title: "Bỏ thay đổi?".into(),

@@ -35,7 +35,7 @@ crates/
   dayflow-core/    domain model (Calendar, Event) + AppConfig. No IO beyond config file.
   dayflow-ical/    lossless iCalendar tree (byte-identical round trip) + mapping to core model + patch writer (edit.rs), new_event/duplicate (create.rs), VTIMEZONE.
   dayflow-caldav/  CalDAV client (PROPFIND/REPORT, PUT/DELETE/MOVE with If-Match, save flow). Depends on core + ical.
-  dayflow-app/     iced desktop app, binary `dayflow`. app.rs = state/update (app/edit.rs = form/dialog flow), write_driver.rs = every write, ui/ = views, ui/form/ = event form, ui/kit/ = Primer UI kit.
+  dayflow-app/     iced desktop app, binary `dayflow`. app.rs = state/update (app/edit.rs = form/dialog flow, app/settings.rs = Settings dialog), write_driver.rs = every write, autostart.rs = Run registry entry, ui/ = views, ui/form/ = event form, ui/kit/ = Primer UI kit.
 installer/         Inno Setup script (OPS-4); scripts/build-installer.ps1, test-installer.ps1.
 docs/              PRD.md, DESIGN.md, FEATURES.md, to-do.md, images/
 PRPs/              feature plans
@@ -177,5 +177,5 @@ set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug
 - 2026-12-10: PRP `titlebar` (UI-9, ADR D9) approved (Q1-Q5 defaults) and implemented: borderless window (`decorations: false`, `min_size` 960x640), caption buttons + drag/resize in `ui/kit/window_controls.rs`, header folds by width (`shell::header_layout`), F5 refresh. Pending owner spike on Windows 11 (shadow/corners, Aero Snap, autostart `--minimized`; PRP "Spike").
 - 2026-12-10: defects DE002-DE006 fixed (`docs/bugs/DE002-DE006.md`): reminder wording with travel, Lucide car icon (popover + travel strip), grid hour height fills a tall window (`Cols.hour`, `responsive`), dialogs/popover capped to the window with fixed buttons. Pending owner check on Windows.
 - 2026-12-11: PRP `sidebar-resize` (UI-10) approved (Q1-Q7 defaults) and implemented: drag the sidebar edge (200-360px, default 240, grid keeps >=600px), double-click resets, `[ui] sidebar_width` saved on release; `app/sidebar.rs` (pure clamp), `shell::with_sidebar`, `Dayflow::header_width` feeds `header_layout`. Pending owner check on Windows.
-- 2026-12-13: feature UI-11 (Cài đặt) drafted: brief `docs/design-brief-settings.md` (design v3, owner designs), PRP `PRPs/settings.md` (Q1-Q10 pending), notes `docs/notes/2026-12-13-settings-pm-feedback.md`; no code until design v3 + approval.
+- 2026-12-13: UI-11 Settings implemented (PRP `settings`, ADR D11, design v3): `Ctrl+,`/gear opens a dialog (`app/settings.rs`, `ui/settings.rs`; kit `toggle`, `nav_list`, `dialog::split_dialog_layer`, `select::combo`); apply-at-once theme, timezone (hot), Plan reminder, autostart (`autostart.rs`, registry `HKCU\...\Run`, `winreg`), account (edit / forget password). Pending owner E2E check on Windows (PRP "Thủ công").
 - Next: owner checks on Windows.
