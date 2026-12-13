@@ -1,6 +1,6 @@
 # PRP: Thông báo Windows cho nhắc nhở (VALARM)
 
-Status: draft (đã qua review PM 2026-12-13, chờ owner duyệt; chưa code)
+Status: approved 2026-12-13 (owner: Q1–Q11 theo đề xuất; đã qua review PM)
 PRD ref: P1 "Thông báo nhắc nhở trên Windows (toast)" — **mở lại** (owner 2026-12-13; trước đó bỏ 2026-12-08 vì Apple Calendar đã nhắc)
 Features: P1-NOTIF (chia NOTIF-1..4 dưới đây). Phụ thuộc: week-view (sync, `recur::expand`), event-form (alarm "n phút trước"), OPS-4 (installer, autostart `--minimized`)
 Milestone: sau M5. Cỡ: M, 2 PR (A: engine + toast; B: chạy nền/tray, chỉ nếu owner chốt Q1 = có)

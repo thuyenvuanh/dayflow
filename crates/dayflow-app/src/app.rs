@@ -2,6 +2,7 @@
 
 mod drag;
 mod edit;
+mod notify;
 pub mod plan;
 mod sidebar;
 
@@ -25,6 +26,7 @@ use url::Url;
 
 use crate::display::{self, DisplayEvent};
 use crate::localtz::{self, LocalZone};
+use crate::notify::{FiredSet, Notifier, NotifyEngine};
 use crate::secrets::{self, SecretStore, account_key};
 use crate::sync_driver::{self, SyncEvent};
 use crate::ui::form::{self as form_ui, FormState};
@@ -118,6 +120,12 @@ pub enum Message {
     FocusedAltDown(iced::widget::Id),
     /// PRP `plan-mode`.
     Plan(PlanMsg),
+    /// P1-NOTIF: every 15 seconds.
+    NotifyTick,
+    /// P1-NOTIF: the upcoming events were fetched.
+    NotifyFetched(notify::Fetched),
+    /// P1-NOTIF: the user clicked a toast.
+    NotificationClicked(crate::notify::Click),
 }
 
 /// Tab stops of the main screen, in order (PRP: sidebar -> gear -> header).
@@ -306,6 +314,9 @@ pub struct Dayflow {
     pub reminder: Option<NaiveDate>,
     /// Last local date the reminder fired (once a day).
     reminder_day: Option<NaiveDate>,
+    /// P1-NOTIF: upcoming events, shown alarms.
+    notify: NotifyEngine,
+    notifier: std::sync::Arc<dyn Notifier>,
 }
 
 impl Dayflow {
@@ -343,6 +354,8 @@ impl Dayflow {
             win: kit::window_controls::WindowState::default(),
             reminder: None,
             reminder_day: None,
+            notify: NotifyEngine::new(FiredSet::load(crate::notify::state_path())),
+            notifier: crate::notify::default_notifier(),
         };
         if let Some(r) = app.config.plan.reminder.as_deref()
             && !r.trim().is_empty()
@@ -527,11 +540,15 @@ impl Dayflow {
                 _ => None,
             }),
         ];
+        subs.push(Subscription::run(notify::clicks));
         if let Screen::Main(m) = &self.screen {
             if m.sync.status != SyncStatus::AuthFailed {
                 subs.push(iced::time::every(REFRESH_INTERVAL).map(|_| Message::AutoRefresh));
             }
             subs.push(iced::time::every(Duration::from_secs(60)).map(|_| Message::Minute));
+            if self.config.notify.enabled {
+                subs.push(iced::time::every(crate::notify::TICK).map(|_| Message::NotifyTick));
+            }
             if m.autoscroll_dir() != 0 {
                 subs.push(iced::window::frames().map(|_| Message::AutoScroll));
             }
@@ -670,7 +687,13 @@ impl Dayflow {
             }
             Message::Modal(ModalMsg::Cancel) => return self.modal_cancel(),
             Message::Modal(ModalMsg::Confirm) => return self.modal_confirm(),
-            Message::Saved(id, result) => return self.on_saved(id, *result),
+            Message::Saved(id, result) => {
+                self.notify_invalidate();
+                return self.on_saved(id, *result);
+            }
+            Message::NotifyTick => return self.notify_tick(),
+            Message::NotifyFetched(result) => return self.notify_fetched(result),
+            Message::NotificationClicked(click) => return self.notification_clicked(click),
             Message::RetryWrite => return self.retry_write(),
             Message::NoticeExpired(id) => {
                 if let Screen::Main(m) = &mut self.screen

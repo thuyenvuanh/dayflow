@@ -79,6 +79,8 @@ fn app() -> Dayflow {
     let mut config = AppConfig::default();
     config.ui.view = ViewKind::Week;
     let mut app = Dayflow {
+        notify: crate::notify::NotifyEngine::default(),
+        notifier: std::sync::Arc::new(crate::notify::NullNotifier),
         config,
         config_path: None,
         secrets: None,
@@ -561,4 +563,19 @@ fn sidebar_drag_resizes_within_limits_and_double_click_resets() {
     let _ = app.update(Message::SidebarReset);
     assert_eq!(app.sidebar_width(), 240.0);
     assert_eq!(app.config.ui.sidebar_width, None);
+}
+
+#[test]
+fn clicking_a_toast_goes_to_the_day_and_selects_the_event() {
+    let mut app = app();
+    let e = event(&app, "Dentist", 1).clone();
+    // Far away in time: the click must navigate back.
+    main_mut(&mut app).anchor = day(20);
+    let _ = app.update(Message::NotificationClicked(crate::notify::Click {
+        occ: e.key.clone(),
+        day: day(1),
+    }));
+    let m = main(&app);
+    assert_eq!(m.anchor, day(1));
+    assert_eq!(m.selected.as_ref(), Some(&e.key));
 }

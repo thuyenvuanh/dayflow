@@ -6,6 +6,9 @@ mod cli;
 mod display;
 mod localtz;
 mod logging;
+mod notify;
+#[cfg(windows)]
+mod notify_win;
 mod secrets;
 mod sync_driver;
 mod ui;

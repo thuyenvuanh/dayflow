@@ -8,13 +8,16 @@ pub mod config;
 pub mod duration;
 pub mod layout;
 pub mod model;
+pub mod notify;
 pub mod pending;
 pub mod plan;
 pub mod recur;
 pub mod redact;
 pub mod view;
 
-pub use config::{AppConfig, ConfigError, ServerConfig, ThemePref, UiState};
+pub use config::{
+    AppConfig, CloseBehavior, ConfigError, NotifyConfig, ServerConfig, ThemePref, UiState,
+};
 pub use model::{
     Alarm, AlarmAction, AlarmTrigger, Calendar, EndSource, EventData, EventResource, EventTime,
     OccKey, Occurrence, TzRef,
