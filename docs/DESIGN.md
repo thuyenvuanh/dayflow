@@ -226,6 +226,19 @@ chính xác (proxy của môi trường dev không tải được từ jrsoftwar
 
 **Đánh đổi.** Phải tự làm những gì Windows cho sẵn (kéo, đổi cỡ, phóng to); phương án giữ khung gốc và mở rộng client area (Win32) bị loại vì khó hơn.
 
+### D10. Thông báo nhắc nhở chạy trong app (2026-12-13, đề xuất)
+
+**Bối cảnh.** P1-NOTIF mở lại: toast Windows khi `VALARM` tới giờ. CalDAV không có push, và Dayflow đã giữ toàn bộ event trong `SyncState`. PRP `notifications`.
+
+**Quyết định.**
+
+1. Tính alarm trong `dayflow-core::notify` (hàm thuần, thời gian truyền vào), tái dùng `recur::expand`; app chỉ tick 15s và phát toast qua trait `Notifier`. Không có dịch vụ/daemon riêng.
+2. Toast bằng crate WinRT (`tauri-winrt-notification`) với AppUserModelID `VN.Dayflow` gắn vào shortcut Start menu của installer. Bản zip portable chấp nhận toast kém đẹp hơn.
+3. Chống trùng bằng `AlarmKey(uid, occurrence_start, alarm_index)` lưu `notify-state.json`; bù alarm lỡ trong `catch_up_minutes`.
+4. Nhắc chỉ hoạt động khi process sống, nên chạy nền (tray, Đóng = ẩn) thuộc cùng feature và cùng bản phát hành.
+
+**Đánh đổi.** Không nhắc khi app thoát hẳn hoặc máy tắt (iPhone vẫn nhắc); trùng nhắc với iPhone khi đang ngồi PC; tray cần thư viện ngoài iced. Phương án Windows Task Scheduler / service riêng bị loại: thêm một thành phần cài đặt, trùng logic sync.
+
 ## UI
 
 - Bố cục: sidebar trái 240px (tài khoản, danh sách lịch, trạng thái sync) +
