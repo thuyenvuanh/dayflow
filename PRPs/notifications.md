@@ -1,6 +1,6 @@
 # PRP: Thông báo Windows cho nhắc nhở (VALARM)
 
-Status: draft (chờ owner duyệt; chưa code)
+Status: draft (đã qua review PM 2026-12-13, chờ owner duyệt; chưa code)
 PRD ref: P1 "Thông báo nhắc nhở trên Windows (toast)" — **mở lại** (owner 2026-12-13; trước đó bỏ 2026-12-08 vì Apple Calendar đã nhắc)
 Features: P1-NOTIF (chia NOTIF-1..4 dưới đây). Phụ thuộc: week-view (sync, `recur::expand`), event-form (alarm "n phút trước"), OPS-4 (installer, autostart `--minimized`)
 Milestone: sau M5. Cỡ: M, 2 PR (A: engine + toast; B: chạy nền/tray, chỉ nếu owner chốt Q1 = có)
@@ -81,7 +81,7 @@ catch_up_minutes = 15   # 0 = không bù alarm lỡ
 
 - UI: **chưa có công tắc trong app** (owner 2026-12-13: công tắc phải nằm trong màn Settings, mà app chưa có; xem UI-11 trong `docs/FEATURES.md`). Trong lúc chờ, tắt bằng `[notify] enabled = false` trong `config.toml` (ghi vào README). Khi UI-11 làm xong sẽ thêm công tắc ở đó.
 
-### Chạy nền (PR B, chỉ nếu Q1 = có)
+### Chạy nền (PR B)
 
 Hiện Đóng = thoát nên hết nhắc. Nếu chọn chạy nền: thêm biểu tượng khay (crate `tray-icon` + vòng lặp Win32 của winit/iced; iced 0.14 không có sẵn tray), Đóng = ẩn cửa sổ (`window::set_mode(Hidden)`), menu khay: Mở Dayflow / Tắt nhắc 1 giờ / Thoát. Cần spike riêng (S4) vì liên quan `--minimized`, thoát sạch (DE007) và `exit_on_close_request`.
 
@@ -91,7 +91,7 @@ Hiện Đóng = thoát nên hết nhắc. Nếu chọn chạy nền: thêm biể
 2. `[notify]` trong `AppConfig`, `NotifyState` + file `notify-state.json`, `Notifier` + `Null/Recording`, subscription 15s, test với notifier giả.
 3. `WindowsNotifier` (cfg(windows)), AUMID trong exe + installer, click → mở event.
 4. Cập nhật PRD/FEATURES/CLAUDE.md/ADR D10/RELEASING (README: nhắc zip portable).
-5. (PR B) tray + chạy nền, nếu Q1 = có.
+5. (PR B) tray + chạy nền + hộp thoại lần đầu bấm Đóng.
 
 ## Kiểm thử
 
@@ -107,7 +107,7 @@ Hiện Đóng = thoát nên hết nhắc. Nếu chọn chạy nền: thêm biể
 | S1 | Toast từ exe cài bằng Setup.exe hiện đúng tên "Dayflow" + icon (AUMID + shortcut); phiên bản crate và `cargo deny` |
 | S2 | `on_activated` còn hoạt động khi app thu nhỏ; hành vi khi bấm toast cũ sau khi app thoát |
 | S3 | Zip portable (không shortcut): toast hiện thế nào |
-| S4 | (chỉ nếu Q1 = có) tray + ẩn cửa sổ cùng `decorations:false`, autostart `--minimized`, thoát sạch |
+| S4 | tray + ẩn cửa sổ cùng `decorations:false`, autostart `--minimized`, thoát sạch |
 
 Rủi ro khác: trùng với iPhone/Apple Watch (một nhắc hai nơi) — không phát hiện được từ phía server, nên có công tắc (Q2); đồng hồ máy lệch → alarm lệch (dùng giờ hệ thống, không xử lý riêng); Smart App Control/SmartScreen không ảnh hưởng toast.
 
@@ -115,7 +115,7 @@ Rủi ro khác: trùng với iPhone/Apple Watch (một nhắc hai nơi) — khô
 
 | # | Câu hỏi | Đề xuất |
 |---|---|---|
-| Q1 | App phải chạy mới nhắc được. Có làm chạy nền (tray, Đóng = ẩn) không? | **Có, nhưng PR B riêng**: PR A giao toast trước (nhắc khi app đang mở/thu nhỏ do autostart `--minimized`); tray làm sau khi S4 ổn. Nếu bạn chỉ cần khi đang mở app: chọn "Không", bỏ PR B |
+| Q1 | App phải chạy mới nhắc được. Có làm chạy nền (tray, Đóng = ẩn) không? | **Có, cùng bản phát hành** (đổi sau review PM: thất bại im lặng khi lỡ đóng app là rủi ro lớn nhất). PR A (toast) merge trước, PR B (tray) sau S4; không tag release khi chưa có B |
 | Q2 | Trùng với iPhone/Apple: mặc định bật hay tắt? | Bật (bạn đã yêu cầu feature); tắt bằng `[notify] enabled`; công tắc UI chờ Settings (UI-11) |
 | Q3 | Alarm lỡ (app đóng/máy ngủ): bù thế nào? | Bù trong 15 phút gần nhất nếu event chưa kết thúc; xa hơn thì bỏ |
 | Q4 | Nút Hoãn (Snooze) trên toast? | Chưa làm; chỉ click mở event. Thêm sau nếu thấy cần |
@@ -124,6 +124,35 @@ Rủi ro khác: trùng với iPhone/Apple Watch (một nhắc hai nơi) — khô
 | Q7 | Nội dung toast | Tên, giờ, địa điểm, "n phút nữa", và "Cần đi lúc …" khi có travel time; không hiện ghi chú/URL (riêng tư khi màn hình bị nhìn thấy) |
 | Q8 | Công tắc nằm đâu? | **Đã chốt (owner 2026-12-13)**: trong màn Settings (feature UI-11, draft). Trước mắt chỉ có `[notify]` trong config, không thêm vào menu sidebar |
 | Q9 | Âm thanh | Dùng âm mặc định của Windows cho toast, không tuỳ biến |
+
+## Cập nhật sau review PM (2026-12-13)
+
+Chi tiết: `docs/notes/2026-12-13-notifications-pm-feedback.md`. Owner bỏ bước
+design v3 (2026-12-13, vì toast là UI của Windows); chỉ chốt chữ (bên dưới) và
+dùng kit có sẵn cho phần còn lại.
+
+- Q1 đổi: tray là một phần của feature, ra cùng bản phát hành.
+- PR B thêm: lần đầu bấm Đóng khi bật nhắc, hiện `kit::Dialog` "Dayflow tiếp
+  tục chạy nền?" (nút **Chạy nền** / *Thoát hẳn*, ô "Ghi nhớ"; Esc = huỷ), lưu
+  `[notify] close_behavior = ask|background|quit`. Icon khay dùng icon app
+  (16/20/24px), tooltip `Dayflow · Nhắc tiếp theo 14:30 Họp với Minh` hoặc
+  `Dayflow · Nhắc nhở đang tắt`; menu: Mở Dayflow / Nhắc nhở: Bật ✓ / Tắt nhắc 1
+  giờ / Thoát. Không cần design mới: dùng kit và icon hiện có.
+- NOTIF-2 thêm: khi máy dậy sau ngủ/khoá, chạy ngay một lượt `due_alarms` (bù
+  trong `catch_up_minutes`, chỉ event chưa kết thúc). Log `notify: fired
+  uid=… late=…s` để đo độ trễ.
+- Q10 (mới): toast "Đến giờ đi" tại `start − travel` cho event có travel, kể cả
+  không có VALARM. Đề xuất: **không làm bản đầu**, ghi backlog.
+- Q11 (mới): hộp thoại lần đầu khi Đóng như trên. Đề xuất: có.
+
+**Chữ toast (ux-copy, đã chốt cho owner duyệt):**
+
+| Chỗ | Chữ |
+|---|---|
+| Dòng 1 | Tên event; rỗng → `(Không có tiêu đề)` |
+| Dòng 2 | `14:30 – 15:30 · Phòng họp 3` (không địa điểm: bỏ phần sau `·`); cả ngày → `Cả ngày` |
+| Dòng 3 | `Sau 15 phút` / `Bây giờ` / `Đã bắt đầu 3 phút trước`; có travel: `Cần đi lúc 14:00 · Sau 45 phút` |
+| Lỗi hiện toast (log + banner nhỏ) | `Không hiện được thông báo. Kiểm tra Windows ▸ Thông báo.` |
 
 ## Kết quả triển khai
 
