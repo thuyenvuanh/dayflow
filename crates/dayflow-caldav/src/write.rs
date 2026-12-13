@@ -152,7 +152,7 @@ impl CalDavClient {
         if current.etag.as_deref().map(str::trim) != Some(etag) {
             return Err(Error::Conflict);
         }
-        let r = self
+        let r = match self
             .send_write(
                 "MOVE",
                 href,
@@ -164,16 +164,58 @@ impl CalDavClient {
                 None,
             )
             .await
+        {
+            Ok(r) => r,
             // The ETag matched above, so 412 here means the destination
             // already has a file with this name.
-            .map_err(|e| match e {
-                Error::Conflict => Error::Rejected { status: 412 },
-                e => e,
-            })?;
+            Err(Error::Conflict) => return Err(Error::Rejected { status: 412 }),
+            // DE010: behind a reverse proxy Radicale answers 502 to every
+            // MOVE (its `Host` differs from the `Destination` host); other
+            // servers answer 405/501. Copy + delete works everywhere.
+            Err(Error::Server { .. })
+            | Err(Error::Rejected {
+                status: 400 | 405 | 501,
+            }) => {
+                return self
+                    .copy_then_delete(href, etag, &current.body, dest_calendar, name)
+                    .await;
+            }
+            Err(e) => return Err(e),
+        };
         Ok(WriteOk {
             href: dest,
             etag: r.etag,
         })
+    }
+
+    /// `MOVE` fallback: `PUT` into the destination (`If-None-Match: *`), then
+    /// `DELETE` the source (`If-Match`). If the delete fails the new copy is
+    /// removed again (best effort), so a failure never leaves a duplicate.
+    async fn copy_then_delete(
+        &self,
+        href: &Url,
+        etag: &str,
+        body: &str,
+        dest_calendar: &Url,
+        name: &str,
+    ) -> Result<WriteOk> {
+        tracing::warn!("MOVE refused by the server; falling back to PUT + DELETE");
+        let copy = match self.create(dest_calendar, name, body).await {
+            Ok(c) => c,
+            Err(Error::Conflict) => return Err(Error::Rejected { status: 412 }),
+            Err(e) => return Err(e),
+        };
+        if let Err(e) = self.delete(href, Some(etag)).await {
+            let undo_etag = match copy.etag.clone() {
+                Some(t) => Some(t),
+                None => self.get(&copy.href).await.ok().and_then(|f| f.etag),
+            };
+            if let Err(u) = self.delete(&copy.href, undo_etag.as_deref()).await {
+                tracing::error!("could not undo the copy after a failed move: {u}");
+            }
+            return Err(e);
+        }
+        Ok(copy)
     }
 }
 
@@ -446,6 +488,87 @@ mod tests {
             .await
             .expect_err("404");
         assert!(matches!(e, Error::NotFound { .. }));
+    }
+
+    /// DE010: a proxy-fronted Radicale answers 502 to MOVE.
+    #[tokio::test]
+    async fn move_falls_back_to_put_and_delete_when_move_is_refused() {
+        let server = MockServer::start().await;
+        Mock::given(method("REPORT"))
+            .and(path("/a/"))
+            .respond_with(crate::xml::Multiget::new(BODY, "\"e1\""))
+            .mount(&server)
+            .await;
+        Mock::given(method("MOVE"))
+            .respond_with(ResponseTemplate::new(502))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("PUT"))
+            .and(path("/b/e.ics"))
+            .and(header("if-none-match", "*"))
+            .and(body_string(BODY))
+            .respond_with(ResponseTemplate::new(201).insert_header("ETag", "\"n1\""))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path("/a/e.ics"))
+            .and(header("if-match", "\"e1\""))
+            .respond_with(ResponseTemplate::new(204))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let ok = client(&server)
+            .move_to(
+                &url(&server, "/a/e.ics"),
+                Some("\"e1\""),
+                &url(&server, "/b/"),
+            )
+            .await
+            .expect("moved");
+        assert_eq!(ok.href.path(), "/b/e.ics");
+        assert_eq!(ok.etag.as_deref(), Some("\"n1\""));
+    }
+
+    #[tokio::test]
+    async fn failed_delete_after_fallback_copy_removes_the_copy() {
+        let server = MockServer::start().await;
+        Mock::given(method("REPORT"))
+            .and(path("/a/"))
+            .respond_with(crate::xml::Multiget::new(BODY, "\"e1\""))
+            .mount(&server)
+            .await;
+        Mock::given(method("MOVE"))
+            .respond_with(ResponseTemplate::new(502))
+            .mount(&server)
+            .await;
+        Mock::given(method("PUT"))
+            .and(path("/b/e.ics"))
+            .respond_with(ResponseTemplate::new(201).insert_header("ETag", "\"n1\""))
+            .mount(&server)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path("/a/e.ics"))
+            .respond_with(ResponseTemplate::new(412))
+            .mount(&server)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path("/b/e.ics"))
+            .and(header("if-match", "\"n1\""))
+            .respond_with(ResponseTemplate::new(204))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let e = client(&server)
+            .move_to(
+                &url(&server, "/a/e.ics"),
+                Some("\"e1\""),
+                &url(&server, "/b/"),
+            )
+            .await
+            .expect_err("conflict");
+        assert!(matches!(e, Error::Conflict), "{e}");
     }
 
     #[tokio::test]
