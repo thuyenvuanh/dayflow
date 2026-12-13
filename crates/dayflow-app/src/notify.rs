@@ -38,6 +38,7 @@ pub trait Notifier: Send + Sync {
 }
 
 /// Non-Windows builds (dev, CI on Linux): nothing is shown.
+#[cfg_attr(windows, allow(dead_code))]
 pub struct NullNotifier;
 
 impl Notifier for NullNotifier {
