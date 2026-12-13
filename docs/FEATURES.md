@@ -120,6 +120,7 @@ control lấy từ KIT. Quyết định từ design v1:
 | UI-8 | Xoá có xác nhận; với event lặp chỉ có "chỉ lần này" | R3, R7 | KIT-6, DAV-4, REC-3 | S | M3 |
 | UI-9 | Bỏ thanh tiêu đề Windows, dùng thanh tiêu đề riêng như GitHub Desktop. Đề xuất mặc định: `decorations: false`, tự vẽ nút thu nhỏ/phóng to/đóng ngay trên hàng tiêu đề (cạnh "Tạo"/đồng bộ), kéo cửa sổ bằng `window::drag`. Đánh đổi: mất Snap Layouts, bóng cửa sổ, kéo mép để đổi cỡ (phải tự làm). **Đã implement 2026-12-10 (PRP `titlebar`, ADR D9), chờ owner thử trên Windows.** Brief thiết kế: `docs/design-brief-titlebar.md`; design v2 trong `docs/design/v2/`; PRP `PRPs/titlebar.md` | – | UI-1, KIT-* | M | sau M5 |
 | UI-10 | Kéo mép phải sidebar để đổi độ rộng trong khoảng cố định (đề xuất 200–360px, mặc định 240), double-click về mặc định, nhớ trong config. **Đã implement 2026-12-11** (PRP `PRPs/sidebar-resize.md`, Q1–Q7 theo đề xuất), chờ owner thử trên Windows | – | UI-1, UI-9 | S | sau M5 |
+| UI-11 | **Màn hình Cài đặt**: dialog thanh mục trái (Giao diện, Lên kế hoạch, Thông báo và khởi động, Tài khoản) gom các tuỳ chọn rải rác: màu, múi giờ, giờ nhắc Plan mode, tự chạy cùng Windows, tài khoản; áp dụng ngay, `Ctrl+,`. Công tắc `[notify]` thêm khi P1-NOTIF xong. **Draft** (2026-12-13, owner): brief `docs/design-brief-settings.md` (design v3 owner làm), PRP `PRPs/settings.md` chờ duyệt, chưa code | – | UI-1, KIT-*, CFG-1, P1-DARK, UI-10 | M | sau M5 |
 
 ## INT: tương tác lên kế hoạch
 
@@ -196,6 +197,7 @@ sang `week-view` vì cần control của KIT:
 | `dark-mode` (implemented, `PRPs/dark-mode.md`) | P1-DARK | M5 |
 | `titlebar` (implemented, `PRPs/titlebar.md`) | UI-9 | sau M5 |
 | `sidebar-resize` (implemented, `PRPs/sidebar-resize.md`) | UI-10 | sau M5 |
+| `settings` (draft, `PRPs/settings.md`) | UI-11 | sau M5 |
 
 Trạng thái PRP (2026-12-07): `ics-lossless`, `caldav-read`, `ui-kit` xong;
 `week-view`, `safe-write`, `event-form`, `planning-interactions`, `plan-mode`
