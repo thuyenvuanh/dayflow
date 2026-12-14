@@ -34,7 +34,7 @@ Dayflow reads and updates that calendar from a PC with a polished UI.
 crates/
   dayflow-core/    domain model (Calendar, Event) + AppConfig. No IO beyond config file.
   dayflow-ical/    lossless iCalendar tree (byte-identical round trip) + mapping to core model + patch writer (edit.rs), new_event/duplicate (create.rs), VTIMEZONE.
-  dayflow-caldav/  CalDAV client (PROPFIND/REPORT, PUT/DELETE/MOVE with If-Match, save flow). Depends on core + ical.
+  dayflow-caldav/  CalDAV client (PROPFIND/REPORT, PUT/DELETE with If-Match; calendar move = PUT + DELETE, save flow). Depends on core + ical.
   dayflow-app/     iced desktop app, binary `dayflow`. app.rs = state/update (app/edit.rs = form/dialog flow), write_driver.rs = every write, ui/ = views, ui/form/ = event form, ui/kit/ = Primer UI kit.
 installer/         Inno Setup script (OPS-4); scripts/build-installer.ps1, test-installer.ps1.
 docs/              PRD.md, DESIGN.md, FEATURES.md, to-do.md, images/
@@ -139,7 +139,7 @@ set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug
   `ical::vtimezone`, `caldav::write`/`save` (If-Match everywhere, `412` ->
   Conflict, `403` -> Forbidden not Auth), `SyncState::upsert/remove` + tombstones,
   example `edit`, 12 Radicale write tests, ADR D7. Finding: Radicale 3.9.3 ignores
-  `If-Match` on `MOVE` (`move_to` checks the ETag itself). Pending owner: manual
+  `If-Match` on `MOVE`; DE010: moves are now PUT + DELETE, no MOVE. Pending owner: manual
   checklist on a scratch calendar, spike S3 (Windows zone name), `DAYFLOW_REAL_ICS` run.
 - 2026-12-07: PRP `event-form` re-checked against the safe-write code (section
   "Cập nhật sau safe-write", V1-V17), then approved (Q1-Q10 defaults; TRV-2 moved into it).
