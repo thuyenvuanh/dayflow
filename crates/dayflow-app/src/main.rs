@@ -71,6 +71,10 @@ fn run_gallery() -> anyhow::Result<()> {
 /// `minimized`: autostart at sign-in (OPS-4). The window opens, then is
 /// minimized to the taskbar right away; sync starts as usual.
 fn run_app(minimized: bool) -> anyhow::Result<()> {
+    let config = dayflow_core::AppConfig::default_path()
+        .ok()
+        .and_then(|p| dayflow_core::AppConfig::load(&p).ok())
+        .unwrap_or_default();
     let boot = move || {
         let (app, task) = app::Dayflow::new();
         if !minimized {
@@ -85,18 +89,25 @@ fn run_app(minimized: bool) -> anyhow::Result<()> {
         .theme(app::Dayflow::theme)
         .subscription(app::Dayflow::subscription)
         .default_font(ui::kit::typography::default_font())
-        .window(window_settings())
+        .window(window_settings(&config.ui))
         .run()?;
     Ok(())
 }
 
-/// UI-9: borderless window; the header draws the caption buttons.
-fn window_settings() -> iced::window::Settings {
+/// UI-9: borderless window; the header draws the caption buttons. Bounds come
+/// from `[ui.window]` (last run), kept on a monitor that still exists.
+fn window_settings(ui: &dayflow_core::UiState) -> iced::window::Settings {
     use ui::kit::metrics::window as w;
+    let min = iced::Size::new(w::MIN_WIDTH, w::MIN_HEIGHT);
+    let place = app::window_state::restore(ui.window, &app::window_state::screens(), min);
     let settings = iced::window::Settings {
-        size: iced::Size::new(1200.0, 800.0),
-        min_size: Some(iced::Size::new(w::MIN_WIDTH, w::MIN_HEIGHT)),
-        position: iced::window::Position::Centered,
+        size: place.size,
+        min_size: Some(min),
+        position: place.position.map_or(
+            iced::window::Position::Centered,
+            iced::window::Position::Specific,
+        ),
+        maximized: place.maximized,
         decorations: false,
         icon: window_icon(),
         ..Default::default()

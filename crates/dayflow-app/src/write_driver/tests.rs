@@ -286,9 +286,16 @@ async fn edit_then_move_hands_the_fresh_copy_to_the_move() {
     assert_eq!(to, dest);
     assert_eq!(fresh.etag.as_deref(), Some("\"e2\""));
 
-    // The move: Radicale-style ETag check by GET, then MOVE, then GET at the new href.
-    Mock::given(method("MOVE"))
+    // The move: ETag check by read, PUT into the destination, DELETE the
+    // source, then a read at the new href (DE010: never MOVE).
+    Mock::given(method("PUT"))
+        .and(path("/d/e.ics"))
         .respond_with(ResponseTemplate::new(201))
+        .mount(&e.server)
+        .await;
+    Mock::given(method("DELETE"))
+        .and(path("/c/e.ics"))
+        .respond_with(ResponseTemplate::new(204))
         .mount(&e.server)
         .await;
     get("/d/e.ics", &SIMPLE.replace("Dentist", "Nha sĩ"), "\"e3\"")
@@ -318,7 +325,8 @@ async fn move_into_a_calendar_that_has_the_file_says_so() {
     let mut e = env().await;
     let cur = cached(&e);
     get("/c/e.ics", SIMPLE, "\"e1\"").mount(&e.server).await;
-    Mock::given(method("MOVE"))
+    Mock::given(method("PUT"))
+        .and(path("/d/e.ics"))
         .respond_with(ResponseTemplate::new(412))
         .mount(&e.server)
         .await;

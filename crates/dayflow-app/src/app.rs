@@ -5,6 +5,7 @@ mod edit;
 pub mod plan;
 pub mod settings;
 mod sidebar;
+pub mod window_state;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -85,8 +86,12 @@ pub enum Message {
     WindowDrag,
     /// UI-9: press on a resize handle.
     WindowResize(iced::window::Direction),
-    /// UI-9: answer to `is_maximized` after a resize.
-    WindowMaximized(bool),
+    /// The window moved (logical position of its top-left corner).
+    Moved(iced::Point),
+    /// Answer to [`window_probe`]: maximized, and the position when known.
+    WindowProbe(bool, Option<iced::Point>),
+    /// Debounce tick: write the remembered window bounds to the config.
+    SaveWindowBounds,
     /// UI-9: the window gained / lost focus.
     WindowFocus(bool),
     /// Body scrolled: (offset, viewport height).
@@ -308,6 +313,12 @@ pub struct Dayflow {
     window: iced::Size,
     /// UI-9: maximized / focused, for the caption buttons.
     pub win: kit::window_controls::WindowState,
+    /// Last known top-left of the window (logical px).
+    window_pos: Option<iced::Point>,
+    /// Normal (not maximized) bounds to remember, `[ui.window]`.
+    bounds: Option<dayflow_core::WindowGeometry>,
+    /// `bounds` changed since the last write to the config.
+    bounds_dirty: bool,
     /// The Main screen kept while Setup is open from the gear, so Cancel restores it as it was.
     suspended: Option<Box<MainState>>,
     /// PLAN-4: the reminder banner is shown (the local date it fired on).
@@ -316,6 +327,15 @@ pub struct Dayflow {
     reminder_day: Option<NaiveDate>,
     /// UI-11: the `Run` registry entry (a fake off Windows).
     autostart: Box<dyn crate::autostart::RunKey>,
+}
+
+/// Asks the window for its maximized state and position in one go.
+fn window_probe() -> Task<Message> {
+    iced::window::latest().and_then(|id| {
+        iced::window::is_maximized(id).then(move |maximized| {
+            iced::window::position(id).map(move |pos| Message::WindowProbe(maximized, pos))
+        })
+    })
 }
 
 impl Dayflow {
@@ -351,6 +371,9 @@ impl Dayflow {
             tz_label: String::new(),
             window: iced::Size::new(1200.0, 800.0),
             win: kit::window_controls::WindowState::default(),
+            window_pos: None,
+            bounds: None,
+            bounds_dirty: false,
             reminder: None,
             reminder_day: None,
             autostart: crate::autostart::system(),
@@ -362,9 +385,11 @@ impl Dayflow {
             tracing::warn!("ignoring [plan] reminder {r:?}: expected HH:MM");
         }
         app.tz_label = app.compute_tz_label();
+        app.bounds = app.config.ui.window;
         let task = Task::batch([
             app.enter_initial_screen(),
             iced::system::theme().map(Message::SystemTheme),
+            window_probe(),
         ]);
         (app, task)
     }
@@ -530,6 +555,10 @@ impl Dayflow {
             keys,
             iced::system::theme_changes().map(Message::SystemTheme),
             iced::window::resize_events().map(|(_, size)| Message::Resized(size)),
+            iced::window::events().filter_map(|(_, e)| match e {
+                iced::window::Event::Moved(p) => Some(Message::Moved(p)),
+                _ => None,
+            }),
             iced::event::listen_with(|event, _, _| match event {
                 iced::Event::Window(iced::window::Event::Focused) => {
                     Some(Message::WindowFocus(true))
@@ -540,6 +569,9 @@ impl Dayflow {
                 _ => None,
             }),
         ];
+        if self.bounds_dirty {
+            subs.push(iced::time::every(Duration::from_secs(1)).map(|_| Message::SaveWindowBounds));
+        }
         if let Screen::Main(m) = &self.screen {
             if m.sync.status != SyncStatus::AuthFailed {
                 subs.push(iced::time::every(REFRESH_INTERVAL).map(|_| Message::AutoRefresh));
@@ -826,9 +858,25 @@ impl Dayflow {
             Message::Grid(msg) => return self.on_grid(msg),
             Message::Resized(size) => {
                 self.window = size;
-                return iced::window::latest()
-                    .and_then(iced::window::is_maximized)
-                    .map(Message::WindowMaximized);
+                return window_probe();
+            }
+            Message::Moved(p) => {
+                self.window_pos = Some(p);
+                return window_probe();
+            }
+            Message::WindowProbe(maximized, pos) => {
+                self.win.maximized = maximized;
+                if pos.is_some() {
+                    self.window_pos = pos;
+                }
+                self.remember_bounds();
+            }
+            Message::SaveWindowBounds => {
+                self.bounds_dirty = false;
+                if self.config.ui.window != self.bounds {
+                    self.config.ui.window = self.bounds;
+                    return self.save_config();
+                }
             }
             Message::Caption(action) => {
                 use kit::window_controls::Action;
@@ -854,7 +902,6 @@ impl Dayflow {
                 return iced::window::latest()
                     .and_then(move |id| iced::window::drag_resize::<Message>(id, dir));
             }
-            Message::WindowMaximized(on) => self.win.maximized = on,
             Message::WindowFocus(on) => self.win.focused = on,
             Message::Scrolled(y, h) => {
                 if let Screen::Main(m) = &mut self.screen {
@@ -1189,6 +1236,24 @@ impl Dayflow {
             "UTC".into()
         } else {
             view::utc_offset_label(&self.zone.tz, Utc::now())
+        }
+    }
+
+    /// Keeps the normal bounds while not maximized; while maximized only the
+    /// flag changes, so un-maximizing returns to the earlier rectangle.
+    fn remember_bounds(&mut self) {
+        let min = iced::Size::new(metrics::window::MIN_WIDTH, metrics::window::MIN_HEIGHT);
+        let next = if self.win.maximized {
+            self.bounds.map(|b| dayflow_core::WindowGeometry {
+                maximized: true,
+                ..b
+            })
+        } else {
+            window_state::capture(self.window_pos, self.window, min, false).or(self.bounds)
+        };
+        if next != self.bounds {
+            self.bounds = next;
+            self.bounds_dirty = true;
         }
     }
 

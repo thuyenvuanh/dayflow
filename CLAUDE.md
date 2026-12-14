@@ -34,7 +34,7 @@ Dayflow reads and updates that calendar from a PC with a polished UI.
 crates/
   dayflow-core/    domain model (Calendar, Event) + AppConfig. No IO beyond config file.
   dayflow-ical/    lossless iCalendar tree (byte-identical round trip) + mapping to core model + patch writer (edit.rs), new_event/duplicate (create.rs), VTIMEZONE.
-  dayflow-caldav/  CalDAV client (PROPFIND/REPORT, PUT/DELETE/MOVE with If-Match, save flow). Depends on core + ical.
+  dayflow-caldav/  CalDAV client (PROPFIND/REPORT, PUT/DELETE with If-Match; calendar move = PUT + DELETE, save flow). Depends on core + ical.
   dayflow-app/     iced desktop app, binary `dayflow`. app.rs = state/update (app/edit.rs = form/dialog flow, app/settings.rs = Settings dialog), write_driver.rs = every write, autostart.rs = Run registry entry, ui/ = views, ui/form/ = event form, ui/kit/ = Primer UI kit.
 installer/         Inno Setup script (OPS-4); scripts/build-installer.ps1, test-installer.ps1.
 docs/              PRD.md, DESIGN.md, FEATURES.md, to-do.md, images/
@@ -139,7 +139,7 @@ set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug
   `ical::vtimezone`, `caldav::write`/`save` (If-Match everywhere, `412` ->
   Conflict, `403` -> Forbidden not Auth), `SyncState::upsert/remove` + tombstones,
   example `edit`, 12 Radicale write tests, ADR D7. Finding: Radicale 3.9.3 ignores
-  `If-Match` on `MOVE` (`move_to` checks the ETag itself). Pending owner: manual
+  `If-Match` on `MOVE`; DE010: moves are now PUT + DELETE, no MOVE. Pending owner: manual
   checklist on a scratch calendar, spike S3 (Windows zone name), `DAYFLOW_REAL_ICS` run.
 - 2026-12-07: PRP `event-form` re-checked against the safe-write code (section
   "Cập nhật sau safe-write", V1-V17), then approved (Q1-Q10 defaults; TRV-2 moved into it).
@@ -178,4 +178,5 @@ set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug
 - 2026-12-10: defects DE002-DE006 fixed (`docs/bugs/DE002-DE006.md`): reminder wording with travel, Lucide car icon (popover + travel strip), grid hour height fills a tall window (`Cols.hour`, `responsive`), dialogs/popover capped to the window with fixed buttons. Pending owner check on Windows.
 - 2026-12-11: PRP `sidebar-resize` (UI-10) approved (Q1-Q7 defaults) and implemented: drag the sidebar edge (200-360px, default 240, grid keeps >=600px), double-click resets, `[ui] sidebar_width` saved on release; `app/sidebar.rs` (pure clamp), `shell::with_sidebar`, `Dayflow::header_width` feeds `header_layout`. Pending owner check on Windows.
 - 2026-12-13: UI-11 Settings implemented (PRP `settings`, ADR D11, design v3): `Ctrl+,`/gear opens a dialog (`app/settings.rs`, `ui/settings.rs`; kit `toggle`, `nav_list`, `dialog::split_dialog_layer`, `select::combo`); apply-at-once theme, timezone (hot), Plan reminder, autostart (`autostart.rs`, registry `HKCU\...\Run`, `winreg`), account (edit / forget password). Pending owner E2E check on Windows (PRP "Thủ công").
+- 2026-12-13: window bounds remembered (to-do, no PRP): `[ui.window]` (x, y, width, height, maximized) written 1s after the last move/resize/maximize; restored in `main::window_settings` via `app/window_state.rs` (pure `restore`/`capture`; monitors from `display-info`, Windows only). Off-screen/unplugged monitor -> centred; maximized keeps the earlier normal rectangle; minimized sentinels ignored. Pending owner check on Windows (second monitor, DPI 125-150%, `--minimized`).
 - Next: owner checks on Windows.

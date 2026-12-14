@@ -1,6 +1,6 @@
-//! DAV-4: `PUT`, `DELETE`, read (multiget) and `MOVE` of single resources.
+//! DAV-4: `PUT`, `DELETE` and read (multiget) of single resources; a calendar move is `PUT` + `DELETE`.
 //!
-//! Every `PUT`/`DELETE`/`MOVE` carries `If-Match` (or `If-None-Match: *` for
+//! Every `PUT`/`DELETE` carries `If-Match` (or `If-None-Match: *` for
 //! a create). A resource without an ETag is refused ([`Error::NoEtag`]); there
 //! is no unconditional write anywhere in this client.
 
@@ -8,7 +8,7 @@ use url::Url;
 
 use crate::{CalDavClient, Error, Result, xml};
 
-/// Result of a successful `PUT` / `MOVE`.
+/// Result of a successful `PUT` / move.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WriteOk {
     pub href: Url,
@@ -128,12 +128,16 @@ impl CalDavClient {
         Err(Error::not_found(href))
     }
 
-    /// Move a resource to another calendar (`MOVE`, `Overwrite: F`).
+    /// Move a resource to another calendar: `PUT` into the destination
+    /// (`If-None-Match: *`), then `DELETE` the source (`If-Match`).
     ///
-    /// Radicale 3.9.3 ignores `If-Match` on `MOVE` (verified in
-    /// `tests/radicale.rs`), so the ETag is also checked with a `GET` first.
-    /// A change between the check and the `MOVE` only relocates the newer
-    /// version; it cannot overwrite anything.
+    /// Not `MOVE` (DE010): Radicale answers 502 to every `MOVE` behind a
+    /// reverse proxy (its `Host` differs from the `Destination` host), and
+    /// 3.9.3 ignores `If-Match` on `MOVE` anyway. The ETag is checked with a
+    /// read first. A `412` on the `PUT` means the destination already has a
+    /// file with this name ([`Error::Rejected`] 412). If the `DELETE` fails the
+    /// new copy is removed again (best effort), so a failure never leaves a
+    /// duplicate.
     pub async fn move_to(
         &self,
         href: &Url,
@@ -146,34 +150,27 @@ impl CalDavClient {
             .and_then(|mut s| s.next_back())
             .filter(|n| !n.is_empty())
             .ok_or(Error::Rejected { status: 400 })?;
-        let dest = collection(dest_calendar).join(name)?;
 
         let current = self.get(href).await?;
         if current.etag.as_deref().map(str::trim) != Some(etag) {
             return Err(Error::Conflict);
         }
-        let r = self
-            .send_write(
-                "MOVE",
-                href,
-                &[
-                    ("Destination", dest.to_string()),
-                    ("Overwrite", "F".to_owned()),
-                    ("If-Match", etag.to_owned()),
-                ],
-                None,
-            )
-            .await
-            // The ETag matched above, so 412 here means the destination
-            // already has a file with this name.
-            .map_err(|e| match e {
-                Error::Conflict => Error::Rejected { status: 412 },
-                e => e,
-            })?;
-        Ok(WriteOk {
-            href: dest,
-            etag: r.etag,
-        })
+        let copy = match self.create(dest_calendar, name, &current.body).await {
+            Ok(c) => c,
+            Err(Error::Conflict) => return Err(Error::Rejected { status: 412 }),
+            Err(e) => return Err(e),
+        };
+        if let Err(e) = self.delete(href, Some(etag)).await {
+            let undo_etag = match copy.etag.clone() {
+                Some(t) => Some(t),
+                None => self.get(&copy.href).await.ok().and_then(|f| f.etag),
+            };
+            if let Err(u) = self.delete(&copy.href, undo_etag.as_deref()).await {
+                tracing::error!("could not undo the copy after a failed move: {u}");
+            }
+            return Err(e);
+        }
+        Ok(copy)
     }
 }
 
@@ -182,7 +179,7 @@ mod tests {
     use wiremock::matchers::{
         body_string, body_string_contains, header, header_exists, method, path,
     };
-    use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
 
     use super::*;
     use crate::{Credentials, ErrorKind};
@@ -448,8 +445,9 @@ mod tests {
         assert!(matches!(e, Error::NotFound { .. }));
     }
 
+    /// DE010: no `MOVE` is ever sent.
     #[tokio::test]
-    async fn move_checks_etag_first_then_sends_headers() {
+    async fn move_is_put_then_delete() {
         let server = MockServer::start().await;
         Mock::given(method("REPORT"))
             .and(path("/a/"))
@@ -457,16 +455,22 @@ mod tests {
             .mount(&server)
             .await;
         Mock::given(method("MOVE"))
+            .respond_with(ResponseTemplate::new(201))
+            .expect(0)
+            .mount(&server)
+            .await;
+        Mock::given(method("PUT"))
+            .and(path("/b/e.ics"))
+            .and(header("if-none-match", "*"))
+            .and(body_string(BODY))
+            .respond_with(ResponseTemplate::new(201).insert_header("ETag", "\"n1\""))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("DELETE"))
             .and(path("/a/e.ics"))
             .and(header("if-match", "\"e1\""))
-            .and(header("overwrite", "F"))
-            .and(move |r: &Request| {
-                r.headers
-                    .get("destination")
-                    .and_then(|v| v.to_str().ok())
-                    .is_some_and(|d| d.ends_with("/b/e.ics"))
-            })
-            .respond_with(ResponseTemplate::new(201))
+            .respond_with(ResponseTemplate::new(204))
             .expect(1)
             .mount(&server)
             .await;
@@ -479,16 +483,53 @@ mod tests {
             .await
             .expect("moved");
         assert_eq!(ok.href.path(), "/b/e.ics");
+        assert_eq!(ok.etag.as_deref(), Some("\"n1\""));
     }
 
     #[tokio::test]
-    async fn move_with_stale_etag_is_a_conflict_and_sends_no_move() {
+    async fn failed_delete_removes_the_copy() {
+        let server = MockServer::start().await;
+        Mock::given(method("REPORT"))
+            .and(path("/a/"))
+            .respond_with(crate::xml::Multiget::new(BODY, "\"e1\""))
+            .mount(&server)
+            .await;
+        Mock::given(method("PUT"))
+            .and(path("/b/e.ics"))
+            .respond_with(ResponseTemplate::new(201).insert_header("ETag", "\"n1\""))
+            .mount(&server)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path("/a/e.ics"))
+            .respond_with(ResponseTemplate::new(412))
+            .mount(&server)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path("/b/e.ics"))
+            .and(header("if-match", "\"n1\""))
+            .respond_with(ResponseTemplate::new(204))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let e = client(&server)
+            .move_to(
+                &url(&server, "/a/e.ics"),
+                Some("\"e1\""),
+                &url(&server, "/b/"),
+            )
+            .await
+            .expect_err("conflict");
+        assert!(matches!(e, Error::Conflict), "{e}");
+    }
+
+    #[tokio::test]
+    async fn move_with_stale_etag_is_a_conflict_and_writes_nothing() {
         let server = MockServer::start().await;
         Mock::given(method("REPORT"))
             .respond_with(crate::xml::Multiget::new(BODY, "\"newer\""))
             .mount(&server)
             .await;
-        Mock::given(method("MOVE"))
+        Mock::given(method("PUT"))
             .respond_with(ResponseTemplate::new(201))
             .expect(0)
             .mount(&server)
@@ -505,14 +546,19 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn move_412_means_destination_exists_not_a_conflict() {
+    async fn move_onto_an_existing_file_is_412_not_a_conflict() {
         let server = MockServer::start().await;
         Mock::given(method("REPORT"))
             .respond_with(crate::xml::Multiget::new(BODY, "\"e1\""))
             .mount(&server)
             .await;
-        Mock::given(method("MOVE"))
+        Mock::given(method("PUT"))
             .respond_with(ResponseTemplate::new(412))
+            .mount(&server)
+            .await;
+        Mock::given(method("DELETE"))
+            .respond_with(ResponseTemplate::new(204))
+            .expect(0)
             .mount(&server)
             .await;
         let e = client(&server)
