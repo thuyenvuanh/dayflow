@@ -10,6 +10,7 @@ mod notify;
 #[cfg(windows)]
 mod notify_win;
 mod secrets;
+mod single_instance;
 mod sync_driver;
 #[cfg(windows)]
 mod tray_win;
@@ -31,6 +32,8 @@ fn main() -> anyhow::Result<()> {
             Ok(())
         }
         cli::Launch::Gallery => run_gallery(),
+        cli::Launch::Normal if single_instance::another_is_running(true) => Ok(()),
+        cli::Launch::Minimized if single_instance::another_is_running(false) => Ok(()),
         cli::Launch::Normal => run_app(false),
         cli::Launch::Minimized => run_app(true),
     }

@@ -33,6 +33,7 @@ windows-native-keyring-store = "1"
 tauri-winrt-notification = "0.8"
 windows-registry = "0.6"
 tray-icon = "0.28"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_Security"] }
 # Monitor rectangles, to keep the restored window on a screen that still exists.
 display-info = "0.5"
 

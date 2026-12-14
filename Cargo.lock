@@ -908,6 +908,7 @@ dependencies = [
  "tracing-subscriber",
  "tray-icon",
  "url",
+ "windows 0.62.2",
  "windows-native-keyring-store",
  "windows-registry",
  "winresource",
