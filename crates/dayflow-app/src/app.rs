@@ -2,6 +2,7 @@
 
 mod drag;
 mod edit;
+mod notify;
 pub mod plan;
 pub mod settings;
 mod sidebar;
@@ -27,6 +28,7 @@ use url::Url;
 
 use crate::display::{self, DisplayEvent};
 use crate::localtz::{self, LocalZone};
+use crate::notify::{FiredSet, Notifier, NotifyEngine};
 use crate::secrets::{self, SecretStore, account_key};
 use crate::sync_driver::{self, SyncEvent};
 use crate::ui::form::{self as form_ui, FormState};
@@ -129,6 +131,20 @@ pub enum Message {
     FocusedAltDown(iced::widget::Id),
     /// PRP `plan-mode`.
     Plan(PlanMsg),
+    /// P1-NOTIF: every 15 seconds.
+    NotifyTick,
+    /// P1-NOTIF: the upcoming events were fetched.
+    NotifyFetched(notify::Fetched),
+    /// P1-NOTIF: the user clicked a toast.
+    NotificationClicked(crate::notify::Click),
+    /// The window's X / Alt+F4 / caption Close.
+    CloseRequested,
+    /// A tray menu command.
+    Tray(crate::notify::TrayCmd),
+    /// The window exists (boot, or reopened from the tray).
+    WindowOpened,
+    /// The window was closed (hidden in the tray: the renderer is gone).
+    WindowClosed,
 }
 
 /// Tab stops of the main screen, in order (PRP: sidebar -> gear -> header).
@@ -327,6 +343,13 @@ pub struct Dayflow {
     reminder_day: Option<NaiveDate>,
     /// UI-11: the `Run` registry entry (a fake off Windows).
     autostart: Box<dyn crate::autostart::RunKey>,
+    /// P1-NOTIF: upcoming events, shown alarms.
+    notify: NotifyEngine,
+    notifier: std::sync::Arc<dyn Notifier>,
+    /// There is a tray icon, so the window may hide instead of quitting.
+    tray_ok: bool,
+    /// The window exists. Hiding to the tray closes it to free the renderer.
+    window_open: bool,
 }
 
 /// Asks the window for its maximized state and position in one go.
@@ -377,6 +400,10 @@ impl Dayflow {
             reminder: None,
             reminder_day: None,
             autostart: crate::autostart::system(),
+            notify: NotifyEngine::new(FiredSet::load(crate::notify::state_path())),
+            notifier: crate::notify::default_notifier(),
+            tray_ok: false,
+            window_open: true,
         };
         if let Some(r) = app.config.plan.reminder.as_deref()
             && !r.trim().is_empty()
@@ -384,6 +411,9 @@ impl Dayflow {
         {
             tracing::warn!("ignoring [plan] reminder {r:?}: expected HH:MM");
         }
+        app.tray_ok = app.config.notify.enabled
+            && app.config.notify.close_behavior != dayflow_core::CloseBehavior::Quit
+            && crate::notify::start_tray();
         app.tz_label = app.compute_tz_label();
         app.bounds = app.config.ui.window;
         let task = Task::batch([
@@ -569,6 +599,10 @@ impl Dayflow {
                 _ => None,
             }),
         ];
+        subs.push(Subscription::run(notify::clicks));
+        subs.push(Subscription::run(notify::tray_commands));
+        subs.push(iced::window::close_requests().map(|_| Message::CloseRequested));
+        subs.push(iced::window::close_events().map(|_| Message::WindowClosed));
         if self.bounds_dirty {
             subs.push(iced::time::every(Duration::from_secs(1)).map(|_| Message::SaveWindowBounds));
         }
@@ -577,6 +611,9 @@ impl Dayflow {
                 subs.push(iced::time::every(REFRESH_INTERVAL).map(|_| Message::AutoRefresh));
             }
             subs.push(iced::time::every(Duration::from_secs(60)).map(|_| Message::Minute));
+            if self.config.notify.enabled {
+                subs.push(iced::time::every(crate::notify::TICK).map(|_| Message::NotifyTick));
+            }
             if m.autoscroll_dir() != 0 {
                 subs.push(iced::window::frames().map(|_| Message::AutoScroll));
             }
@@ -721,7 +758,18 @@ impl Dayflow {
             }
             Message::Modal(ModalMsg::Cancel) => return self.modal_cancel(),
             Message::Modal(ModalMsg::Confirm) => return self.modal_confirm(),
-            Message::Saved(id, result) => return self.on_saved(id, *result),
+            Message::Modal(ModalMsg::Quit) => return self.update_modal(ModalMsg::Quit),
+            Message::Saved(id, result) => {
+                self.notify_invalidate();
+                return self.on_saved(id, *result);
+            }
+            Message::NotifyTick => return self.notify_tick(),
+            Message::NotifyFetched(result) => return self.notify_fetched(result),
+            Message::NotificationClicked(click) => return self.notification_clicked(click),
+            Message::CloseRequested => return self.close_requested(),
+            Message::WindowOpened => self.window_open = true,
+            Message::WindowClosed => self.window_open = false,
+            Message::Tray(cmd) => return self.tray_command(cmd),
             Message::RetryWrite => return self.retry_write(),
             Message::NoticeExpired(id) => {
                 if let Screen::Main(m) = &mut self.screen
@@ -886,13 +934,7 @@ impl Dayflow {
                     Action::ToggleMaximize => {
                         iced::window::latest().and_then(iced::window::toggle_maximize::<Message>)
                     }
-                    // DE007: hide first so the user never sees the white window
-                    // background DWM paints once the wgpu surface is torn down.
-                    Action::Close => iced::window::latest()
-                        .and_then(|id| {
-                            iced::window::set_mode::<Message>(id, iced::window::Mode::Hidden)
-                        })
-                        .chain(iced::exit()),
+                    Action::Close => return self.close_requested(),
                 };
             }
             Message::WindowDrag => {
@@ -1557,6 +1599,10 @@ impl Dayflow {
                     ),
                     Modal::Deleted => (
                         dialogs::conflict_deleted(&m.focus, cancel.clone(), confirm),
+                        metrics::DIALOG_WIDTH,
+                    ),
+                    Modal::CloseAsk => (
+                        dialogs::close_ask(&m.focus, Message::Modal(ModalMsg::Quit), confirm),
                         metrics::DIALOG_WIDTH,
                     ),
                 };

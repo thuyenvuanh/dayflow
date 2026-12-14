@@ -38,12 +38,16 @@ pub enum Modal {
     },
     /// The event was deleted elsewhere while the form was open.
     Deleted,
+    /// First time the window is closed with reminders on (P1-NOTIF).
+    CloseAsk,
 }
 
 #[derive(Debug, Clone)]
 pub enum ModalMsg {
     Cancel,
     Confirm,
+    /// "Thoát hẳn" of the close dialog.
+    Quit,
 }
 
 /// Why "Sửa"/"Xoá"/"Tạo" are off right now, if they are.
@@ -212,7 +216,7 @@ impl Dayflow {
         }
     }
 
-    fn open_modal(&mut self, modal: Modal) -> Task<Message> {
+    pub(super) fn open_modal(&mut self, modal: Modal) -> Task<Message> {
         let Some(m) = self.main_mut() else {
             return Task::none();
         };
@@ -293,6 +297,9 @@ impl Dayflow {
         let close = self.close_modal();
         match (modal, msg) {
             (_, ModalMsg::Cancel) => close,
+            (Modal::CloseAsk, ModalMsg::Confirm) => Task::batch([close, self.close_answered(true)]),
+            (Modal::CloseAsk, ModalMsg::Quit) => Task::batch([close, self.close_answered(false)]),
+            (_, ModalMsg::Quit) => close,
             (Modal::Discard, ModalMsg::Confirm) => {
                 self.close_form();
                 Task::none()

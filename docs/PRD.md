@@ -114,8 +114,9 @@ nhật `DTSTAMP` / `LAST-MODIFIED`. Ghi bằng `PUT` + `If-Match` ETag.
 - Bộ cài đặt (installer) và tự chạy cùng Windows (làm trước dark mode, owner
   chốt 2026-12-08).
 - Dark mode.
-- ~~Thông báo nhắc nhở trên Windows (toast).~~ Bỏ (owner 2026-12-08): Apple
-  Calendar trên iPhone và các thiết bị khác đã nhắc đúng giờ.
+- Thông báo nhắc nhở trên Windows (toast) khi alarm tới giờ. Đã bỏ 2026-12-08
+  (Apple Calendar đã nhắc), **mở lại 2026-12-13** theo yêu cầu owner; plan:
+  `PRPs/notifications.md`.
 
 ### P2: chưa làm nhưng thiết kế không chặn
 

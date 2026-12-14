@@ -1,0 +1,244 @@
+//! P1-NOTIF in the app: fetch upcoming events, tick, toast click.
+
+use std::sync::Arc;
+
+use chrono::{DateTime, TimeDelta, Utc};
+use dayflow_caldav::TimeRange;
+use dayflow_core::EventResource;
+use iced::Task;
+use iced::futures::{Stream, StreamExt};
+
+use super::{Dayflow, Message, Screen};
+use crate::notify::{self, Click, TrayCmd};
+
+/// How far ahead reminders look (alarms set up to a week before).
+const AHEAD: TimeDelta = TimeDelta::days(9);
+const BEHIND: TimeDelta = TimeDelta::days(1);
+
+/// Result of one fetch of the upcoming events (all calendars).
+pub type Fetched = Result<Arc<Vec<EventResource>>, String>;
+
+/// Subscription: tray menu commands.
+pub fn tray_commands() -> impl Stream<Item = Message> {
+    match notify::take_tray_receiver() {
+        Some(rx) => rx.map(Message::Tray).boxed(),
+        None => iced::futures::stream::pending().boxed(),
+    }
+}
+
+/// Subscription: toast clicks arrive as messages.
+pub fn clicks() -> impl Stream<Item = Message> {
+    match notify::take_click_receiver() {
+        Some(rx) => rx.map(Message::NotificationClicked).boxed(),
+        None => iced::futures::stream::pending().boxed(),
+    }
+}
+
+impl Dayflow {
+    /// Every 15 seconds: refetch when due, then show what is due.
+    pub(super) fn notify_tick(&mut self) -> Task<Message> {
+        if !self.config.notify.enabled {
+            return Task::none();
+        }
+        let now = Utc::now();
+        let hidden = self.config.ui.hidden_calendars.clone();
+        let Screen::Main(m) = &mut self.screen else {
+            return Task::none();
+        };
+        let fetch = if !m.sync.calendars.is_empty()
+            && self
+                .notify
+                .wants_fetch(now, m.sync.generation(), TimeDelta::minutes(5))
+        {
+            self.notify.fetching = true;
+            let client = m.client.clone();
+            let calendars: Vec<_> = m
+                .sync
+                .calendars
+                .iter()
+                .filter(|c| !hidden.contains(&c.url))
+                .map(|c| c.url.clone())
+                .collect();
+            let range = TimeRange::new(now - BEHIND, now + AHEAD);
+            Task::perform(
+                async move {
+                    let mut all = Vec::new();
+                    let mut last_err = None;
+                    let mut ok = 0;
+                    for url in calendars {
+                        match client.fetch_events(&url, range).await {
+                            Ok(r) => {
+                                ok += 1;
+                                all.extend(r.resources);
+                            }
+                            Err(e) => last_err = Some(e.to_string()),
+                        }
+                    }
+                    match last_err {
+                        Some(e) if ok == 0 => Err(e),
+                        _ => Ok(Arc::new(all)),
+                    }
+                },
+                Message::NotifyFetched,
+            )
+        } else {
+            Task::none()
+        };
+        self.show_due(now);
+        fetch
+    }
+
+    pub(super) fn notify_fetched(&mut self, result: Fetched) -> Task<Message> {
+        let now = Utc::now();
+        let generation = match &self.screen {
+            Screen::Main(m) => m.sync.generation(),
+            Screen::Setup(_) => 0,
+        };
+        match result {
+            Ok(events) => {
+                self.notify
+                    .set_upcoming(events.as_ref().clone(), now, generation);
+                self.show_due(now);
+            }
+            Err(e) => {
+                tracing::warn!("notify: cannot fetch upcoming events: {e}");
+                self.notify.fetching = false;
+                // Try again in about a minute, not in 15 seconds.
+                self.notify.last_fetch = Some(now - TimeDelta::minutes(4));
+            }
+        }
+        Task::none()
+    }
+
+    /// A write changed the data: refetch at the next tick.
+    pub(super) fn notify_invalidate(&mut self) {
+        self.notify.last_fetch = self.notify.last_fetch.map(|_| DateTime::UNIX_EPOCH);
+    }
+
+    fn show_due(&mut self, now: DateTime<Utc>) {
+        let tz = self.zone.tz;
+        let cfg = self.config.notify.clone();
+        let notifier = Arc::clone(&self.notifier);
+        let _ = self.notify.tick(now, &cfg, &tz, notifier.as_ref(), &|due| {
+            notify::click_handler(Click {
+                occ: due.occ.clone(),
+                day: due.start.with_timezone(&tz).date_naive(),
+            })
+        });
+    }
+
+    /// Toast click: bring the window up on the event's day and select it.
+    pub(super) fn notification_clicked(&mut self, click: Click) -> Task<Message> {
+        let Screen::Main(m) = &mut self.screen else {
+            return self.focus_window();
+        };
+        let in_plan = m.plan.is_some();
+        let exit = if in_plan {
+            self.update(Message::Plan(super::plan::PlanMsg::Exit))
+        } else {
+            Task::none()
+        };
+        let Screen::Main(m) = &mut self.screen else {
+            return exit;
+        };
+        m.anchor = click.day;
+        let nav = self.after_navigation();
+        if let Screen::Main(m) = &mut self.screen {
+            m.selected = Some(click.occ);
+        }
+        self.rebuild();
+        Task::batch([exit, nav, self.scroll_to_default(), self.focus_window()])
+    }
+
+    /// Shows the window again: reopens it when it was closed to the tray,
+    /// otherwise restores and focuses it.
+    pub(super) fn focus_window(&mut self) -> Task<Message> {
+        if !self.window_open {
+            // Same place and size as before it was closed (kept in `bounds`).
+            let mut ui = self.config.ui.clone();
+            ui.window = self.bounds.or(ui.window);
+            let settings = crate::window_settings(&ui);
+            let (id, open) = iced::window::open(settings);
+            self.window_open = true;
+            if let Screen::Main(m) = &mut self.screen {
+                m.cache.clear();
+            }
+            return open
+                .map(|_| Message::WindowOpened)
+                .chain(iced::window::gain_focus(id));
+        }
+        iced::window::latest().and_then(|id| {
+            Task::batch([
+                iced::window::minimize(id, false),
+                iced::window::gain_focus(id),
+            ])
+        })
+    }
+
+    /// DE007: hide first so the user never sees the white window background
+    /// DWM paints once the wgpu surface is torn down, then exit.
+    pub(super) fn quit_app(&self) -> Task<Message> {
+        iced::window::latest()
+            .and_then(|id| iced::window::set_mode::<Message>(id, iced::window::Mode::Hidden))
+            .chain(iced::exit())
+    }
+
+    /// Closes the window (not just hides it): the iced daemon then drops the
+    /// wgpu renderer, which is most of the process memory. Reopened from the tray.
+    pub(super) fn hide_to_tray(&mut self) -> Task<Message> {
+        self.window_open = false;
+        if let Screen::Main(m) = &mut self.screen {
+            m.cache.clear();
+        }
+        iced::window::latest().and_then(iced::window::close::<Message>)
+    }
+
+    /// The window's X, Alt+F4 or the caption Close button.
+    pub(super) fn close_requested(&mut self) -> Task<Message> {
+        use dayflow_core::CloseBehavior;
+        let background_possible = self.tray_ok && self.config.notify.enabled;
+        let Screen::Main(m) = &self.screen else {
+            return self.quit_app();
+        };
+        if !background_possible {
+            return self.quit_app();
+        }
+        if m.modal.is_some() {
+            return Task::none();
+        }
+        match self.config.notify.close_behavior {
+            CloseBehavior::Quit => self.quit_app(),
+            CloseBehavior::Background => self.hide_to_tray(),
+            CloseBehavior::Ask => self.open_modal(super::edit::Modal::CloseAsk),
+        }
+    }
+
+    /// The answer of the first-close dialog (remembered in the config).
+    pub(super) fn close_answered(&mut self, background: bool) -> Task<Message> {
+        use dayflow_core::CloseBehavior;
+        self.config.notify.close_behavior = if background {
+            CloseBehavior::Background
+        } else {
+            CloseBehavior::Quit
+        };
+        let save = self.save_config();
+        let next = if background {
+            self.hide_to_tray()
+        } else {
+            self.quit_app()
+        };
+        Task::batch([save, next])
+    }
+
+    pub(super) fn tray_command(&mut self, cmd: TrayCmd) -> Task<Message> {
+        match cmd {
+            TrayCmd::Open => self.focus_window(),
+            TrayCmd::Pause => {
+                self.notify.paused_until = Some(Utc::now() + TimeDelta::hours(1));
+                tracing::info!("notify: paused for one hour from the tray");
+                Task::none()
+            }
+            TrayCmd::Quit => self.quit_app(),
+        }
+    }
+}
