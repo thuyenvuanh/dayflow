@@ -154,10 +154,10 @@ impl Dayflow {
     /// otherwise restores and focuses it.
     pub(super) fn focus_window(&mut self) -> Task<Message> {
         if !self.window_open {
-            let mut settings = crate::window_settings();
-            if self.window.width >= 960.0 && self.window.height >= 640.0 {
-                settings.size = self.window;
-            }
+            // Same place and size as before it was closed (kept in `bounds`).
+            let mut ui = self.config.ui.clone();
+            ui.window = self.bounds.or(ui.window);
+            let settings = crate::window_settings(&ui);
             let (id, open) = iced::window::open(settings);
             self.window_open = true;
             if let Screen::Main(m) = &mut self.screen {

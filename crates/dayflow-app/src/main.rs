@@ -75,12 +75,16 @@ fn run_gallery() -> anyhow::Result<()> {
 /// `minimized`: autostart at sign-in (OPS-4). The window opens, then is
 /// minimized to the taskbar right away; sync starts as usual.
 fn run_app(minimized: bool) -> anyhow::Result<()> {
+    let config = dayflow_core::AppConfig::default_path()
+        .ok()
+        .and_then(|p| dayflow_core::AppConfig::load(&p).ok())
+        .unwrap_or_default();
     // A daemon, not an application: hiding to the tray closes the window,
     // which drops the GPU renderer (most of the memory); the app keeps running
     // and a tray click opens a new window.
     let boot = move || {
         let (app, task) = app::Dayflow::new();
-        let (id, open) = iced::window::open(window_settings());
+        let (id, open) = iced::window::open(window_settings(&config.ui));
         let mut open = open.map(|_| app::Message::WindowOpened);
         if minimized {
             open = open.chain(iced::window::minimize::<app::Message>(id, true));
@@ -108,13 +112,20 @@ fn daemon_theme(app: &app::Dayflow, _: iced::window::Id) -> iced::Theme {
     app.theme()
 }
 
-/// UI-9: borderless window; the header draws the caption buttons.
-pub(crate) fn window_settings() -> iced::window::Settings {
+/// UI-9: borderless window; the header draws the caption buttons. Bounds come
+/// from `[ui.window]` (last run), kept on a monitor that still exists.
+pub(crate) fn window_settings(ui: &dayflow_core::UiState) -> iced::window::Settings {
     use ui::kit::metrics::window as w;
+    let min = iced::Size::new(w::MIN_WIDTH, w::MIN_HEIGHT);
+    let place = app::window_state::restore(ui.window, &app::window_state::screens(), min);
     let settings = iced::window::Settings {
-        size: iced::Size::new(1200.0, 800.0),
-        min_size: Some(iced::Size::new(w::MIN_WIDTH, w::MIN_HEIGHT)),
-        position: iced::window::Position::Centered,
+        size: place.size,
+        min_size: Some(min),
+        position: place.position.map_or(
+            iced::window::Position::Centered,
+            iced::window::Position::Specific,
+        ),
+        maximized: place.maximized,
         decorations: false,
         // PRP notifications: the app decides (hide to the tray or quit).
         exit_on_close_request: false,

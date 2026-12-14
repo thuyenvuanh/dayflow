@@ -513,9 +513,8 @@ async fn move_to_another_calendar_and_stale_etag_conflict() {
     cleanup(&c, &moved).await;
 }
 
-/// Why `move_to` checks the ETag itself: Radicale 3.9.3 accepts a `MOVE` whose
-/// `If-Match` does not match. If this starts failing, Radicale fixed it and the
-/// extra `GET` in `move_to` can go.
+/// Radicale 3.9.3 accepts a `MOVE` whose `If-Match` does not match. Dayflow no
+/// longer sends `MOVE` at all (DE010); kept as a record of the server quirk.
 #[tokio::test]
 #[ignore]
 async fn radicale_ignores_if_match_on_move() {

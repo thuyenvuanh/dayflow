@@ -17,6 +17,7 @@ pub mod view;
 
 pub use config::{
     AppConfig, CloseBehavior, ConfigError, NotifyConfig, ServerConfig, ThemePref, UiState,
+    WindowGeometry,
 };
 pub use model::{
     Alarm, AlarmAction, AlarmTrigger, Calendar, EndSource, EventData, EventResource, EventTime,

@@ -124,6 +124,9 @@ fn app() -> Dayflow {
         tz_label: String::new(),
         window: iced::Size::new(1200.0, 800.0),
         win: Default::default(),
+        window_pos: None,
+        bounds: None,
+        bounds_dirty: false,
         suspended: None,
         reminder: None,
         reminder_day: None,
@@ -635,4 +638,60 @@ fn tray_pause_silences_the_engine_for_an_hour() {
             .paused_until
             .is_some_and(|t| t > chrono::Utc::now())
     );
+}
+
+#[test]
+fn window_bounds_are_remembered_and_kept_while_maximized() {
+    let mut app = app();
+    let size = iced::Size::new(1100.0, 700.0);
+    let _ = app.update(Message::Resized(size));
+    let _ = app.update(Message::WindowProbe(
+        false,
+        Some(iced::Point::new(40.0, 30.0)),
+    ));
+    let normal = dayflow_core::WindowGeometry {
+        x: 40,
+        y: 30,
+        width: 1100,
+        height: 700,
+        maximized: false,
+    };
+    assert_eq!(app.bounds, Some(normal));
+    assert!(app.bounds_dirty);
+
+    // Maximizing resizes the window first; the normal rectangle must survive.
+    let _ = app.update(Message::Resized(iced::Size::new(1920.0, 1040.0)));
+    let _ = app.update(Message::WindowProbe(
+        true,
+        Some(iced::Point::new(-8.0, -8.0)),
+    ));
+    assert_eq!(
+        app.bounds,
+        Some(dayflow_core::WindowGeometry {
+            maximized: true,
+            ..normal
+        })
+    );
+
+    // The debounce tick writes it to the config.
+    let _ = app.update(Message::SaveWindowBounds);
+    assert!(!app.bounds_dirty);
+    assert_eq!(app.config.ui.window, app.bounds);
+}
+
+#[test]
+fn minimized_window_does_not_overwrite_bounds() {
+    let mut app = app();
+    let _ = app.update(Message::Resized(iced::Size::new(1100.0, 700.0)));
+    let _ = app.update(Message::WindowProbe(
+        false,
+        Some(iced::Point::new(40.0, 30.0)),
+    ));
+    let before = app.bounds;
+    let _ = app.update(Message::Resized(iced::Size::new(0.0, 0.0)));
+    let _ = app.update(Message::WindowProbe(
+        false,
+        Some(iced::Point::new(-32000.0, -32000.0)),
+    ));
+    assert_eq!(app.bounds, before);
 }

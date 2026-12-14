@@ -78,6 +78,21 @@ pub struct UiState {
     /// UI-10: sidebar width in px; missing = default. Clamped by the app on use.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sidebar_width: Option<u16>,
+    /// Last window bounds (`[ui.window]`); missing = first run, centred.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window: Option<WindowGeometry>,
+}
+
+/// Window bounds restored at start: the normal (not maximized) rectangle in
+/// logical px, plus whether the window was maximized.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowGeometry {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub maximized: bool,
 }
 
 fn is_zero(n: &u8) -> bool {
@@ -281,6 +296,13 @@ mod tests {
                 plan_days: 3,
                 theme: ThemePref::Dark,
                 sidebar_width: Some(300),
+                window: Some(WindowGeometry {
+                    x: -1200,
+                    y: 40,
+                    width: 1100,
+                    height: 760,
+                    maximized: true,
+                }),
             },
             plan: PlanConfig {
                 reminder: Some("21:00".into()),
