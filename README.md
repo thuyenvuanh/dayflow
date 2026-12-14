@@ -44,6 +44,16 @@ url = "https://cal.example.com/alice/"
 username = "alice"
 ```
 
+Thông báo nhắc nhở (toast Windows khi alarm của event tới giờ; app phải đang chạy,
+đóng cửa sổ sẽ hỏi có chạy nền ở khay hệ thống không). Các giá trị là mặc định:
+
+```toml
+[notify]
+enabled = true            # false: tắt toast
+catch_up_minutes = 15     # bù nhắc nhở lỡ khi mở app / máy dậy; 0 = không bù
+close_behavior = "ask"    # ask | background | quit
+```
+
 Mật khẩu không nằm trong file này; sẽ lưu ở Windows Credential Manager.
 
 ## Tài liệu

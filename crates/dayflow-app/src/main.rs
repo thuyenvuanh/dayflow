@@ -6,8 +6,14 @@ mod cli;
 mod display;
 mod localtz;
 mod logging;
+mod notify;
+#[cfg(windows)]
+mod notify_win;
 mod secrets;
+mod single_instance;
 mod sync_driver;
+#[cfg(windows)]
+mod tray_win;
 mod ui;
 mod write_driver;
 
@@ -26,6 +32,8 @@ fn main() -> anyhow::Result<()> {
             Ok(())
         }
         cli::Launch::Gallery => run_gallery(),
+        cli::Launch::Normal if single_instance::another_is_running(true) => Ok(()),
+        cli::Launch::Minimized if single_instance::another_is_running(false) => Ok(()),
         cli::Launch::Normal => run_app(false),
         cli::Launch::Minimized => run_app(true),
     }
@@ -74,28 +82,42 @@ fn run_app(minimized: bool) -> anyhow::Result<()> {
         .ok()
         .and_then(|p| dayflow_core::AppConfig::load(&p).ok())
         .unwrap_or_default();
+    // A daemon, not an application: hiding to the tray closes the window,
+    // which drops the GPU renderer (most of the memory); the app keeps running
+    // and a tray click opens a new window.
     let boot = move || {
         let (app, task) = app::Dayflow::new();
-        if !minimized {
-            return (app, task);
+        let (id, open) = iced::window::open(window_settings(&config.ui));
+        let mut open = open.map(|_| app::Message::WindowOpened);
+        if minimized {
+            open = open.chain(iced::window::minimize::<app::Message>(id, true));
         }
-        let minimize =
-            iced::window::latest().and_then(|id| iced::window::minimize::<app::Message>(id, true));
-        (app, iced::Task::batch([minimize, task]))
+        (app, iced::Task::batch([open, task]))
     };
-    iced::application(boot, app::Dayflow::update, app::Dayflow::view)
-        .title(app::Dayflow::title)
-        .theme(app::Dayflow::theme)
+    iced::daemon(boot, app::Dayflow::update, daemon_view)
+        .title(daemon_title)
+        .theme(daemon_theme)
         .subscription(app::Dayflow::subscription)
         .default_font(ui::kit::typography::default_font())
-        .window(window_settings(&config.ui))
         .run()?;
     Ok(())
 }
 
+fn daemon_view(app: &app::Dayflow, _: iced::window::Id) -> iced::Element<'_, app::Message> {
+    app.view()
+}
+
+fn daemon_title(app: &app::Dayflow, _: iced::window::Id) -> String {
+    app.title()
+}
+
+fn daemon_theme(app: &app::Dayflow, _: iced::window::Id) -> iced::Theme {
+    app.theme()
+}
+
 /// UI-9: borderless window; the header draws the caption buttons. Bounds come
 /// from `[ui.window]` (last run), kept on a monitor that still exists.
-fn window_settings(ui: &dayflow_core::UiState) -> iced::window::Settings {
+pub(crate) fn window_settings(ui: &dayflow_core::UiState) -> iced::window::Settings {
     use ui::kit::metrics::window as w;
     let min = iced::Size::new(w::MIN_WIDTH, w::MIN_HEIGHT);
     let place = app::window_state::restore(ui.window, &app::window_state::screens(), min);
@@ -108,6 +130,8 @@ fn window_settings(ui: &dayflow_core::UiState) -> iced::window::Settings {
         ),
         maximized: place.maximized,
         decorations: false,
+        // PRP notifications: the app decides (hide to the tray or quit).
+        exit_on_close_request: false,
         icon: window_icon(),
         ..Default::default()
     };

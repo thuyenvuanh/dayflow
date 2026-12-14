@@ -79,6 +79,9 @@ Name: "{autodesktop}\Dayflow"; Filename: "{app}\dayflow.exe"; Tasks: desktopicon
 ; re-enable an entry the owner turned off.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Dayflow"; ValueData: """{app}\dayflow.exe"" --minimized"; Flags: uninsdeletevalue; Tasks: autostart
 
+; P1-NOTIF: the app registers its toast name/icon here at run time; remove it on uninstall.
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\VN.Dayflow"; Flags: uninsdeletekey
+
 [Run]
 Filename: "{app}\dayflow.exe"; Description: "Launch Dayflow"; Flags: nowait postinstall skipifsilent
 

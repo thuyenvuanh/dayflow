@@ -79,6 +79,10 @@ fn app() -> Dayflow {
     let mut config = AppConfig::default();
     config.ui.view = ViewKind::Week;
     let mut app = Dayflow {
+        notify: crate::notify::NotifyEngine::default(),
+        notifier: std::sync::Arc::new(crate::notify::NullNotifier),
+        tray_ok: false,
+        window_open: true,
         config,
         config_path: None,
         secrets: None,
@@ -564,6 +568,76 @@ fn sidebar_drag_resizes_within_limits_and_double_click_resets() {
     let _ = app.update(Message::SidebarReset);
     assert_eq!(app.sidebar_width(), 240.0);
     assert_eq!(app.config.ui.sidebar_width, None);
+}
+
+#[test]
+fn clicking_a_toast_goes_to_the_day_and_selects_the_event() {
+    let mut app = app();
+    let e = event(&app, "Dentist", 1).clone();
+    // Far away in time: the click must navigate back.
+    main_mut(&mut app).anchor = day(20);
+    let _ = app.update(Message::NotificationClicked(crate::notify::Click {
+        occ: e.key.clone(),
+        day: day(1),
+    }));
+    let m = main(&app);
+    assert_eq!(m.anchor, day(1));
+    assert_eq!(m.selected.as_ref(), Some(&e.key));
+}
+
+#[test]
+fn closing_with_a_tray_asks_once_then_remembers() {
+    let mut app = app();
+    app.tray_ok = true;
+    // No tray: close just quits (nothing to ask).
+    let mut no_tray = crate::app::tests::app();
+    let _ = no_tray.update(Message::CloseRequested);
+    assert!(main(&no_tray).modal.is_none());
+    // With a tray and the default "ask": the dialog opens.
+    let _ = app.update(Message::CloseRequested);
+    assert!(matches!(main(&app).modal, Some(Modal::CloseAsk)));
+    // A second close while it is open is ignored.
+    let _ = app.update(Message::CloseRequested);
+    assert!(matches!(main(&app).modal, Some(Modal::CloseAsk)));
+    // "Chạy nền" is remembered and the dialog closes.
+    let _ = app.update(Message::Modal(ModalMsg::Confirm));
+    assert!(main(&app).modal.is_none());
+    assert_eq!(
+        app.config.notify.close_behavior,
+        dayflow_core::CloseBehavior::Background
+    );
+    // The answer closed the window to the tray (frees the renderer).
+    assert!(!app.window_open);
+    // The tray reopens it.
+    let _ = app.update(Message::Tray(crate::notify::TrayCmd::Open));
+    assert!(app.window_open);
+    // Remembered: the next close goes to the tray without a dialog.
+    let _ = app.update(Message::CloseRequested);
+    assert!(main(&app).modal.is_none());
+    assert!(!app.window_open);
+}
+
+#[test]
+fn quitting_from_the_dialog_is_remembered() {
+    let mut app = app();
+    app.tray_ok = true;
+    let _ = app.update(Message::CloseRequested);
+    let _ = app.update(Message::Modal(ModalMsg::Quit));
+    assert_eq!(
+        app.config.notify.close_behavior,
+        dayflow_core::CloseBehavior::Quit
+    );
+}
+
+#[test]
+fn tray_pause_silences_the_engine_for_an_hour() {
+    let mut app = app();
+    let _ = app.update(Message::Tray(crate::notify::TrayCmd::Pause));
+    assert!(
+        app.notify
+            .paused_until
+            .is_some_and(|t| t > chrono::Utc::now())
+    );
 }
 
 #[test]

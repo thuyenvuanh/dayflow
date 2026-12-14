@@ -122,6 +122,52 @@ impl PlanConfig {
     }
 }
 
+/// What Dayflow does when the window is closed while reminders are on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CloseBehavior {
+    /// Ask once, then remember the answer.
+    #[default]
+    Ask,
+    /// Hide to the tray and keep reminding.
+    Background,
+    /// Quit.
+    Quit,
+}
+
+/// `[notify]` section (P1-NOTIF), edited by hand until there is a settings screen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NotifyConfig {
+    /// Show a Windows toast when an event's alarm is due.
+    pub enabled: bool,
+    /// On start / wake from sleep, still show alarms that were due in the last
+    /// N minutes (when the event has not ended). 0 = never.
+    pub catch_up_minutes: u32,
+    pub close_behavior: CloseBehavior,
+}
+
+impl Default for NotifyConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            catch_up_minutes: 15,
+            close_behavior: CloseBehavior::Ask,
+        }
+    }
+}
+
+impl NotifyConfig {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// `catch_up_minutes` clamped to a sane range (a day).
+    pub fn catch_up(&self) -> chrono::TimeDelta {
+        chrono::TimeDelta::minutes(i64::from(self.catch_up_minutes.min(24 * 60)))
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
@@ -129,6 +175,8 @@ pub struct AppConfig {
     pub ui: UiState,
     #[serde(skip_serializing_if = "PlanConfig::is_default")]
     pub plan: PlanConfig,
+    #[serde(skip_serializing_if = "NotifyConfig::is_default")]
+    pub notify: NotifyConfig,
 }
 
 impl AppConfig {
@@ -166,6 +214,24 @@ impl AppConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notify_defaults_and_round_trip() {
+        let c = AppConfig::default();
+        assert!(c.notify.enabled);
+        assert_eq!(c.notify.catch_up_minutes, 15);
+        assert!(!toml::to_string(&c).unwrap().contains("notify"));
+        let c: AppConfig = toml::from_str(
+            "[notify]\nenabled = false\ncatch_up_minutes = 0\nclose_behavior = \"background\"\n",
+        )
+        .unwrap();
+        assert!(!c.notify.enabled);
+        assert_eq!(c.notify.close_behavior, CloseBehavior::Background);
+        let back: AppConfig = toml::from_str(&toml::to_string(&c).unwrap()).unwrap();
+        assert_eq!(back, c);
+        let junk: AppConfig = toml::from_str("[notify]\ncatch_up_minutes = 999999\n").unwrap();
+        assert_eq!(junk.notify.catch_up(), chrono::TimeDelta::minutes(1440));
+    }
 
     #[test]
     fn missing_file_gives_default() {
@@ -240,6 +306,11 @@ mod tests {
             },
             plan: PlanConfig {
                 reminder: Some("21:00".into()),
+            },
+            notify: NotifyConfig {
+                enabled: false,
+                catch_up_minutes: 5,
+                close_behavior: CloseBehavior::Background,
             },
         };
         config.save(&path).unwrap();
