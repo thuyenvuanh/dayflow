@@ -169,7 +169,8 @@ dùng kit có sẵn cho phần còn lại.
 2. **AUMID đăng ký bằng registry lúc chạy** (`HKCU\Software\Classes\AppUserModelId\VN.Dayflow`: `DisplayName`, `IconUri` = `icon.png` ghi cạnh logs) thay vì thuộc tính shortcut của installer: chạy cả với bản zip portable (S3), và không lệch AUMID tiến trình/shortcut gây nhân đôi icon taskbar. Installer chỉ thêm dòng xoá key khi gỡ.
 3. **Bấm toast = đưa cửa sổ lên (kể cả đang ẩn trong tray), chuyển tới đúng ngày, chọn event** (chưa mở popover vì popover cần toạ độ chip; thêm sau nếu cần).
 4. **Tooltip tray tĩnh** (`Dayflow`), chưa có "Nhắc tiếp theo …"; menu tray: Mở Dayflow / Tắt nhắc 1 giờ / Thoát (chưa có dấu tick "Nhắc nhở: Bật").
-5. **Hộp thoại Đóng không có ô "Ghi nhớ"**: chọn nào cũng được nhớ (`close_behavior`), đổi lại bằng config.
+5. **Chạy nền = đóng hẳn cửa sổ, không chỉ ẩn** (owner đo 145MB khi ẩn, gần bằng khi mở): app chạy bằng `iced::daemon`; "ẩn vào tray" gọi `window::close`, iced huỷ compositor wgpu (phần lớn bộ nhớ), tray mở lại sẽ tạo cửa sổ mới (kích thước lần trước, mất trạng thái phóng to/vị trí; mở lại mất khoảng 1 giây). Đo trên Linux (debug, lavapipe): 216 → 164MB, mở lại 227MB; số trên Windows (GPU thật) cần owner đo lại. Phần còn lại là tokio, reqwest/rustls, trạng thái app.
+6. **Hộp thoại Đóng không có ô "Ghi nhớ"**: chọn nào cũng được nhớ (`close_behavior`), đổi lại bằng config.
 
 ## Spike (owner/thread chạy trên Windows với CI artifact)
 

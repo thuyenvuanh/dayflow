@@ -77,7 +77,7 @@ dayflow-caldav --example probe -- <url> <user> [--watch <seconds>]`.
 Running the app on Linux (dev only) needs `libxkbcommon-x11-0`; headless
 screenshots work with `Xvfb :99` + `DISPLAY=:99` (focus the window with
 `xdotool windowfocus` before sending keys; config lives in `~/.config/dayflow/`,
-set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug). UI kit gallery (debug only):
+set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug; `DAYFLOW_FAKE_TRAY=1` in debug pretends there is a tray so closing the window hides to the tray, with `[notify] close_behavior = "background"`). UI kit gallery (debug only):
 `cargo run -- --gallery` (`DAYFLOW_GALLERY_DARK=1`, `_DIALOG=1`, `_MENU=1`).
 
 ## Conventions
@@ -177,5 +177,5 @@ set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug
 - 2026-12-10: PRP `titlebar` (UI-9, ADR D9) approved (Q1-Q5 defaults) and implemented: borderless window (`decorations: false`, `min_size` 960x640), caption buttons + drag/resize in `ui/kit/window_controls.rs`, header folds by width (`shell::header_layout`), F5 refresh. Pending owner spike on Windows 11 (shadow/corners, Aero Snap, autostart `--minimized`; PRP "Spike").
 - 2026-12-10: defects DE002-DE006 fixed (`docs/bugs/DE002-DE006.md`): reminder wording with travel, Lucide car icon (popover + travel strip), grid hour height fills a tall window (`Cols.hour`, `responsive`), dialogs/popover capped to the window with fixed buttons. Pending owner check on Windows.
 - 2026-12-11: PRP `sidebar-resize` (UI-10) approved (Q1-Q7 defaults) and implemented: drag the sidebar edge (200-360px, default 240, grid keeps >=600px), double-click resets, `[ui] sidebar_width` saved on release; `app/sidebar.rs` (pure clamp), `shell::with_sidebar`, `Dayflow::header_width` feeds `header_layout`. Pending owner check on Windows.
-- 2026-12-13: P1-NOTIF reopened by owner, PRP `notifications` approved (Q1-Q11 defaults, ADR D10) and implemented (PR #48): `core::notify` (due alarms), `[notify]` config, `app/notify.rs` (15s tick, own fetch of upcoming events, `notify-state.tsv` dedupe, catch-up after sleep), `notify_win.rs` toast + `tray_win.rs` tray (Windows only, typechecked on `x86_64-pc-windows-msvc`), close dialog (`close_behavior`), AUMID `VN.Dayflow` registered at run time. Pending owner check on Windows (PRP spikes S1/S2/S4/S5).
+- 2026-12-13: P1-NOTIF reopened by owner, PRP `notifications` approved (Q1-Q11 defaults, ADR D10) and implemented (PR #48): `core::notify` (due alarms), `[notify]` config, `app/notify.rs` (15s tick, own fetch of upcoming events, `notify-state.tsv` dedupe, catch-up after sleep), `notify_win.rs` toast + `tray_win.rs` tray (Windows only, typechecked on `x86_64-pc-windows-msvc`), close dialog (`close_behavior`), AUMID `VN.Dayflow` registered at run time. The app is an `iced::daemon`: hiding to the tray *closes* the window (drops the wgpu renderer, the bulk of the memory) and the tray reopens one. Pending owner check on Windows (PRP spikes S1/S2/S4/S5).
 - Next: owner checks on Windows.

@@ -150,11 +150,25 @@ impl Dayflow {
         Task::batch([exit, nav, self.scroll_to_default(), self.focus_window()])
     }
 
-    /// Shows the window again (it may be hidden in the tray or minimized).
-    pub(super) fn focus_window(&self) -> Task<Message> {
+    /// Shows the window again: reopens it when it was closed to the tray,
+    /// otherwise restores and focuses it.
+    pub(super) fn focus_window(&mut self) -> Task<Message> {
+        if !self.window_open {
+            let mut settings = crate::window_settings();
+            if self.window.width >= 960.0 && self.window.height >= 640.0 {
+                settings.size = self.window;
+            }
+            let (id, open) = iced::window::open(settings);
+            self.window_open = true;
+            if let Screen::Main(m) = &mut self.screen {
+                m.cache.clear();
+            }
+            return open
+                .map(|_| Message::WindowOpened)
+                .chain(iced::window::gain_focus(id));
+        }
         iced::window::latest().and_then(|id| {
             Task::batch([
-                iced::window::set_mode(id, iced::window::Mode::Windowed),
                 iced::window::minimize(id, false),
                 iced::window::gain_focus(id),
             ])
@@ -169,9 +183,14 @@ impl Dayflow {
             .chain(iced::exit())
     }
 
-    pub(super) fn hide_to_tray(&self) -> Task<Message> {
-        iced::window::latest()
-            .and_then(|id| iced::window::set_mode::<Message>(id, iced::window::Mode::Hidden))
+    /// Closes the window (not just hides it): the iced daemon then drops the
+    /// wgpu renderer, which is most of the process memory. Reopened from the tray.
+    pub(super) fn hide_to_tray(&mut self) -> Task<Message> {
+        self.window_open = false;
+        if let Screen::Main(m) = &mut self.screen {
+            m.cache.clear();
+        }
+        iced::window::latest().and_then(iced::window::close::<Message>)
     }
 
     /// The window's X, Alt+F4 or the caption Close button.

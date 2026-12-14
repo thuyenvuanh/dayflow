@@ -82,6 +82,7 @@ fn app() -> Dayflow {
         notify: crate::notify::NotifyEngine::default(),
         notifier: std::sync::Arc::new(crate::notify::NullNotifier),
         tray_ok: false,
+        window_open: true,
         config,
         config_path: None,
         secrets: None,
@@ -602,9 +603,15 @@ fn closing_with_a_tray_asks_once_then_remembers() {
         app.config.notify.close_behavior,
         dayflow_core::CloseBehavior::Background
     );
-    // Remembered: the next close hides without a dialog.
+    // The answer closed the window to the tray (frees the renderer).
+    assert!(!app.window_open);
+    // The tray reopens it.
+    let _ = app.update(Message::Tray(crate::notify::TrayCmd::Open));
+    assert!(app.window_open);
+    // Remembered: the next close goes to the tray without a dialog.
     let _ = app.update(Message::CloseRequested);
     assert!(main(&app).modal.is_none());
+    assert!(!app.window_open);
 }
 
 #[test]

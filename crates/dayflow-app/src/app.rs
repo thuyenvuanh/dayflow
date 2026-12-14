@@ -130,6 +130,10 @@ pub enum Message {
     CloseRequested,
     /// A tray menu command.
     Tray(crate::notify::TrayCmd),
+    /// The window exists (boot, or reopened from the tray).
+    WindowOpened,
+    /// The window was closed (hidden in the tray: the renderer is gone).
+    WindowClosed,
 }
 
 /// Tab stops of the main screen, in order (PRP: sidebar -> gear -> header).
@@ -323,6 +327,8 @@ pub struct Dayflow {
     notifier: std::sync::Arc<dyn Notifier>,
     /// There is a tray icon, so the window may hide instead of quitting.
     tray_ok: bool,
+    /// The window exists. Hiding to the tray closes it to free the renderer.
+    window_open: bool,
 }
 
 impl Dayflow {
@@ -363,6 +369,7 @@ impl Dayflow {
             notify: NotifyEngine::new(FiredSet::load(crate::notify::state_path())),
             notifier: crate::notify::default_notifier(),
             tray_ok: false,
+            window_open: true,
         };
         if let Some(r) = app.config.plan.reminder.as_deref()
             && !r.trim().is_empty()
@@ -553,6 +560,7 @@ impl Dayflow {
         subs.push(Subscription::run(notify::clicks));
         subs.push(Subscription::run(notify::tray_commands));
         subs.push(iced::window::close_requests().map(|_| Message::CloseRequested));
+        subs.push(iced::window::close_events().map(|_| Message::WindowClosed));
         if let Screen::Main(m) = &self.screen {
             if m.sync.status != SyncStatus::AuthFailed {
                 subs.push(iced::time::every(REFRESH_INTERVAL).map(|_| Message::AutoRefresh));
@@ -708,6 +716,8 @@ impl Dayflow {
             Message::NotifyFetched(result) => return self.notify_fetched(result),
             Message::NotificationClicked(click) => return self.notification_clicked(click),
             Message::CloseRequested => return self.close_requested(),
+            Message::WindowOpened => self.window_open = true,
+            Message::WindowClosed => self.window_open = false,
             Message::Tray(cmd) => return self.tray_command(cmd),
             Message::RetryWrite => return self.retry_write(),
             Message::NoticeExpired(id) => {

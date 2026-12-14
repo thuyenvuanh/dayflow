@@ -75,27 +75,41 @@ fn run_gallery() -> anyhow::Result<()> {
 /// `minimized`: autostart at sign-in (OPS-4). The window opens, then is
 /// minimized to the taskbar right away; sync starts as usual.
 fn run_app(minimized: bool) -> anyhow::Result<()> {
+    // A daemon, not an application: hiding to the tray closes the window,
+    // which drops the GPU renderer (most of the memory); the app keeps running
+    // and a tray click opens a new window.
     let boot = move || {
         let (app, task) = app::Dayflow::new();
-        if !minimized {
-            return (app, task);
+        let (id, open) = iced::window::open(window_settings());
+        let mut open = open.map(|_| app::Message::WindowOpened);
+        if minimized {
+            open = open.chain(iced::window::minimize::<app::Message>(id, true));
         }
-        let minimize =
-            iced::window::latest().and_then(|id| iced::window::minimize::<app::Message>(id, true));
-        (app, iced::Task::batch([minimize, task]))
+        (app, iced::Task::batch([open, task]))
     };
-    iced::application(boot, app::Dayflow::update, app::Dayflow::view)
-        .title(app::Dayflow::title)
-        .theme(app::Dayflow::theme)
+    iced::daemon(boot, app::Dayflow::update, daemon_view)
+        .title(daemon_title)
+        .theme(daemon_theme)
         .subscription(app::Dayflow::subscription)
         .default_font(ui::kit::typography::default_font())
-        .window(window_settings())
         .run()?;
     Ok(())
 }
 
+fn daemon_view(app: &app::Dayflow, _: iced::window::Id) -> iced::Element<'_, app::Message> {
+    app.view()
+}
+
+fn daemon_title(app: &app::Dayflow, _: iced::window::Id) -> String {
+    app.title()
+}
+
+fn daemon_theme(app: &app::Dayflow, _: iced::window::Id) -> iced::Theme {
+    app.theme()
+}
+
 /// UI-9: borderless window; the header draws the caption buttons.
-fn window_settings() -> iced::window::Settings {
+pub(crate) fn window_settings() -> iced::window::Settings {
     use ui::kit::metrics::window as w;
     let settings = iced::window::Settings {
         size: iced::Size::new(1200.0, 800.0),

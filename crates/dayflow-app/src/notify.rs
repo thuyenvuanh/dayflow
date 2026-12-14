@@ -63,7 +63,8 @@ pub fn start_tray() -> bool {
     }
     #[cfg(not(windows))]
     {
-        false
+        // Dev aid (CLAUDE.md): pretend there is a tray, to try hide/reopen on Linux.
+        cfg!(debug_assertions) && std::env::var_os("DAYFLOW_FAKE_TRAY").is_some()
     }
 }
 
