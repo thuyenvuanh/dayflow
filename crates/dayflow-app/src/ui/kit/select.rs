@@ -34,70 +34,94 @@ pub struct Select<M> {
     pub focused: bool,
 }
 
-impl<'a, M: Clone + 'a> From<Select<M>> for Element<'a, M> {
-    fn from(s: Select<M>) -> Self {
-        let open = s.open && !s.disabled;
-        let disabled = s.disabled;
-        let mut label = row![].spacing(8).align_y(iced::Center);
-        if let Some(c) = s.dot {
-            label = label.push(action_dot(c));
-        } else if let Some(i) = s.icon {
-            label = label.push(icon(i, 16.0, Color::BLACK).style(|theme: &Theme, _| {
+struct TriggerSpec<M> {
+    current: String,
+    dot: Option<Color>,
+    icon: Option<Icon>,
+    disabled: bool,
+    open: bool,
+    on_toggle: M,
+    focused: bool,
+}
+
+/// The field-looking button of a Select (the label, the caret, the focus ring).
+fn trigger<'a, M: Clone + 'a>(s: TriggerSpec<M>) -> Element<'a, M> {
+    let open = s.open && !s.disabled;
+    let disabled = s.disabled;
+    let mut label = row![].spacing(8).align_y(iced::Center);
+    if let Some(c) = s.dot {
+        label = label.push(action_dot(c));
+    } else if let Some(i) = s.icon {
+        label = label.push(icon(i, 16.0, Color::BLACK).style(|theme: &Theme, _| {
+            iced::widget::svg::Style {
+                color: Some(tokens(theme).fg_muted),
+            }
+        }));
+    }
+    label = label
+        .push(
+            body(s.current)
+                .width(Length::Fill)
+                .style(move |theme: &Theme| iced::widget::text::Style {
+                    color: Some(if disabled {
+                        tokens(theme).fg_disabled
+                    } else {
+                        tokens(theme).fg_default
+                    }),
+                }),
+        )
+        .push(
+            icon(Icon::TriangleDown, 16.0, Color::BLACK).style(|theme: &Theme, _| {
                 iced::widget::svg::Style {
                     color: Some(tokens(theme).fg_muted),
                 }
-            }));
-        }
-        label = label
-            .push(
-                body(s.current)
-                    .width(Length::Fill)
-                    .style(move |theme: &Theme| iced::widget::text::Style {
-                        color: Some(if disabled {
-                            tokens(theme).fg_disabled
-                        } else {
-                            tokens(theme).fg_default
-                        }),
-                    }),
-            )
-            .push(
-                icon(Icon::TriangleDown, 16.0, Color::BLACK).style(|theme: &Theme, _| {
-                    iced::widget::svg::Style {
-                        color: Some(tokens(theme).fg_muted),
-                    }
-                }),
-            );
-        let trigger = button(container(label).center_y(Length::Fill))
-            .width(Length::Fill)
-            .height(CONTROL_MEDIUM)
-            .padding(Padding {
-                left: 12.0,
-                right: 8.0,
-                ..Padding::ZERO
-            })
-            .on_press_maybe((!disabled).then_some(s.on_toggle))
-            .style(move |theme: &Theme, status| {
-                let t = tokens(theme);
-                button::Style {
-                    background: Some(Background::Color(match status {
-                        button::Status::Disabled => t.control_bg_disabled,
-                        button::Status::Hovered => t.control_bg_hover,
-                        _ => t.control_bg_rest,
-                    })),
-                    text_color: t.fg_default,
-                    border: Border {
-                        color: if open {
-                            t.focus_outline
-                        } else {
-                            t.control_border_rest
-                        },
-                        width: if open { 2.0 } else { 1.0 },
-                        radius: RADIUS_MEDIUM.into(),
+            }),
+        );
+    let trigger = button(container(label).center_y(Length::Fill))
+        .width(Length::Fill)
+        .height(CONTROL_MEDIUM)
+        .padding(Padding {
+            left: 12.0,
+            right: 8.0,
+            ..Padding::ZERO
+        })
+        .on_press_maybe((!disabled).then_some(s.on_toggle))
+        .style(move |theme: &Theme, status| {
+            let t = tokens(theme);
+            button::Style {
+                background: Some(Background::Color(match status {
+                    button::Status::Disabled => t.control_bg_disabled,
+                    button::Status::Hovered => t.control_bg_hover,
+                    _ => t.control_bg_rest,
+                })),
+                text_color: t.fg_default,
+                border: Border {
+                    color: if open {
+                        t.focus_outline
+                    } else {
+                        t.control_border_rest
                     },
-                    ..button::Style::default()
-                }
-            });
-        let trigger = ring(trigger, s.focused, RADIUS_MEDIUM);
+                    width: if open { 2.0 } else { 1.0 },
+                    radius: RADIUS_MEDIUM.into(),
+                },
+                ..button::Style::default()
+            }
+        });
+    ring(trigger, s.focused, RADIUS_MEDIUM)
+}
+
+impl<'a, M: Clone + 'a> From<Select<M>> for Element<'a, M> {
+    fn from(s: Select<M>) -> Self {
+        let open = s.open && !s.disabled;
+        let trigger = trigger(TriggerSpec {
+            current: s.current,
+            dot: s.dot,
+            icon: s.icon,
+            disabled: s.disabled,
+            open,
+            on_toggle: s.on_toggle,
+            focused: s.focused,
+        });
 
         let items = s
             .options
@@ -124,6 +148,36 @@ impl<'a, M: Clone + 'a> From<Select<M>> for Element<'a, M> {
             .on_dismiss(s.on_dismiss)
             .into()
     }
+}
+
+/// A Select whose popup is any element (for example a filter field above a
+/// long list). `menu` is placed in the same card as a normal Select menu.
+pub fn combo<'a, M: Clone + 'a>(
+    current: String,
+    open: bool,
+    focused: bool,
+    on_toggle: M,
+    on_dismiss: M,
+    menu: impl Into<Element<'a, M>>,
+) -> Element<'a, M> {
+    let t = trigger(TriggerSpec {
+        current,
+        dot: None,
+        icon: None,
+        disabled: false,
+        open,
+        on_toggle,
+        focused,
+    });
+    let menu = container(menu.into())
+        .padding(6)
+        .width(Length::Fill)
+        .style(overlay_style);
+    Anchored::new(t, menu)
+        .open(open)
+        .match_width(true)
+        .on_dismiss(on_dismiss)
+        .into()
 }
 
 fn action_dot<'a, M: 'a>(c: Color) -> Element<'a, M> {

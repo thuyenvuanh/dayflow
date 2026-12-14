@@ -30,6 +30,7 @@ tokio = { workspace = true, features = ["time"] }
 [target.'cfg(windows)'.dependencies]
 keyring-core = "1"
 windows-native-keyring-store = "1"
+winreg = "0.55"
 tauri-winrt-notification = "0.8"
 windows-registry = "0.6"
 tray-icon = "0.28"

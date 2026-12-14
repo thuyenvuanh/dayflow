@@ -224,7 +224,7 @@ pub fn sidebar<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
             ),
             icon_button(
                 Icon::Gear,
-                "Cài đặt tài khoản",
+                "Cài đặt (Ctrl+,)",
                 Message::OpenSettings,
                 app.main_ring(FocusStop::Gear)
             ),

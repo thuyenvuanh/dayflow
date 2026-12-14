@@ -7,5 +7,6 @@ pub mod form;
 pub mod grid;
 pub mod kit;
 pub mod plan;
+pub mod settings;
 pub mod setup;
 pub mod shell;

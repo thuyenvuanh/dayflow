@@ -41,6 +41,26 @@ pub mod form {
 }
 pub const NOTICE_WIDTH: f32 = 400.0;
 
+/// ToggleSwitch (UI-11): 40x22 track, 16px knob.
+pub const TOGGLE_WIDTH: f32 = 40.0;
+pub const TOGGLE_HEIGHT: f32 = 22.0;
+pub const TOGGLE_KNOB: f32 = 16.0;
+
+/// Settings dialog (UI-11): at most 760x560, 180px section list.
+pub mod settings {
+    pub const WIDTH: f32 = 760.0;
+    pub const HEIGHT: f32 = 560.0;
+    /// Kept clear of the window: 32px each side, 80px above and below.
+    pub const MARGIN_X: f32 = 32.0;
+    pub const MARGIN_Y: f32 = 80.0;
+    pub const NAV_WIDTH: f32 = 180.0;
+    pub const ROW_MIN: f32 = 56.0;
+    pub const SELECT_WIDTH: f32 = 280.0;
+    pub const TIME_WIDTH: f32 = 88.0;
+    /// Height of the timezone list in its popup.
+    pub const TZ_LIST_HEIGHT: f32 = 220.0;
+}
+
 /// Week grid constants (drawn by `week-view`, defined here so they live with the tokens).
 pub mod grid {
     pub const HOUR_HEIGHT: f32 = 48.0;

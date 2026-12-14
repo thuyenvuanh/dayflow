@@ -252,3 +252,23 @@ chính xác (proxy của môi trường dev không tải được từ jrsoftwar
 ![Skeleton](images/skeleton-month-view.png)
 
 _Ảnh trên là skeleton cũ (lưới tháng, theme cũ). Mockup Primer: `images/designs/UI-2 Week view · light.png`._
+
+## Cài đặt (UI-11, 2026-12-13)
+
+Design v3 của owner (`docs/design/v3/Settings*.dc.html`, nhánh `feature/icon-design`); PRP `settings`, brief `docs/design-brief-settings.md`.
+
+### D11. Cài đặt là dialog, áp dụng ngay
+
+**Bối cảnh.** Tuỳ chọn rải rác (menu Giao diện, bánh răng → Thiết lập, `config.toml`). Owner dùng một mình, vào cài đặt hiếm.
+
+**Quyết định.**
+
+1. Một `kit::dialog` lớn (≤760×560) với thanh mục trái, 4 mục: Giao diện, Lên kế hoạch, Thông báo và khởi động, Tài khoản. Không thêm `Screen`; trạng thái lưới phía sau giữ nguyên.
+2. Áp dụng ngay, không nút Lưu/Huỷ; ô nhập tự do chỉ ghi khi hợp lệ.
+3. Trạng thái thật của "tự chạy cùng Windows" là Registry `HKCU\...\Run`, không lưu cờ trong config.
+4. Múi giờ đổi có hiệu lực ngay (dựng lại lưới, không refetch).
+5. Mở bằng bánh răng và `Ctrl+,`; "Sửa kết nối…" vẫn dùng màn Thiết lập CFG-1.
+6. Kit thêm `toggle` (ToggleSwitch) và `nav_list`.
+
+**Đánh đổi.** Sửa kết nối thêm một bước so với bánh răng cũ; dialog khó chứa quá ~5 hàng/mục (tách trang khi vượt). Phương án trang riêng bị loại: cần `Screen` mới và khôi phục trạng thái lưới.
+

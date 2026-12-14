@@ -26,6 +26,8 @@ pub struct Tokens {
     pub bg_emphasis: Color,
     /// `bgColor-neutral-muted`
     pub bg_neutral_muted: Color,
+    /// `bgColor-neutral-emphasis`
+    pub bg_neutral_emphasis: Color,
     /// `bgColor-accent-emphasis`
     pub bg_accent_emphasis: Color,
     /// `bgColor-accent-muted`
@@ -120,6 +122,7 @@ pub static LIGHT: Tokens = Tokens {
     bg_inset: c(0xf6f8faff),
     bg_emphasis: c(0x25292eff),
     bg_neutral_muted: c(0x818b981f),
+    bg_neutral_emphasis: c(0x59636eff),
     bg_accent_emphasis: c(0x0969daff),
     bg_accent_muted: c(0xddf4ffff),
     bg_attention_muted: c(0xfff8c5ff),
@@ -171,6 +174,7 @@ pub static DARK: Tokens = Tokens {
     bg_inset: c(0x010409ff),
     bg_emphasis: c(0x3d444dff),
     bg_neutral_muted: c(0x656c7633),
+    bg_neutral_emphasis: c(0x656c76ff),
     bg_accent_emphasis: c(0x1f6febff),
     bg_accent_muted: c(0x388bfd1a),
     bg_attention_muted: c(0xbb800926),
@@ -235,6 +239,7 @@ pub fn fields(t: &Tokens) -> Vec<(&'static str, Color)> {
         ("bgColor-inset", t.bg_inset),
         ("bgColor-emphasis", t.bg_emphasis),
         ("bgColor-neutral-muted", t.bg_neutral_muted),
+        ("bgColor-neutral-emphasis", t.bg_neutral_emphasis),
         ("bgColor-accent-emphasis", t.bg_accent_emphasis),
         ("bgColor-accent-muted", t.bg_accent_muted),
         ("bgColor-attention-muted", t.bg_attention_muted),
