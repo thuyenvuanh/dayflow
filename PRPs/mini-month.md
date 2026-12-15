@@ -1,6 +1,6 @@
 # PRP: Lịch tháng nhỏ ở sidebar (UI-12)
 
-Status: draft 2026-12-15 (chờ owner duyệt Q1–Q8)
+Status: implemented 2026-12-15 (chờ owner thử trên Windows). Approved 2026-12-15 (owner "okay": Q1–Q8 theo đề xuất)
 PRD ref: R9, user story 8
 Features: UI-12 (phụ thuộc UI-1, UI-10, KIT-*)
 Milestone: sau M5. Cỡ: S–M, 1 PR.
@@ -122,3 +122,11 @@ nếu khó thấy thì đổi token đậm hơn (sửa trong `kit/`).
 | Q6 | Tuần vắt hai tháng | Hiện tháng của ngày đang xem, ngày bên kia vẫn tô (chữ nhạt) |
 | Q7 | Chuyển `month_grid` từ `date_field.rs` sang core | Có, dùng chung với date picker |
 | Q8 | Danh sách Lịch khi cửa sổ thấp | Cuộn riêng danh sách; lịch nhỏ không cuộn |
+
+## Kết quả triển khai
+
+- `month_grid`, `shift_month`, `shift_day_by_month` chuyển sang `dayflow_core::view` (date picker dùng lại).
+- `app/mini_month.rs` (state, `MiniMsg`), `ui/kit/mini_month.rs` (view thuần), `kit::metrics::mini`, icon chevron-up/down, `icon_button_sized`.
+- `FocusStop::{MiniPrev, MiniNext, MiniGrid, MiniToggle}` nằm đầu chuỗi Tab của `MAIN`; `FocusStop::main_ids(collapsed)` bỏ lưới khi thu gọn. Mũi tên và PageUp/PageDown chỉ bị lịch nhỏ chặn khi vòng focus phím đang hiện ở khối đó (click rồi bấm mũi tên vẫn điều hướng lưới chính).
+- Danh sách Lịch bọc `scrollable`; vạch ngăn `border_muted`.
+- Đã chụp headless (Xvfb + Radicale) ở 1440×900: khớp `MiniWeek`; còn lại thử trên Windows: sidebar 200px (tiêu đề 14px), 960×640 nhiều lịch, dark, scale 125–150%, Plan mode mờ.

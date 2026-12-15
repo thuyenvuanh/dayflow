@@ -101,6 +101,26 @@ pub fn divider_h<'a, M: 'a>() -> iced::Element<'a, M> {
         .into()
 }
 
+/// 1px horizontal divider in `borderColor-muted`, inset by the sidebar padding.
+pub fn divider_muted_h<'a, M: 'a>() -> iced::Element<'a, M> {
+    container(
+        container(iced::widget::column![])
+            .width(iced::Length::Fill)
+            .height(1)
+            .style(|theme: &Theme| container::Style {
+                background: Some(Background::Color(tokens(theme).border_muted)),
+                ..container::Style::default()
+            }),
+    )
+    .padding(iced::Padding {
+        top: 0.0,
+        bottom: 0.0,
+        left: super::metrics::SPACE_4,
+        right: super::metrics::SPACE_4,
+    })
+    .into()
+}
+
 /// `fgColor-attention` text (travel warnings).
 pub fn attention(theme: &Theme) -> text::Style {
     text::Style {

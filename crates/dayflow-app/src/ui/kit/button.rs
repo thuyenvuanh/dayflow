@@ -337,6 +337,27 @@ pub fn icon_button_with<'a, M: Clone + 'a>(
     variant: Variant,
     force: Option<Force>,
 ) -> Element<'a, M> {
+    icon_button_sized(
+        icon_,
+        label,
+        on_press,
+        focused,
+        variant,
+        force,
+        CONTROL_MEDIUM,
+    )
+}
+
+/// [`icon_button_with`] with a custom square size (the mini month uses 28).
+pub fn icon_button_sized<'a, M: Clone + 'a>(
+    icon_: Icon,
+    label: &'a str,
+    on_press: Option<M>,
+    focused: bool,
+    variant: Variant,
+    force: Option<Force>,
+    size: f32,
+) -> Element<'a, M> {
     let disabled = on_press.is_none();
     let glyph = icon(icon_, 16.0, Color::BLACK).style(move |theme: &Theme, _| {
         let status = if disabled {
@@ -349,8 +370,8 @@ pub fn icon_button_with<'a, M: Clone + 'a>(
         }
     });
     let b = button(container(glyph).center(Length::Fill))
-        .width(CONTROL_MEDIUM)
-        .height(CONTROL_MEDIUM)
+        .width(size)
+        .height(size)
         .padding(0)
         .style(move |theme, status| {
             style_for(

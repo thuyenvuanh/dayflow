@@ -2,6 +2,7 @@
 
 mod drag;
 mod edit;
+pub mod mini_month;
 mod notify;
 pub mod plan;
 pub mod settings;
@@ -44,6 +45,7 @@ use crate::write_driver::Writes;
 use dayflow_core::ThemePref;
 
 pub use edit::{Modal, ModalMsg, write_blocker};
+pub use mini_month::{MiniMsg, MiniState};
 pub use plan::{PlanMsg, PlanState, plan_days};
 
 #[derive(Debug, Clone)]
@@ -80,6 +82,8 @@ pub enum Message {
     SidebarDragMove(f32),
     SidebarDragEnd,
     SidebarReset,
+    /// UI-12: the sidebar's mini month.
+    Mini(MiniMsg),
     Grid(GridMsg),
     Resized(iced::Size),
     /// UI-9: a caption button.
@@ -150,6 +154,11 @@ pub enum Message {
 /// Tab stops of the main screen, in order (PRP: sidebar -> gear -> header).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FocusStop {
+    /// UI-12 mini month: prev / next month, the day grid, collapse.
+    MiniPrev,
+    MiniNext,
+    MiniGrid,
+    MiniToggle,
     /// Sidebar: colour mode menu (P1-DARK).
     Theme,
     Gear,
@@ -173,7 +182,11 @@ pub enum FocusStop {
 
 impl FocusStop {
     /// Tab order of the week/day view.
-    pub const MAIN: [FocusStop; 11] = [
+    pub const MAIN: [FocusStop; 15] = [
+        FocusStop::MiniPrev,
+        FocusStop::MiniNext,
+        FocusStop::MiniGrid,
+        FocusStop::MiniToggle,
         FocusStop::Theme,
         FocusStop::Gear,
         FocusStop::Prev,
@@ -186,6 +199,15 @@ impl FocusStop {
         FocusStop::Refresh,
         FocusStop::Grid,
     ];
+    /// Tab order of the week/day view; the mini month's grid is skipped when
+    /// it is collapsed (UI-12).
+    pub fn main_ids(mini_collapsed: bool) -> Vec<&'static str> {
+        FocusStop::MAIN
+            .into_iter()
+            .filter(|s| !(mini_collapsed && *s == FocusStop::MiniGrid))
+            .map(FocusStop::id)
+            .collect()
+    }
     /// Tab order of Plan mode.
     pub const PLAN: [FocusStop; 5] = [
         FocusStop::PlanToday,
@@ -194,7 +216,11 @@ impl FocusStop {
         FocusStop::PlanDone,
         FocusStop::Grid,
     ];
-    pub const ALL: [FocusStop; 15] = [
+    pub const ALL: [FocusStop; 19] = [
+        FocusStop::MiniPrev,
+        FocusStop::MiniNext,
+        FocusStop::MiniGrid,
+        FocusStop::MiniToggle,
         FocusStop::Theme,
         FocusStop::Gear,
         FocusStop::Prev,
@@ -214,6 +240,10 @@ impl FocusStop {
 
     pub fn id(self) -> &'static str {
         match self {
+            FocusStop::MiniPrev => "mini-prev",
+            FocusStop::MiniNext => "mini-next",
+            FocusStop::MiniGrid => "mini-grid",
+            FocusStop::MiniToggle => "mini-toggle",
             FocusStop::Theme => "theme",
             FocusStop::Gear => "gear",
             FocusStop::Prev => "prev",
@@ -234,6 +264,10 @@ impl FocusStop {
 
     fn message(self) -> Message {
         match self {
+            FocusStop::MiniPrev => Message::Mini(MiniMsg::Month(false)),
+            FocusStop::MiniNext => Message::Mini(MiniMsg::Month(true)),
+            FocusStop::MiniGrid => Message::Mini(MiniMsg::Activate),
+            FocusStop::MiniToggle => Message::Mini(MiniMsg::Toggle),
             FocusStop::Theme => Message::ThemeMenu,
             FocusStop::Gear => Message::OpenSettings,
             FocusStop::Prev => Message::Prev,
@@ -313,6 +347,8 @@ pub struct MainState {
     pub sidebar_drag: Option<sidebar::SidebarDrag>,
     /// UI-11: the Settings dialog is open.
     pub settings: Option<Box<settings::SettingsState>>,
+    /// UI-12: month shown in the sidebar and its keyboard cursor.
+    pub mini: MiniState,
 }
 
 pub struct Dayflow {
@@ -512,7 +548,13 @@ impl Dayflow {
             theme_menu: None,
             sidebar_drag: None,
             settings: None,
+            mini: MiniState::new(anchor, self.today),
         }));
+        if self.config.ui.mini_month_collapsed
+            && let Screen::Main(m) = &mut self.screen
+        {
+            m.focus.set_items(&FocusStop::main_ids(true));
+        }
         self.check_reminder();
         task
     }
@@ -681,6 +723,7 @@ impl Dayflow {
                     | Message::ThemeMenu
                     | Message::ToggleCalendar(_)
                     | Message::Plan(_)
+                    | Message::Mini(_)
             )
         {
             return Task::none();
@@ -708,12 +751,29 @@ impl Dayflow {
                         }
                         return Task::none();
                     }
+                    if m.focus.ring("mini-grid") && m.plan.is_none() {
+                        return self.update(Message::Mini(MiniMsg::Arrow(dx, dy)));
+                    }
                     if dy == 0 {
                         return self.update(if dx < 0 { Message::Prev } else { Message::Next });
                     }
                 }
             }
             Message::Page(forward) => {
+                if let Screen::Main(m) = &self.screen
+                    && m.modal.is_none()
+                    && m.form.is_none()
+                    && m.plan.is_none()
+                    && let Some(id) = ["mini-prev", "mini-next", "mini-grid", "mini-toggle"]
+                        .into_iter()
+                        .find(|id| m.focus.ring(id))
+                {
+                    let task = self.update(Message::Mini(MiniMsg::Month(forward)));
+                    if let Screen::Main(m) = &mut self.screen {
+                        m.focus.refocus_visible(id);
+                    }
+                    return task;
+                }
                 if let Screen::Main(m) = &mut self.screen
                     && m.modal.is_none()
                     && let Some(f) = m.form.as_mut()
@@ -869,6 +929,7 @@ impl Dayflow {
                     return self.save_config();
                 }
             }
+            Message::Mini(msg) => return self.update_mini(msg),
             Message::SidebarReset => {
                 if let Screen::Main(m) = &mut self.screen {
                     m.sidebar_drag = None;
@@ -1169,6 +1230,7 @@ impl Dayflow {
     /// The anchor or view changed: new range for sync, new layout.
     fn after_navigation(&mut self) -> Task<Message> {
         let tz = self.zone.tz;
+        let today = self.today;
         let view = self.config.ui.view;
         let (collapsed, n) = (
             self.config.ui.plan_today_collapsed,
@@ -1184,6 +1246,7 @@ impl Dayflow {
         m.popover = None;
         m.selected = None;
         m.expanded = false;
+        m.mini.sync(m.anchor, today);
         let actions = m.sync.set_view(time_range(&m.days, &tz));
         let task = sync_driver::run(actions, &m.client, Message::Sync);
         self.rebuild();

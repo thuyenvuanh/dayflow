@@ -199,6 +199,7 @@ impl Dayflow {
     }
 
     fn exit_plan(&mut self) -> Task<Message> {
+        let mini_collapsed = self.config.ui.mini_month_collapsed;
         let Screen::Main(m) = &mut self.screen else {
             return Task::none();
         };
@@ -212,7 +213,7 @@ impl Dayflow {
         m.gesture.cancel();
         m.last_point = None;
         m.anchor = p.saved_anchor;
-        m.focus = FocusChain::new(&FocusStop::MAIN.map(FocusStop::id));
+        m.focus = FocusChain::new(&FocusStop::main_ids(mini_collapsed));
         let nav = self.after_navigation();
         Task::batch([nav, self.scroll_to_default()])
     }

@@ -1,6 +1,6 @@
 //! What the user is looking at: day or week, and the time range it covers.
 
-use chrono::{DateTime, Datelike, Days, NaiveDate, NaiveTime, Utc};
+use chrono::{DateTime, Datelike, Days, Months, NaiveDate, NaiveTime, Utc};
 use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 
@@ -41,6 +41,34 @@ pub fn step(view: ViewKind, anchor: NaiveDate, forward: bool) -> NaiveDate {
     } else {
         anchor - Days::new(n)
     }
+}
+
+/// The 42 days (6 weeks, Monday first) shown for the month of `month`.
+pub fn month_grid(month: NaiveDate) -> Vec<NaiveDate> {
+    let first = month.with_day(1).unwrap_or(month);
+    let start = first - Days::new(u64::from(first.weekday().num_days_from_monday()));
+    (0..42).map(|i| start + Days::new(i)).collect()
+}
+
+/// First day of the month before / after `month`.
+pub fn shift_month(month: NaiveDate, forward: bool) -> NaiveDate {
+    let first = month.with_day(1).unwrap_or(month);
+    let moved = if forward {
+        first.checked_add_months(Months::new(1))
+    } else {
+        first.checked_sub_months(Months::new(1))
+    };
+    moved.unwrap_or(first)
+}
+
+/// Same day of the month `forward`/back one month, clamped (31/1 -> 28/2).
+pub fn shift_day_by_month(d: NaiveDate, forward: bool) -> NaiveDate {
+    let moved = if forward {
+        d.checked_add_months(Months::new(1))
+    } else {
+        d.checked_sub_months(Months::new(1))
+    };
+    moved.unwrap_or(d)
 }
 
 /// `[00:00 of the first day, 00:00 after the last day)` in `tz`, as UTC.
@@ -136,5 +164,44 @@ mod tests {
         })
         .unwrap();
         assert_eq!(s.trim(), "view = \"day\"");
+    }
+    #[test]
+    fn month_grid_starts_on_monday() {
+        // November 2026 starts on a Sunday: six days of October come first.
+        let g = month_grid(d(2026, 11, 17));
+        assert_eq!(g.len(), 42);
+        assert_eq!(g[0], d(2026, 10, 26));
+        assert_eq!(g[6], d(2026, 11, 1));
+        assert_eq!(g[41], d(2026, 12, 6));
+        // February 2028 (leap year) starts on a Tuesday.
+        let g = month_grid(d(2028, 2, 1));
+        assert_eq!(g[0], d(2028, 1, 31));
+        assert!(g.contains(&d(2028, 2, 29)));
+    }
+
+    #[test]
+    fn month_steps() {
+        assert_eq!(shift_month(d(2026, 12, 31), true), d(2027, 1, 1));
+        assert_eq!(shift_month(d(2026, 1, 15), false), d(2025, 12, 1));
+        assert_eq!(shift_day_by_month(d(2026, 1, 31), true), d(2026, 2, 28));
+    }
+
+    #[test]
+    fn month_grid_edges() {
+        // December 2026 starts on a Tuesday and has 31 days.
+        let g = month_grid(d(2026, 12, 15));
+        assert_eq!(g[0], d(2026, 11, 30));
+        assert_eq!(g[41], d(2027, 1, 10));
+        // February 2027 (28 days) starts on a Monday: first row is all February.
+        let g = month_grid(d(2027, 2, 9));
+        assert_eq!(g[0], d(2027, 2, 1));
+        assert_eq!(g[41], d(2027, 3, 14));
+    }
+
+    #[test]
+    fn month_day_step_clamps() {
+        assert_eq!(shift_day_by_month(d(2026, 3, 31), false), d(2026, 2, 28));
+        assert_eq!(shift_day_by_month(d(2026, 12, 31), true), d(2027, 1, 31));
+        assert_eq!(shift_day_by_month(d(2024, 1, 31), true), d(2024, 2, 29));
     }
 }

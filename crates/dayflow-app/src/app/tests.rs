@@ -120,6 +120,7 @@ fn app() -> Dayflow {
             theme_menu: None,
             sidebar_drag: None,
             settings: None,
+            mini: MiniState::new(day(1), day(1)),
         })),
         spinner: kit::spinner::SpinnerClock::new(),
         tz_label: String::new(),
@@ -368,7 +369,7 @@ fn tab_walks_the_events_then_leaves_the_grid() {
     // Past the last event focus goes on (wraps to the sidebar), no trap.
     let _ = app.update(Message::Tab(false));
     assert!(main(&app).selected.is_none());
-    assert!(main(&app).focus.ring(FocusStop::Theme.id()));
+    assert!(main(&app).focus.ring(FocusStop::MiniPrev.id()));
     // Shift+Tab from the sidebar comes back to the last event.
     let _ = app.update(Message::Tab(true));
     assert_eq!(
@@ -926,4 +927,89 @@ fn the_dialog_cannot_open_over_a_form_or_in_plan_mode() {
     assert!(main(&app).form.is_some());
     let _ = app.update(Message::SettingsShortcut);
     assert!(!app.settings_open());
+}
+
+// UI-12 mini month
+
+fn d(y: i32, m: u32, day: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(y, m, day).expect("date")
+}
+
+#[test]
+fn mini_pick_jumps_and_keeps_the_view() {
+    let mut app = app();
+    let _ = app.update(Message::Mini(MiniMsg::Pick(d(2026, 10, 21))));
+    let m = main(&app);
+    assert_eq!(m.anchor, d(2026, 10, 21));
+    assert_eq!(app.config.ui.view, ViewKind::Week);
+    assert_eq!(m.days.first(), Some(&d(2026, 10, 19)));
+    assert_eq!(m.mini.month, d(2026, 10, 1));
+    // A day of the next month shown in the grid: the month follows.
+    let _ = app.update(Message::Mini(MiniMsg::Pick(d(2026, 11, 2))));
+    assert_eq!(main(&app).mini.month, d(2026, 11, 1));
+}
+
+#[test]
+fn mini_month_buttons_do_not_move_the_main_grid() {
+    let mut app = app();
+    let before = (main(&app).anchor, main(&app).days.clone());
+    let _ = app.update(Message::Mini(MiniMsg::Month(true)));
+    assert_eq!(main(&app).mini.month, d(2026, 11, 1));
+    assert_eq!((main(&app).anchor, main(&app).days.clone()), before);
+    // The anchor moving pulls the month back.
+    let _ = app.update(Message::Next);
+    assert_eq!(main(&app).mini.month, d(2026, 10, 1));
+}
+
+#[test]
+fn mini_arrows_move_the_cursor_and_enter_picks_it() {
+    let mut app = app();
+    main_mut(&mut app).focus.refocus_visible("mini-grid");
+    let anchor = main(&app).anchor;
+    let _ = app.update(Message::Arrow(1, 0));
+    let _ = app.update(Message::Arrow(0, 1));
+    assert_eq!(main(&app).mini.cursor, anchor + chrono::Days::new(8));
+    assert_eq!(main(&app).anchor, anchor, "arrows only browse");
+    let _ = app.update(Message::Activate);
+    assert_eq!(main(&app).anchor, anchor + chrono::Days::new(8));
+}
+
+#[test]
+fn mini_page_keys_change_month_from_any_mini_stop() {
+    let mut app = app();
+    main_mut(&mut app).focus.refocus_visible("mini-next");
+    let _ = app.update(Message::Page(true));
+    assert_eq!(main(&app).mini.month, d(2026, 11, 1));
+    let _ = app.update(Message::Page(false));
+    assert_eq!(main(&app).mini.month, d(2026, 10, 1));
+}
+
+#[test]
+fn mini_month_is_inert_in_plan_mode() {
+    let mut app = app();
+    let _ = app.update(Message::Plan(PlanMsg::Toggle));
+    let (anchor, days, month) = (
+        main(&app).anchor,
+        main(&app).days.clone(),
+        main(&app).mini.month,
+    );
+    let _ = app.update(Message::Mini(MiniMsg::Pick(d(2026, 10, 21))));
+    let _ = app.update(Message::Mini(MiniMsg::Month(true)));
+    assert_eq!(main(&app).anchor, anchor);
+    assert_eq!(main(&app).days, days);
+    assert_eq!(main(&app).mini.month, month);
+}
+
+#[test]
+fn mini_collapse_is_saved_and_drops_the_grid_from_tab() {
+    let mut app = app();
+    let _ = app.update(Message::Mini(MiniMsg::Toggle));
+    assert!(app.config.ui.mini_month_collapsed);
+    assert!(!FocusStop::main_ids(true).contains(&"mini-grid"));
+    // Tab from the toggle skips the (hidden) grid on the way back.
+    main_mut(&mut app).focus.refocus_visible("mini-next");
+    let _ = app.update(Message::Tab(false));
+    assert_eq!(main(&app).focus.current(), Some("mini-toggle"));
+    let _ = app.update(Message::Mini(MiniMsg::Toggle));
+    assert!(!app.config.ui.mini_month_collapsed);
 }

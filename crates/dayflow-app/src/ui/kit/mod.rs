@@ -24,6 +24,7 @@ pub mod input;
 pub mod label;
 pub mod logo;
 pub mod metrics;
+pub mod mini_month;
 pub mod nav_list;
 pub mod notice;
 pub mod popover;

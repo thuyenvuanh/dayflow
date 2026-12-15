@@ -6,8 +6,8 @@ use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use chrono_tz::Tz;
 use dayflow_caldav::SyncStatus;
 use dayflow_core::ThemePref;
-use dayflow_core::view::ViewKind;
-use iced::widget::{column, container, mouse_area, row, space, stack};
+use dayflow_core::view::{self, ViewKind};
+use iced::widget::{column, container, mouse_area, row, scrollable, space, stack};
 use iced::{Element, Fill, Theme};
 
 use super::kit::Mode;
@@ -17,12 +17,13 @@ use super::kit::button::{GroupItem, button_group, button_with, icon_button};
 use super::kit::calendar::resolve_color;
 use super::kit::icon::{Icon, tinted};
 use super::kit::metrics::{self, grid as g};
+use super::kit::mini_month::{MiniMonth, Rings};
 use super::kit::segmented::{Segment, segmented};
 use super::kit::spinner::spinner;
 use super::kit::theme::tokens;
 use super::kit::window_controls::{Action, app_mark, drag_area, window_controls};
 use super::kit::{surface, tooltip, typography as ty};
-use crate::app::{Dayflow, FocusStop, MainState, Message};
+use crate::app::{Dayflow, FocusStop, MainState, Message, MiniMsg};
 
 /// "Tháng 12, 2026"; a week over two months: "Th 12 – Th 1, 2027"; a day: "T3, 8 Tháng 12, 2026".
 pub fn title_label(view: ViewKind, days: &[NaiveDate]) -> String {
@@ -195,17 +196,21 @@ pub fn sidebar<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
         Message::WindowDrag,
         Message::Caption(Action::ToggleMaximize),
     );
+    let calendars = column![
+        ty::small("Lịch").style(muted),
+        action_list::action_list(items),
+    ]
+    .spacing(metrics::SPACE_3)
+    .padding(iced::Padding {
+        top: metrics::SPACE_3,
+        bottom: metrics::SPACE_4,
+        ..iced::Padding::from(metrics::SPACE_4)
+    });
     let top = column![
         brand,
-        column![
-            ty::small("Lịch").style(muted),
-            action_list::action_list(items),
-        ]
-        .spacing(metrics::SPACE_3)
-        .padding(iced::Padding {
-            top: 0.0,
-            ..iced::Padding::from(metrics::SPACE_4)
-        }),
+        mini_month(app, m),
+        surface::divider_muted_h(),
+        scrollable(calendars).height(Fill),
     ];
 
     let status = status_line(app, m);
@@ -238,6 +243,43 @@ pub fn sidebar<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
         .width(app.sidebar_width())
         .height(Fill)
         .style(surface::panel)
+        .into()
+}
+
+/// UI-12: the month under the app name; faded in Plan mode.
+fn mini_month<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
+    let collapsed = app.config.ui.mini_month_collapsed;
+    let days = view::visible_days(app.config.ui.view, m.anchor);
+    let viewed = (
+        days.first().copied().unwrap_or(m.anchor),
+        days.last().copied().unwrap_or(m.anchor),
+    );
+    let block = MiniMonth {
+        month: m.mini.month,
+        days: view::month_grid(m.mini.month),
+        today: app.today,
+        viewed,
+        cursor: m.mini.cursor,
+        rings: Rings {
+            prev: app.main_ring(FocusStop::MiniPrev),
+            next: app.main_ring(FocusStop::MiniNext),
+            grid: app.main_ring(FocusStop::MiniGrid),
+            toggle: app.main_ring(FocusStop::MiniToggle),
+        },
+        collapsed,
+        dimmed: m.plan.is_some(),
+        width: app.sidebar_width() - 2.0 * metrics::SPACE_4,
+        on_pick: Box::new(|d| Message::Mini(MiniMsg::Pick(d))),
+        on_prev: Message::Mini(MiniMsg::Month(false)),
+        on_next: Message::Mini(MiniMsg::Month(true)),
+        on_toggle: Message::Mini(MiniMsg::Toggle),
+    };
+    container(Element::from(block))
+        .padding(iced::Padding {
+            top: 0.0,
+            bottom: metrics::SPACE_1,
+            ..iced::Padding::from(metrics::SPACE_4)
+        })
         .into()
 }
 
