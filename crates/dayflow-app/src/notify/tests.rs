@@ -71,7 +71,7 @@ fn toast_text() {
     let t = due(&meeting(""), at(14, 15, 0));
     assert_eq!(t.title, "Họp nhóm");
     assert_eq!(t.line1, "21:30 – 22:30 · Phòng 3");
-    assert_eq!(t.line2, "15 phút");
+    assert_eq!(t.line2, "Sau 15 phút nữa");
     // Late by a few minutes (catch-up).
     assert_eq!(
         due(&meeting(""), at(14, 31, 0)).line2,
@@ -83,7 +83,7 @@ fn toast_text() {
         &meeting("X-APPLE-TRAVEL-DURATION;VALUE=DURATION:PT45M\r\n"),
         at(14, 15, 0),
     );
-    assert_eq!(t.line2, "Cần đi lúc 20:45 · 15 phút");
+    assert_eq!(t.line2, "Cần đi lúc 20:45 · Sau 15 phút nữa");
 }
 
 #[test]

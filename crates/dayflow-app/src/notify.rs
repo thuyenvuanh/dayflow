@@ -86,7 +86,7 @@ pub fn default_notifier() -> Arc<dyn Notifier> {
     }
 }
 
-/// Time to the start as the toast shows it (`13 phút`, `1 ngày`): from one
+/// Time to the start as the toast shows it (`Sau 13 phút nữa`, `Sau 1 ngày nữa`): from one
 /// hour up it is rounded to the nearest 5 minutes, so `23 giờ 59` reads `1 ngày`.
 fn round_until(until: TimeDelta) -> TimeDelta {
     if until < TimeDelta::hours(1) {
@@ -123,7 +123,7 @@ pub fn toast_for(due: &DueAlarm, now: DateTime<Utc>, tz: &Tz) -> Toast {
             day.format("%d/%m").to_string()
         }
     } else if until >= TimeDelta::minutes(1) {
-        format_duration_vi(round_until(until))
+        format!("Sau {} nữa", format_duration_vi(round_until(until)))
     } else if until > TimeDelta::minutes(-1) {
         "Bây giờ".to_string()
     } else {
