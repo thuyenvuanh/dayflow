@@ -62,6 +62,21 @@ pub mod settings {
 }
 
 /// Week grid constants (drawn by `week-view`, defined here so they live with the tokens).
+/// UI-12 mini month (sidebar): fixed block height 244 open / 52 collapsed.
+pub mod mini {
+    pub const HEAD: f32 = 32.0;
+    pub const WEEKDAYS: f32 = 24.0;
+    pub const CELL: f32 = 28.0;
+    pub const TODAY_DOT: f32 = 24.0;
+    pub const TOGGLE: f32 = 20.0;
+    /// ‹ › buttons (IconButton small).
+    pub const BUTTON: f32 = 28.0;
+    /// Below this block width the title drops from 16 to 14px.
+    pub const NARROW: f32 = 180.0;
+    pub const NARROW_TITLE: f32 = 14.0;
+    pub const NARROW_TITLE_LINE: f32 = 20.0;
+}
+
 pub mod grid {
     pub const HOUR_HEIGHT: f32 = 48.0;
     pub const SNAP: f32 = 12.0;

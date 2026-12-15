@@ -78,6 +78,9 @@ pub struct UiState {
     /// UI-10: sidebar width in px; missing = default. Clamped by the app on use.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sidebar_width: Option<u16>,
+    /// UI-12: the sidebar's mini month is collapsed to its title row.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub mini_month_collapsed: bool,
     /// Last window bounds (`[ui.window]`); missing = first run, centred.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window: Option<WindowGeometry>,
@@ -296,6 +299,7 @@ mod tests {
                 plan_days: 3,
                 theme: ThemePref::Dark,
                 sidebar_width: Some(300),
+                mini_month_collapsed: true,
                 window: Some(WindowGeometry {
                     x: -1200,
                     y: 40,
@@ -316,5 +320,13 @@ mod tests {
         config.save(&path).unwrap();
         assert_eq!(AppConfig::load(&path).unwrap(), config);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn mini_month_collapsed_is_not_written_by_default() {
+        let text = toml::to_string(&AppConfig::default()).unwrap();
+        assert!(!text.contains("mini_month_collapsed"), "{text}");
+        let on: AppConfig = toml::from_str("[ui]\nmini_month_collapsed = true\n").unwrap();
+        assert!(on.ui.mini_month_collapsed);
     }
 }

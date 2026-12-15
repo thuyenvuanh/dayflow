@@ -9,6 +9,8 @@ pub enum Icon {
     Plus,
     ChevronLeft,
     ChevronRight,
+    ChevronUp,
+    ChevronDown,
     TriangleDown,
     Check,
     CheckCircle,
@@ -39,10 +41,12 @@ pub enum Icon {
 }
 
 impl Icon {
-    pub const ALL: [Icon; 29] = [
+    pub const ALL: [Icon; 31] = [
         Icon::Plus,
         Icon::ChevronLeft,
         Icon::ChevronRight,
+        Icon::ChevronUp,
+        Icon::ChevronDown,
         Icon::TriangleDown,
         Icon::Check,
         Icon::CheckCircle,
@@ -77,6 +81,8 @@ impl Icon {
             Icon::Plus => "plus",
             Icon::ChevronLeft => "chevron-left",
             Icon::ChevronRight => "chevron-right",
+            Icon::ChevronUp => "chevron-up",
+            Icon::ChevronDown => "chevron-down",
             Icon::TriangleDown => "triangle-down",
             Icon::Check => "check",
             Icon::CheckCircle => "check-circle",
@@ -111,6 +117,8 @@ impl Icon {
             Icon::Plus => include_bytes!("icons/plus.svg"),
             Icon::ChevronLeft => include_bytes!("icons/chevron-left.svg"),
             Icon::ChevronRight => include_bytes!("icons/chevron-right.svg"),
+            Icon::ChevronUp => include_bytes!("icons/chevron-up.svg"),
+            Icon::ChevronDown => include_bytes!("icons/chevron-down.svg"),
             Icon::TriangleDown => include_bytes!("icons/triangle-down.svg"),
             Icon::Check => include_bytes!("icons/check.svg"),
             Icon::CheckCircle => include_bytes!("icons/check-circle.svg"),

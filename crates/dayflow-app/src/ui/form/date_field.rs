@@ -1,6 +1,6 @@
 //! UI-6: the date field. Typed by hand or picked in a small month calendar.
 
-use chrono::{Datelike, Days, Months, NaiveDate};
+use chrono::{Datelike, NaiveDate};
 
 use crate::ui::grid::paint::weekday_label;
 
@@ -42,33 +42,7 @@ pub fn parse_date(input: &str, default_year: i32) -> Option<NaiveDate> {
     NaiveDate::from_ymd_opt(year, month, day)
 }
 
-/// The 42 days (6 weeks, Monday first) shown for the month of `month`.
-pub fn month_grid(month: NaiveDate) -> Vec<NaiveDate> {
-    let first = month.with_day(1).unwrap_or(month);
-    let start = first - Days::new(u64::from(first.weekday().num_days_from_monday()));
-    (0..42).map(|i| start + Days::new(i)).collect()
-}
-
-/// First day of the month before / after `month`.
-pub fn shift_month(month: NaiveDate, forward: bool) -> NaiveDate {
-    let first = month.with_day(1).unwrap_or(month);
-    let moved = if forward {
-        first.checked_add_months(Months::new(1))
-    } else {
-        first.checked_sub_months(Months::new(1))
-    };
-    moved.unwrap_or(first)
-}
-
-/// Same day of the month `forward`/back one month, clamped (31/1 -> 28/2).
-pub fn shift_day_by_month(d: NaiveDate, forward: bool) -> NaiveDate {
-    let moved = if forward {
-        d.checked_add_months(Months::new(1))
-    } else {
-        d.checked_sub_months(Months::new(1))
-    };
-    moved.unwrap_or(d)
-}
+pub use dayflow_core::view::{month_grid, shift_day_by_month, shift_month};
 
 #[cfg(test)]
 mod tests {
@@ -110,26 +84,5 @@ mod tests {
         ] {
             assert_eq!(parse_date(s, 2026), None, "{s}");
         }
-    }
-
-    #[test]
-    fn month_grid_starts_on_monday() {
-        // November 2026 starts on a Sunday: six days of October come first.
-        let g = month_grid(d(2026, 11, 17));
-        assert_eq!(g.len(), 42);
-        assert_eq!(g[0], d(2026, 10, 26));
-        assert_eq!(g[6], d(2026, 11, 1));
-        assert_eq!(g[41], d(2026, 12, 6));
-        // February 2028 (leap year) starts on a Tuesday.
-        let g = month_grid(d(2028, 2, 1));
-        assert_eq!(g[0], d(2028, 1, 31));
-        assert!(g.contains(&d(2028, 2, 29)));
-    }
-
-    #[test]
-    fn month_steps() {
-        assert_eq!(shift_month(d(2026, 12, 31), true), d(2027, 1, 1));
-        assert_eq!(shift_month(d(2026, 1, 15), false), d(2025, 12, 1));
-        assert_eq!(shift_day_by_month(d(2026, 1, 31), true), d(2026, 2, 28));
     }
 }
