@@ -79,7 +79,7 @@ enabled = true          # tắt hẳn toast trên máy này
 catch_up_minutes = 15   # 0 = không bù alarm lỡ
 ```
 
-- UI: **chưa có công tắc trong app** (owner 2026-12-13: công tắc phải nằm trong màn Settings, mà app chưa có; làm ở một feature riêng). Trong lúc chờ, tắt bằng `[notify] enabled = false` trong `config.toml` (ghi vào README). Khi màn Settings làm xong sẽ thêm công tắc ở đó.
+- UI (cập nhật 2026-12-15: công tắc đã có trong Settings > Thông báo và khởi động, áp dụng ngay): ~~chưa có công tắc trong app~~ (owner 2026-12-13: công tắc phải nằm trong màn Settings, mà app chưa có; làm ở một feature riêng). Trong lúc chờ, tắt bằng `[notify] enabled = false` trong `config.toml` (ghi vào README). Khi màn Settings làm xong sẽ thêm công tắc ở đó.
 
 ### Chạy nền (PR B)
 

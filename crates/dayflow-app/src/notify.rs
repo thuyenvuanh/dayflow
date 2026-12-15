@@ -68,6 +68,12 @@ pub fn start_tray() -> bool {
     }
 }
 
+/// Removes the tray icon (notifications switched off in Settings).
+pub fn stop_tray() {
+    #[cfg(windows)]
+    crate::tray_win::destroy();
+}
+
 /// The notifier of this platform.
 pub fn default_notifier() -> Arc<dyn Notifier> {
     #[cfg(windows)]

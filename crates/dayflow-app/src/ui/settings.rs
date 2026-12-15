@@ -12,7 +12,6 @@ use super::kit::button::button_with;
 use super::kit::focus::FocusChain;
 use super::kit::icon::Icon;
 use super::kit::input::{field_error, text_field};
-use super::kit::label::{Tone, label};
 use super::kit::metrics::settings as sm;
 use super::kit::nav_list::{NavItem, nav_list};
 use super::kit::segmented::{Segment, segmented};
@@ -51,7 +50,7 @@ pub fn view<'a>(app: &'a Dayflow, s: &'a SettingsState) -> Element<'a, Message> 
     let body = match s.section {
         Section::Appearance => appearance(app, s),
         Section::Plan => plan(app, s),
-        Section::Startup => startup(s),
+        Section::Startup => startup(app, s),
         Section::Account => account(app, s),
     };
     let footer = row![
@@ -333,7 +332,7 @@ fn plan<'a>(app: &'a Dayflow, s: &'a SettingsState) -> Element<'a, Message> {
 
 // ---- Thông báo và khởi động -----------------------------------------------
 
-fn startup<'a>(s: &'a SettingsState) -> Element<'a, Message> {
+fn startup<'a>(app: &'a Dayflow, s: &'a SettingsState) -> Element<'a, Message> {
     let on = s.autostart.unwrap_or(false);
     let mut control = column![toggle(
         on,
@@ -362,13 +361,12 @@ fn startup<'a>(s: &'a SettingsState) -> Element<'a, Message> {
         "Thông báo",
         vec![setting(
             "Thông báo nhắc nhở",
-            hint("Hiện thông báo Windows trước giờ hẹn. Đang làm, chưa bật được."),
-            row![
-                label("Sắp có", Tone::Default),
-                toggle::<Message>(false, None, false)
-            ]
-            .spacing(12)
-            .align_y(iced::Center),
+            hint("Hiện thông báo Windows trước giờ hẹn."),
+            toggle(
+                app.config.notify.enabled,
+                Some(msg(Msg::NotifyToggle)),
+                s.focus.ring(ids::NOTIFY),
+            ),
         )],
     );
     sections(vec![startup, notify])

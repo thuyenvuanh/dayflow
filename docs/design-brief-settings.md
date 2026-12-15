@@ -148,4 +148,4 @@ giữa các hàng). Chân: nút **Đóng** (bên phải).
   tái dùng. Màu/px chỉ trong `ui/kit/` (quy ước), view chỉ ghép component.
 - Dialog hiện cap `max_height 760`, cửa sổ tối thiểu 640 → chân phải cố định
   (DE006).
-- "Sắp có" của thông báo: thay bằng hàng thật khi PRP `notifications` ra.
+- ~~"Sắp có" của thông báo~~: đã thay bằng công tắc thật (2026-12-15).
