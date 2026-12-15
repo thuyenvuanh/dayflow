@@ -151,7 +151,7 @@ dùng kit có sẵn cho phần còn lại.
 |---|---|
 | Dòng 1 | Tên event; rỗng → `(Không có tiêu đề)` |
 | Dòng 2 | `14:30 – 15:30 · Phòng họp 3` (không địa điểm: bỏ phần sau `·`); cả ngày → `Cả ngày` |
-| Dòng 3 | `Sau 15 phút` / `Bây giờ` / `Đã bắt đầu 3 phút trước`; có travel: `Cần đi lúc 14:00 · Sau 45 phút` |
+| Dòng 3 | `15 phút` / `1 ngày` (từ 1 giờ làm tròn 5 phút, `23 giờ 59` → `1 ngày`; bỏ chữ "Sau", owner 2026-12-15) / `Bây giờ` / `Đã bắt đầu 3 phút trước`; có travel: `Cần đi lúc 14:00 · 45 phút` |
 | Lỗi hiện toast (log + banner nhỏ) | `Không hiện được thông báo. Kiểm tra Windows ▸ Thông báo.` |
 
 ## Kết quả triển khai
