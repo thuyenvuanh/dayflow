@@ -68,6 +68,12 @@ pub fn start_tray() -> bool {
     }
 }
 
+/// Removes the tray icon (notifications switched off in Settings).
+pub fn stop_tray() {
+    #[cfg(windows)]
+    crate::tray_win::destroy();
+}
+
 /// The notifier of this platform.
 pub fn default_notifier() -> Arc<dyn Notifier> {
     #[cfg(windows)]
@@ -78,6 +84,16 @@ pub fn default_notifier() -> Arc<dyn Notifier> {
     {
         Arc::new(NullNotifier)
     }
+}
+
+/// Time to the start as the toast shows it (`Sau 13 phút nữa`, `Sau 1 ngày nữa`): from one
+/// hour up it is rounded to the nearest 5 minutes, so `23 giờ 59` reads `1 ngày`.
+fn round_until(until: TimeDelta) -> TimeDelta {
+    if until < TimeDelta::hours(1) {
+        return until;
+    }
+    let step = 5 * 60;
+    TimeDelta::seconds((until.num_seconds() + step / 2) / step * step)
 }
 
 /// Text of one toast (ux-copy of the PRP).
@@ -107,7 +123,7 @@ pub fn toast_for(due: &DueAlarm, now: DateTime<Utc>, tz: &Tz) -> Toast {
             day.format("%d/%m").to_string()
         }
     } else if until >= TimeDelta::minutes(1) {
-        format!("Sau {}", format_duration_vi(until))
+        format!("Sau {} nữa", format_duration_vi(round_until(until)))
     } else if until > TimeDelta::minutes(-1) {
         "Bây giờ".to_string()
     } else {

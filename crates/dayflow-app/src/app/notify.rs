@@ -35,6 +35,20 @@ pub fn clicks() -> impl Stream<Item = Message> {
 }
 
 impl Dayflow {
+    /// Applies `[notify] enabled` at once (Settings toggle): the 15s tick is a
+    /// subscription that follows the flag; the tray icon is created or removed.
+    pub(super) fn apply_notify_enabled(&mut self) {
+        if self.config.notify.enabled {
+            if !self.tray_ok
+                && self.config.notify.close_behavior != dayflow_core::CloseBehavior::Quit
+            {
+                self.tray_ok = crate::notify::start_tray();
+            }
+        } else if self.tray_ok {
+            crate::notify::stop_tray();
+            self.tray_ok = false;
+        }
+    }
     /// Every 15 seconds: refetch when due, then show what is due.
     pub(super) fn notify_tick(&mut self) -> Task<Message> {
         if !self.config.notify.enabled {

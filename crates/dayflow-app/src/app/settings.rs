@@ -71,6 +71,7 @@ pub enum Msg {
     ReminderIdle(u64),
     ReminderSubmit,
     AutostartToggle,
+    NotifyToggle,
     EditAccount,
     AskForget,
     ForgetCancel,
@@ -115,6 +116,7 @@ pub mod ids {
     pub const REMINDER: FocusId = "s-reminder";
     pub const REMINDER_TIME: FocusId = "s-reminder-time";
     pub const AUTOSTART: FocusId = "s-autostart";
+    pub const NOTIFY: FocusId = "s-notify";
     pub const EDIT_ACCOUNT: FocusId = "s-edit-account";
     pub const FORGET: FocusId = "s-forget";
     pub const CLOSE: FocusId = "s-close";
@@ -215,7 +217,7 @@ pub fn focus_items(
                 v.push(ids::REMINDER_TIME);
             }
         }
-        Section::Startup => v.push(ids::AUTOSTART),
+        Section::Startup => v.extend([ids::AUTOSTART, ids::NOTIFY]),
         Section::Account => {
             v.push(ids::EDIT_ACCOUNT);
             if s.password_saved {
@@ -493,6 +495,11 @@ impl Dayflow {
                 }
                 Task::none()
             }
+            Msg::NotifyToggle => {
+                self.config.notify.enabled = !self.config.notify.enabled;
+                self.apply_notify_enabled();
+                self.save_config()
+            }
             Msg::EditAccount => return self.edit_account(),
             Msg::AskForget => {
                 if let Some(s) = self.settings_mut() {
@@ -693,6 +700,7 @@ impl Dayflow {
             i if i == ids::TZ_SYSTEM => Msg::TzPick(None),
             i if i == ids::REMINDER => Msg::ReminderToggle,
             i if i == ids::AUTOSTART => Msg::AutostartToggle,
+            i if i == ids::NOTIFY => Msg::NotifyToggle,
             i if i == ids::EDIT_ACCOUNT => Msg::EditAccount,
             i if i == ids::FORGET => Msg::AskForget,
             i if i == ids::CLOSE || i == ids::X => Msg::Close,

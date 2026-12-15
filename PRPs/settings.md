@@ -128,7 +128,7 @@ Theo design v3 (`Settings.dc.html`, `SettingsStates.dc.html`, `SettingsSpec.dc.h
 - Múi giờ áp dụng ngay (`set_timezone` → `after_navigation`, không khởi động lại); danh sách có ô lọc theo từ, kết quả chứa nguyên cụm gõ lên trước.
 - Giờ nhắc: chỉ ghi giá trị hợp lệ; lỗi báo sau 500ms ngừng gõ, khi Enter hoặc rời ô; tắt công tắc giữ lại chữ để bật lại.
 - Tự chạy: đọc registry mỗi lần mở dialog, ghi lại đúng chuỗi của bộ cài, đọc ngược sau khi ghi, tôn trọng "tắt" của Task Manager (`StartupApproved`); lỗi ghi hiện trong hàng.
-- Hàng "Thông báo nhắc nhở" vẽ ở trạng thái "Sắp có" (khoá), đúng design.
+- Hàng "Thông báo nhắc nhở" ban đầu vẽ "Sắp có" (khoá); đã thành công tắc thật `[notify] enabled` (2026-12-15, áp dụng ngay: tick thông báo theo cờ, tray tạo/gỡ ngay; tắt thì đóng cửa sổ = thoát).
 
 Lệch so với PRP/design, chủ ý:
 
@@ -142,6 +142,6 @@ Lệch so với PRP/design, chủ ý:
 1. `Ctrl+,` và bánh răng mở/đóng; `Esc`, ✕, bấm nền cũng đóng; focus về bánh răng.
 2. Giao diện: đổi Theo Windows/Sáng/Tối (nút phải đổi ngay); "Đặt lại" sidebar sau khi kéo; chọn múi giờ khác (giờ trên lưới nhảy đúng, header đổi nhãn GMT), gõ lọc, ↑/↓/Enter; "Dùng múi giờ của máy".
 3. Lên kế hoạch: bật/tắt, gõ giờ sai (báo lỗi) và đúng (`config.toml` đổi); đóng/mở lại app.
-4. Khởi động: bật rồi mở Task Manager > Khởi động (thấy Dayflow, lệnh có `--minimized`); tắt trong Task Manager rồi mở lại dialog (công tắc phải Tắt); bật lại; khởi động lại Windows; sau gỡ cài đặt khoá `Run` bị dọn.
+4. Khởi động và thông báo: bật rồi mở Task Manager > Khởi động (thấy Dayflow, lệnh có `--minimized`); tắt trong Task Manager rồi mở lại dialog (công tắc phải Tắt); bật lại; khởi động lại Windows; sau gỡ cài đặt khoá `Run` bị dọn. Công tắc "Thông báo nhắc nhở": tắt → icon tray biến mất, đóng cửa sổ thì thoát, không có toast; bật lại → tray hiện lại, toast tới hẹn.
 5. Tài khoản: thông tin đúng, mật khẩu "Đã lưu"; "Sửa kết nối…" rồi Huỷ về lại lịch; "Quên mật khẩu đã lưu" → xác nhận → màn Thiết lập hỏi lại mật khẩu.
 6. Chỉ bàn phím (Tab/Shift+Tab, mũi tên, Space/Enter); 125–150% scale; cửa sổ 960×640 (nội dung cuộn, chân cố định); light + dark.
