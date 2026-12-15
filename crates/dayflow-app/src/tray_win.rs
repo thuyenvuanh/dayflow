@@ -55,3 +55,8 @@ pub fn create() -> Result<(), String> {
     TRAY.with(|t| *t.borrow_mut() = Some(tray));
     Ok(())
 }
+
+/// Drops the tray icon, which removes it from the notification area.
+pub fn destroy() {
+    TRAY.with(|t| *t.borrow_mut() = None);
+}

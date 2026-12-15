@@ -855,6 +855,20 @@ fn autostart_failure_shows_the_real_state_and_a_message() {
     assert!(st(&app).autostart_error.is_some());
 }
 
+#[test]
+fn notify_toggle_flips_the_config_and_closing_follows() {
+    let mut app = app();
+    open_settings(&mut app);
+    assert!(app.config.notify.enabled);
+    app.tray_ok = true;
+    let _ = app.update(Message::Settings(S::NotifyToggle));
+    assert!(!app.config.notify.enabled);
+    assert!(!app.tray_ok, "tray is removed with the notifications");
+    // Off: closing the window quits instead of asking about the tray.
+    let _ = app.update(Message::Settings(S::NotifyToggle));
+    assert!(app.config.notify.enabled);
+}
+
 fn with_server(app: &mut Dayflow) {
     let server = ServerConfig {
         url: Url::parse("https://cal.example.com/alice/").expect("url"),

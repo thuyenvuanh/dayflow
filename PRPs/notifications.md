@@ -79,7 +79,7 @@ enabled = true          # tắt hẳn toast trên máy này
 catch_up_minutes = 15   # 0 = không bù alarm lỡ
 ```
 
-- UI: **chưa có công tắc trong app** (owner 2026-12-13: công tắc phải nằm trong màn Settings, mà app chưa có; làm ở một feature riêng). Trong lúc chờ, tắt bằng `[notify] enabled = false` trong `config.toml` (ghi vào README). Khi màn Settings làm xong sẽ thêm công tắc ở đó.
+- UI (cập nhật 2026-12-15: công tắc đã có trong Settings > Thông báo và khởi động, áp dụng ngay): ~~chưa có công tắc trong app~~ (owner 2026-12-13: công tắc phải nằm trong màn Settings, mà app chưa có; làm ở một feature riêng). Trong lúc chờ, tắt bằng `[notify] enabled = false` trong `config.toml` (ghi vào README). Khi màn Settings làm xong sẽ thêm công tắc ở đó.
 
 ### Chạy nền (PR B)
 
@@ -151,7 +151,7 @@ dùng kit có sẵn cho phần còn lại.
 |---|---|
 | Dòng 1 | Tên event; rỗng → `(Không có tiêu đề)` |
 | Dòng 2 | `14:30 – 15:30 · Phòng họp 3` (không địa điểm: bỏ phần sau `·`); cả ngày → `Cả ngày` |
-| Dòng 3 | `Sau 15 phút` / `Bây giờ` / `Đã bắt đầu 3 phút trước`; có travel: `Cần đi lúc 14:00 · Sau 45 phút` |
+| Dòng 3 | `Sau 15 phút nữa` / `Sau 1 ngày nữa` (từ 1 giờ làm tròn 5 phút, `23 giờ 59` → `1 ngày`; owner 2026-12-15 chốt giữ "Sau … nữa") / `Bây giờ` / `Đã bắt đầu 3 phút trước`; có travel: `Cần đi lúc 14:00 · Sau 45 phút nữa` |
 | Lỗi hiện toast (log + banner nhỏ) | `Không hiện được thông báo. Kiểm tra Windows ▸ Thông báo.` |
 
 ## Kết quả triển khai
