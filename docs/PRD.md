@@ -33,7 +33,7 @@ tác hơn thì tốt; tính năng tự lặp, tự điền, tự xếp thì đi 
 | Không làm | Lý do |
 |---|---|
 | Tạo chuỗi sự kiện lặp mới, sửa "tất cả các lần" | Đi ngược nguyên tắc lên kế hoạch có chủ đích; owner đã bỏ thói quen này |
-| View tháng | Không phục vụ việc xếp lịch theo giờ; iPhone đã có |
+| View tháng (lưới tháng có event) | Không phục vụ việc xếp lịch theo giờ; iPhone đã có. Lịch tháng **nhỏ** ở sidebar chỉ để chọn ngày (R9), không hiện event |
 | Todo (VTODO), mời họp/attendees | Owner không dùng; thêm độ phức tạp |
 | Tự tính travel time theo bản đồ | Cần API bản đồ; owner chỉ cần nhập tay |
 | Nhiều tài khoản, CardDAV, macOS/Linux | Một người dùng, một server, một máy Windows |
@@ -56,6 +56,10 @@ Theo thứ tự ưu tiên:
 
 7. (P1) Tôi muốn một màn hình chỉ có hôm nay và ngày mai, để buổi tối nhìn lại
    ngày đã qua rồi xếp việc cho mai mà không bị phân tâm.
+
+8. (P1) Tôi muốn một lịch tháng nhỏ ở sidebar, để nhảy tới một ngày bất kỳ
+   (tuần sau, tháng sau) chỉ bằng một cú click và biết tuần đang xem nằm ở đâu
+   trong tháng, mà không phải bấm mũi tên nhiều lần.
 
 Trường hợp biên: server không truy cập được (vẫn xem dữ liệu đã tải, báo rõ
 trạng thái); event bị sửa trên iPhone cùng lúc (xung đột ETag); lịch trống.
@@ -111,6 +115,20 @@ nhật `DTSTAMP` / `LAST-MODIFIED`. Ghi bằng `PUT` + `If-Match` ETag.
   hỗ trợ R3 tới R6), vào bằng phím tắt. Kéo event từ hôm nay sang mai = nhân
   bản. Hiện tổng thời gian đã xếp và tổng travel time. Sau đó: chuyển "ngày mai"
   / "3 ngày tới"; gợi ý mở Plan mode vào giờ cố định buổi tối (mặc định tắt).
+- **R9. Lịch tháng nhỏ ở sidebar** (owner yêu cầu 2026-12-15; feature `UI-12`).
+  Một lưới tháng thu nhỏ nằm trên danh sách lịch, chỉ để **điều hướng**:
+  - Hiện tháng, nút ‹ › đổi tháng; hàng thứ Hai..Chủ nhật (T2..CN), 6 hàng cố
+    định để sidebar không nhảy chiều cao; ngày ngoài tháng mờ hơn.
+  - Hôm nay: chấm tròn màu nhấn. Ngày/tuần đang xem trong lưới chính được tô
+    nền (tuần: cả hàng; ngày: một ô).
+  - Click một ngày → lưới chính chuyển tới ngày đó (giữ nguyên Ngày/Tuần).
+  - Tháng hiện trong lịch nhỏ theo ngày đang xem; owner đổi tháng bằng ‹ › thì
+    lịch nhỏ giữ tháng đó cho tới khi ngày đang xem đổi.
+  - Thu gọn/mở được (nhớ trong config); điều khiển được bằng phím.
+  - **Không** hiện event/chấm báo bận, không kéo thả event vào đây (xem câu hỏi
+    mở và P2).
+  - [ ] Click ngày ở tháng khác chuyển cả tháng lẫn lưới chính.
+  - [ ] Không làm tăng số lần gọi CalDAV (không tải dữ liệu cho tháng đang xem).
 - Bộ cài đặt (installer) và tự chạy cùng Windows (làm trước dark mode, owner
   chốt 2026-12-08).
 - Dark mode.
@@ -140,6 +158,10 @@ Owner tự theo dõi, không cần telemetry.
 | ~~Radicale có HTTPS không, URL dạng nào?~~ Có HTTPS, Radicale ở gốc domain riêng (2026-12-06) | Owner | Đã trả lời |
 | UI tiếng Việt hay tiếng Anh? | Owner | Không chặn |
 | Crate `icalendar` có giữ nguyên thuộc tính lạ khi parse/ghi không, hay phải tự patch dòng? | Engineering | Chặn R8 |
+
+Câu hỏi mở của R9 (mặc định đề xuất): có chấm báo ngày có event không (không,
+vì cần tải cả tháng; thêm sau nếu muốn); trong Plan mode lịch nhỏ làm gì (mờ,
+không bấm); cuối tuần có tô khác không (không).
 
 ## 8. Lộ trình
 
