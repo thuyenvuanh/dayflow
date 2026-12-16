@@ -71,6 +71,7 @@ pub enum Msg {
     ReminderIdle(u64),
     ReminderSubmit,
     AutostartToggle,
+    AutostartMinimizedToggle,
     NotifyToggle,
     EditAccount,
     AskForget,
@@ -98,6 +99,8 @@ pub struct SettingsState {
     reminder_seq: u64,
     /// `None` while the registry could not be read.
     pub autostart: Option<bool>,
+    /// Sign-in launch opens the window minimized (remembered while autostart is off).
+    pub autostart_minimized: bool,
     pub autostart_error: Option<String>,
     pub password_saved: bool,
     pub confirm_forget: bool,
@@ -116,6 +119,7 @@ pub mod ids {
     pub const REMINDER: FocusId = "s-reminder";
     pub const REMINDER_TIME: FocusId = "s-reminder-time";
     pub const AUTOSTART: FocusId = "s-autostart";
+    pub const AUTOSTART_MIN: FocusId = "s-autostart-min";
     pub const NOTIFY: FocusId = "s-notify";
     pub const EDIT_ACCOUNT: FocusId = "s-edit-account";
     pub const FORGET: FocusId = "s-forget";
@@ -138,6 +142,7 @@ impl SettingsState {
     fn new(
         reminder: Option<&str>,
         autostart: Option<bool>,
+        autostart_minimized: bool,
         password_saved: bool,
         system_zone: String,
     ) -> Self {
@@ -149,6 +154,7 @@ impl SettingsState {
             reminder_error: false,
             reminder_seq: 0,
             autostart,
+            autostart_minimized,
             autostart_error: None,
             password_saved,
             confirm_forget: false,
@@ -217,7 +223,13 @@ pub fn focus_items(
                 v.push(ids::REMINDER_TIME);
             }
         }
-        Section::Startup => v.extend([ids::AUTOSTART, ids::NOTIFY]),
+        Section::Startup => {
+            v.push(ids::AUTOSTART);
+            if s.autostart == Some(true) {
+                v.push(ids::AUTOSTART_MIN);
+            }
+            v.push(ids::NOTIFY);
+        }
         Section::Account => {
             v.push(ids::EDIT_ACCOUNT);
             if s.password_saved {
@@ -277,6 +289,10 @@ impl Dayflow {
                 None
             }
         };
+        let minimized = autostart::is_minimized(self.autostart.as_ref())
+            .ok()
+            .flatten()
+            .unwrap_or(true);
         let system = localtz::detect(None);
         let system_zone = if system.fallback {
             "UTC".to_owned()
@@ -286,6 +302,7 @@ impl Dayflow {
         let mut state = SettingsState::new(
             self.config.plan.reminder.as_deref(),
             enabled,
+            minimized,
             saved,
             system_zone,
         );
@@ -476,8 +493,13 @@ impl Dayflow {
                     .settings_mut()
                     .and_then(|s| s.autostart)
                     .unwrap_or(false);
-                let result = std::env::current_exe()
-                    .and_then(|exe| autostart::set_enabled(self.autostart.as_ref(), &exe, want));
+                let minimized = self
+                    .settings_mut()
+                    .map(|s| s.autostart_minimized)
+                    .unwrap_or(true);
+                let result = std::env::current_exe().and_then(|exe| {
+                    autostart::set_enabled(self.autostart.as_ref(), &exe, want, minimized)
+                });
                 // The registry is the truth: read it back instead of trusting `want`.
                 let now = autostart::is_enabled(self.autostart.as_ref()).ok();
                 if let Some(s) = self.settings_mut() {
@@ -492,6 +514,26 @@ impl Dayflow {
                             )
                         }
                     };
+                }
+                Task::none()
+            }
+            Msg::AutostartMinimizedToggle => {
+                let want = !self
+                    .settings_mut()
+                    .map(|s| s.autostart_minimized)
+                    .unwrap_or(true);
+                let result = std::env::current_exe()
+                    .and_then(|exe| autostart::set_minimized(self.autostart.as_ref(), &exe, want));
+                let now = autostart::is_minimized(self.autostart.as_ref())
+                    .ok()
+                    .flatten()
+                    .unwrap_or(want);
+                if let Some(s) = self.settings_mut() {
+                    s.autostart_minimized = now;
+                    s.autostart_error = result.err().map(|e| {
+                        tracing::warn!("autostart: {e}");
+                        "Không ghi được vào Windows. Thử lại hoặc đổi trong Task Manager.".into()
+                    });
                 }
                 Task::none()
             }
@@ -700,6 +742,7 @@ impl Dayflow {
             i if i == ids::TZ_SYSTEM => Msg::TzPick(None),
             i if i == ids::REMINDER => Msg::ReminderToggle,
             i if i == ids::AUTOSTART => Msg::AutostartToggle,
+            i if i == ids::AUTOSTART_MIN => Msg::AutostartMinimizedToggle,
             i if i == ids::NOTIFY => Msg::NotifyToggle,
             i if i == ids::EDIT_ACCOUNT => Msg::EditAccount,
             i if i == ids::FORGET => Msg::AskForget,
@@ -741,7 +784,7 @@ mod tests {
 
     #[test]
     fn tab_stops_follow_what_is_on_screen() {
-        let mut s = SettingsState::new(None, Some(false), false, "UTC".into());
+        let mut s = SettingsState::new(None, Some(false), true, false, "UTC".into());
         assert_eq!(
             focus_items(&s, false, false, false),
             [ids::NAV, ids::THEME, ids::TZ, ids::CLOSE, ids::X]

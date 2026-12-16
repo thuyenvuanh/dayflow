@@ -25,9 +25,29 @@ pub trait RunKey {
     fn clear_disabled(&self) -> io::Result<()>;
 }
 
-/// `"C:\...\dayflow.exe" --minimized`, the same text the installer writes.
-pub fn command_for(exe: &Path) -> String {
-    format!("\"{}\" --minimized", exe.display())
+/// `"C:\...\dayflow.exe" --minimized`, the same text the installer writes;
+/// without `--minimized` the window opens normally at sign-in.
+pub fn command_for(exe: &Path, minimized: bool) -> String {
+    if minimized {
+        format!("\"{}\" --minimized", exe.display())
+    } else {
+        format!("\"{}\"", exe.display())
+    }
+}
+
+/// The entry opens the window minimized. `None` when there is no entry.
+pub fn is_minimized(key: &dyn RunKey) -> io::Result<Option<bool>> {
+    Ok(key
+        .command()?
+        .map(|c| c.split_whitespace().any(|a| a == "--minimized")))
+}
+
+/// Rewrites the existing entry with or without `--minimized`.
+pub fn set_minimized(key: &dyn RunKey, exe: &Path, minimized: bool) -> io::Result<()> {
+    if key.command()?.is_some() {
+        key.set_command(&command_for(exe, minimized))?;
+    }
+    Ok(())
 }
 
 /// Starts with Windows: an entry exists and Task Manager has not turned it off.
@@ -38,9 +58,9 @@ pub fn is_enabled(key: &dyn RunKey) -> io::Result<bool> {
     Ok(!key.disabled_by_user()?)
 }
 
-pub fn set_enabled(key: &dyn RunKey, exe: &Path, on: bool) -> io::Result<()> {
+pub fn set_enabled(key: &dyn RunKey, exe: &Path, on: bool, minimized: bool) -> io::Result<()> {
     if on {
-        key.set_command(&command_for(exe))?;
+        key.set_command(&command_for(exe, minimized))?;
         key.clear_disabled()
     } else {
         key.remove_command()
@@ -197,20 +217,34 @@ mod tests {
     #[test]
     fn command_matches_the_installer_value() {
         assert_eq!(
-            command_for(Path::new(EXE)),
+            command_for(Path::new(EXE), true),
             format!("\"{EXE}\" --minimized")
         );
+        assert_eq!(command_for(Path::new(EXE), false), format!("\"{EXE}\""));
     }
 
     #[test]
     fn turning_on_writes_and_off_removes() {
         let k = Memory::default();
         assert!(!is_enabled(&k).unwrap());
-        set_enabled(&k, Path::new(EXE), true).unwrap();
+        set_enabled(&k, Path::new(EXE), true, true).unwrap();
         assert!(is_enabled(&k).unwrap());
         assert!(k.command().unwrap().unwrap().ends_with("--minimized"));
-        set_enabled(&k, Path::new(EXE), false).unwrap();
+        set_enabled(&k, Path::new(EXE), false, true).unwrap();
         assert!(!is_enabled(&k).unwrap());
+    }
+
+    #[test]
+    fn minimized_flag_is_read_and_rewritten() {
+        let k = Memory::default();
+        assert_eq!(is_minimized(&k).unwrap(), None);
+        set_minimized(&k, Path::new(EXE), false).unwrap();
+        assert_eq!(k.command().unwrap(), None, "no entry: nothing written");
+        set_enabled(&k, Path::new(EXE), true, false).unwrap();
+        assert_eq!(is_minimized(&k).unwrap(), Some(false));
+        set_minimized(&k, Path::new(EXE), true).unwrap();
+        assert_eq!(is_minimized(&k).unwrap(), Some(true));
+        assert!(k.command().unwrap().unwrap().ends_with("--minimized"));
     }
 
     #[test]
@@ -219,7 +253,7 @@ mod tests {
         k.set_command("x").unwrap();
         *k.disabled.borrow_mut() = true;
         assert!(!is_enabled(&k).unwrap());
-        set_enabled(&k, Path::new(EXE), true).unwrap();
+        set_enabled(&k, Path::new(EXE), true, true).unwrap();
         assert!(is_enabled(&k).unwrap());
     }
 
@@ -229,7 +263,7 @@ mod tests {
             fail_writes: true,
             ..Memory::default()
         };
-        assert!(set_enabled(&k, Path::new(EXE), true).is_err());
+        assert!(set_enabled(&k, Path::new(EXE), true, true).is_err());
         assert!(!is_enabled(&k).unwrap());
     }
 }
