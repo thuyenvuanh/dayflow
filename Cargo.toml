@@ -36,7 +36,9 @@ url = { version = "2", features = ["serde"] }
 uuid = { version = "1", features = ["v4"] }
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+# `deny`, not `forbid`: ADR D12 allows exactly one `#[allow(unsafe_code)]`
+# (`set_var` at the top of `main`, before any thread exists).
+unsafe_code = "deny"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }

@@ -35,8 +35,8 @@ pub fn clicks() -> impl Stream<Item = Message> {
 }
 
 impl Dayflow {
-    /// Applies `[notify] enabled` at once (Settings toggle): the 15s tick is a
-    /// subscription that follows the flag; the tray icon is created or removed.
+    /// Applies `[notify] enabled` at once (Settings toggle): checks follow the
+    /// flag (`notify_tick`); the tray icon is created or removed.
     pub(super) fn apply_notify_enabled(&mut self) {
         if self.config.notify.enabled {
             if !self.tray_ok
@@ -59,7 +59,9 @@ impl Dayflow {
         false
     }
 
-    /// Every 15 seconds: refetch when due, then show what is due.
+    /// Every minute and at each alarm (PERF-3): refetch when due, show what is
+    /// due, then arm a timer for the next alarm. No 15-second polling: each
+    /// message makes iced redraw the window.
     pub(super) fn notify_tick(&mut self) -> Task<Message> {
         if !self.config.notify.enabled {
             return Task::none();
@@ -69,12 +71,17 @@ impl Dayflow {
         let Screen::Main(m) = &mut self.screen else {
             return Task::none();
         };
+        let ctags: Vec<notify::CalendarTag> = m
+            .sync
+            .calendars
+            .iter()
+            .filter(|c| !hidden.contains(&c.url))
+            .map(|c| (c.url.clone(), c.ctag.clone()))
+            .collect();
         let fetch = if !m.sync.calendars.is_empty()
-            && self
-                .notify
-                .wants_fetch(now, m.sync.generation(), TimeDelta::minutes(5))
+            && self.notify.wants_fetch(now, m.sync.generation(), &ctags)
         {
-            self.notify.fetching = true;
+            self.notify.start_fetch(ctags);
             let client = m.client.clone();
             let calendars: Vec<_> = m
                 .sync
@@ -109,7 +116,27 @@ impl Dayflow {
             Task::none()
         };
         self.show_due(now);
-        fetch
+        Task::batch([fetch, self.arm_notify_timer(now)])
+    }
+
+    /// One timer to the next alarm; an older one is ignored by its id. Alarms
+    /// further than a minute away are left to the minute tick.
+    fn arm_notify_timer(&mut self, now: DateTime<Utc>) -> Task<Message> {
+        let tz = self.zone.tz;
+        let Some(at) = self.notify.next_fire(now, &tz) else {
+            return Task::none();
+        };
+        let wait = at - now;
+        if wait > TimeDelta::seconds(60) {
+            return Task::none();
+        }
+        self.notify.timer += 1;
+        let id = self.notify.timer;
+        // A little after `fire_at`, so the check sees it as due.
+        let wait = (wait + TimeDelta::milliseconds(250))
+            .to_std()
+            .unwrap_or_default();
+        Task::perform(tokio::time::sleep(wait), move |()| Message::NotifyTimer(id))
     }
 
     pub(super) fn notify_fetched(&mut self, result: Fetched) -> Task<Message> {
@@ -123,12 +150,11 @@ impl Dayflow {
                 self.notify
                     .set_upcoming(events.as_ref().clone(), now, generation);
                 self.show_due(now);
+                return self.arm_notify_timer(now);
             }
             Err(e) => {
                 tracing::warn!("notify: cannot fetch upcoming events: {e}");
-                self.notify.fetching = false;
-                // Try again in about a minute, not in 15 seconds.
-                self.notify.last_fetch = Some(now - TimeDelta::minutes(4));
+                self.notify.fetch_failed(now);
             }
         }
         Task::none()
