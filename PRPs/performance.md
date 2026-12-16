@@ -174,6 +174,15 @@ Owner duyệt "theo đề xuất": Q1 có (GPU `low`), Q2 tải sẵn tuần k�
 | 40 chuỗi lặp từ 2016 | 16-26 ms → **0,33 ms** | 16 ms → **0,15 ms** |
 | 2000 lẻ + 40 chuỗi từ 2016 | 13 ms → **0,8 ms** | 16 ms → **0,8 ms** |
 
+App release, cùng Radicale 830 event (Linux/lavapipe):
+
+| Chỉ số | Trước | Sau |
+|---|---|---|
+| CPU khi để yên 60 s | 0,53 s | **0,12 s** (1 lần vẽ lại/phút thay vì ~5) |
+| Log sau khi mở + đồng bộ | 16.521 dòng, 330 KB | **28 dòng, 3,5 KB** |
+| `rebuild` tuần có 185 event (30 chuỗi từ 2018) | không đo được | **1,1 ms** (từ log) |
+| Số lần `rebuild` khi 6 lịch về | 6 | lịch rỗng vẫn rebuild khi lưới trống; từ lúc có event chỉ rebuild ở cuối vòng |
+
 Notify không còn gọi `due_alarms` mỗi lần kiểm tra (đọc lịch tính sẵn), và chỉ kiểm tra mỗi phút + đúng giờ alarm thay vì mỗi 15 s.
 
 ### Thủ công trên Windows (owner)
