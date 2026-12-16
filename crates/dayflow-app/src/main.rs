@@ -19,6 +19,7 @@ mod ui;
 mod write_driver;
 
 fn main() -> anyhow::Result<()> {
+    prefer_low_power_gpu();
     let _log_guard = logging::init();
 
     let (launch, unknown) = cli::parse(std::env::args().skip(1));
@@ -37,6 +38,23 @@ fn main() -> anyhow::Result<()> {
         cli::Launch::Minimized if single_instance::another_is_running(false) => Ok(()),
         cli::Launch::Normal => run_app(false),
         cli::Launch::Minimized => run_app(true),
+    }
+}
+
+/// OPS-6 / PERF-8 (ADR D12): iced asks wgpu for the high-performance adapter,
+/// which wakes the discrete GPU of a dual-GPU laptop for a calendar. wgpu reads
+/// `WGPU_POWER_PREF` when the window's renderer starts; a value the user set
+/// wins.
+fn prefer_low_power_gpu() {
+    const VAR: &str = "WGPU_POWER_PREF";
+    if std::env::var_os(VAR).is_none() {
+        // SAFETY: first statement of `main`; no other thread exists yet (the
+        // log writer, tokio and iced start after), so nothing reads the
+        // environment concurrently.
+        #[allow(unsafe_code)]
+        unsafe {
+            std::env::set_var(VAR, "low");
+        }
     }
 }
 

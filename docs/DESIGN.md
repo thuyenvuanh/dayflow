@@ -272,3 +272,15 @@ Design v3 của owner (`docs/design/v3/Settings*.dc.html`, nhánh `feature/icon-
 
 **Đánh đổi.** Sửa kết nối thêm một bước so với bánh răng cũ; dialog khó chứa quá ~5 hàng/mục (tách trang khi vượt). Phương án trang riêng bị loại: cần `Screen` mới và khôi phục trạng thái lưới.
 
+
+## Hiệu năng (OPS-6, 2026-12-16)
+
+PRP `performance`; số đo trước/sau trong PRP.
+
+### D12. GPU tiết kiệm điện, một chỗ `unsafe` duy nhất
+
+**Bối cảnh.** `iced_wgpu` 0.14 xin wgpu adapter `HighPerformance`; laptop có hai GPU sẽ đánh thức GPU rời (tốn pin, RAM GPU) chỉ để vẽ lịch. iced không có tuỳ chọn; wgpu chỉ đọc biến môi trường `WGPU_POWER_PREF`. Đặt biến môi trường trong Rust 2024 là `unsafe` (`std::env::set_var`), còn workspace đang `forbid(unsafe_code)`.
+
+**Quyết định.** Lint workspace `unsafe_code` từ `forbid` xuống `deny`. Đúng một chỗ `#[allow(unsafe_code)]`: `prefer_low_power_gpu()` là lệnh đầu tiên của `main`, trước luồng ghi log, tokio và iced, đặt `WGPU_POWER_PREF=low` nếu người dùng chưa đặt.
+
+**Đánh đổi.** `deny` cho phép `#[allow]` cục bộ, nên review phải chặn chỗ `unsafe` mới (grep `allow(unsafe_code)` chỉ được ra một dòng). Máy một GPU không đổi gì. Phương án loại: launcher đặt biến rồi chạy lại exe (thêm process, rối autostart); sửa iced (fork).

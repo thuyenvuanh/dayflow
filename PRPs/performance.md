@@ -1,6 +1,6 @@
 # PRP: hiệu năng (đánh giá + tối ưu)
 
-Status: draft
+Status: approved 2026-12-16 (Q1–Q5 theo đề xuất), implemented
 PRD ref: mục tiêu "nhẹ hơn Thunderbird", mở lịch 5-6 lần/ngày
 Features: OPS-6 (mới), PERF-1..PERF-8
 
@@ -77,7 +77,7 @@ Trong phạm vi (đề xuất, theo thứ tự làm):
 | PERF-2 | **Lọc log thư viện**: thêm `iced_winit=warn,iced_wgpu=warn,wgpu_core=warn,wgpu_hal=warn,naga=warn,cosmic_text=warn` vào `DEFAULT_FILTER` | Bớt 330 KB/lần mở cửa sổ | Không | XS |
 | PERF-3 | **Notify không quét lại mỗi 15 s**: tính sẵn lịch alarm (`Vec<DueAlarm>` 10 ngày tới) một lần sau mỗi lần fetch; tick chỉ so `fire_at` với giờ hiện tại. Đổi tick 15 s thành hẹn giờ tới alarm kế tiếp (Task ngủ tới `fire_at`, tối đa 60 s một lần để bắt kịp sau sleep) | Bớt 4 lần vẽ lại/phút và 16 ms CPU/tick khi rảnh | Thấp: giữ test catch-up sau sleep | S |
 | PERF-4 | **Notify dùng ctag**: chỉ REPORT lại khi ctag của lịch đổi so với lần notify fetch trước (hoặc quá 30 phút, phòng server không có ctag) | Bớt 1 REPORT/lịch mỗi 5 phút | Thấp | S |
-| PERF-5 | **Tải sẵn tuần kề**: nới `RANGE_MARGIN_DAYS` từ 1 lên 7 (hoặc prefetch tuần trước/sau sau khi tuần hiện tại xong) | Bấm ‹ › hiện ngay, không "Đang tải" | Thấp: mỗi REPORT gấp ~3 lần dữ liệu | S |
+| PERF-5 | **Tải sẵn tuần kề**: mỗi lần tải lấy thêm 8 ngày mỗi bên (`PREFETCH_DAYS` = 7 + biên 1 ngày); điều kiện "đã có" vẫn chỉ cần view ±1 ngày | Bấm ‹ › hiện ngay, không "Đang tải" | Thấp: mỗi REPORT gấp ~3 lần dữ liệu | S |
 | PERF-6 | **Gộp rebuild khi tải**: khi một vòng sync còn lịch đang chờ, chỉ rebuild lần đầu có dữ liệu và lần cuối của vòng (hoặc tối đa mỗi 100 ms) | Bớt rebuild trùng khi nhiều lịch | Thấp | S |
 | PERF-7 | **Đo trong app**: `tracing::debug!` thời gian `rebuild()` (số event, ms), mỗi REPORT (số resource, byte, ms), thời gian tới khung hình có dữ liệu đầu tiên. Giữ `examples/perf.rs` làm công cụ đo lại | Owner có số thật của lịch mình trong log | Không | XS |
 | PERF-8 | **GPU tiết kiệm điện** (theo Q1): đặt `WGPU_POWER_PREF=low` trước khi iced khởi động | Laptop 2 GPU không đánh thức GPU rời | Cần một chỗ `unsafe` (`std::env::set_var`), workspace đang `forbid(unsafe_code)` | XS |
@@ -151,3 +151,34 @@ Ngoài phạm vi (ghi lại, làm khi số đo cho thấy cần):
   cho `reqwest` (một dòng). Đề xuất: **chưa làm** cho tới khi biết.
 - **Q5. Độ chính xác toast (PERF-3):** hẹn giờ tới đúng alarm kế tiếp (đúng
   giây), kiểm tra lại tối đa mỗi 60 s. Đề xuất: **đồng ý**.
+
+## 7. Kết quả triển khai (2026-12-16)
+
+Owner duyệt "theo đề xuất": Q1 có (GPU `low`), Q2 tải sẵn tuần kề, Q3 cache đĩa để PRP sau, Q4 chưa bật gzip, Q5 hẹn giờ tới alarm kế tiếp.
+
+| ID | Làm gì | Ở đâu |
+|---|---|---|
+| PERF-1 | `fast_forward()`: DAILY/WEEKLY không `COUNT`/`BYSETPOS`/`BYYEARDAY`/`BYWEEKNO` bắt đầu đi từ chu kỳ cách `lower` (hoặc `UNTIL`, nếu sớm hơn) ≥ 1 chu kỳ. Test: 12 rule × 4 `DTSTART` × 2 cửa sổ cho kết quả giống hệt đi từ `DTSTART` | `core/src/recur.rs` |
+| PERF-2 | `iced_winit`, `iced_wgpu`, `wgpu_core`, `wgpu_hal`, `naga`, `cosmic_text` chỉ log từ WARN | `app/src/logging.rs` |
+| PERF-3 | `core::notify::alarm_schedule` (không lọc event đã kết thúc); `NotifyEngine` giữ lịch 8 ngày, rebuild khi fetch mới / đổi múi giờ / cửa sổ ra ngoài; bỏ subscription 15 s: kiểm tra mỗi `Message::Minute` + `Task` ngủ tới alarm kế tiếp (nếu trong 60 s, +250 ms) với id, timer cũ bị bỏ qua. `SLEEP_GAP` 45 s → 150 s cho nhịp 1 phút. Lần kiểm tra đầu chạy ngay khi sync có danh sách lịch | `core/src/notify.rs`, `app/src/notify.rs`, `app/src/app/notify.rs`, `app.rs` |
+| PERF-4 | `wants_fetch(now, generation, ctags)`: ghi có (20 s), ctag đổi hoặc thiếu ctag (5 phút), tối đa 30 phút; lỗi tải thử lại sau ~1 phút | `app/src/notify.rs` |
+| PERF-5 | `PREFETCH_DAYS = 8` cho phạm vi tải, `RANGE_MARGIN_DAYS = 1` cho điều kiện cần tải | `caldav/src/sync.rs` |
+| PERF-6 | Kết quả `Events` khi vòng sync còn chờ lịch khác và lưới đã có event: không rebuild; kết quả cuối vòng rebuild | `app.rs::update_sync` |
+| PERF-7 | `debug` log: `rebuild` (events, ms), `fetched events` (resources, bytes, network_ms, parse_ms) | `app.rs`, `caldav/src/query.rs` |
+| PERF-8 | `prefer_low_power_gpu()` đầu `main`; lint `unsafe_code` = `deny`; ADR D12 | `main.rs`, `Cargo.toml`, `docs/DESIGN.md` |
+
+### Số đo sau (`examples/perf.rs`, release, cùng máy)
+
+| Kịch bản | rebuild trước → sau | `due_alarms` mỗi lần trước → sau |
+|---|---|---|
+| 40 chuỗi lặp từ 2016 | 16-26 ms → **0,33 ms** | 16 ms → **0,15 ms** |
+| 2000 lẻ + 40 chuỗi từ 2016 | 13 ms → **0,8 ms** | 16 ms → **0,8 ms** |
+
+Notify không còn gọi `due_alarms` mỗi lần kiểm tra (đọc lịch tính sẵn), và chỉ kiểm tra mỗi phút + đúng giờ alarm thay vì mỗi 15 s.
+
+### Thủ công trên Windows (owner)
+
+- Task Manager tab GPU: Dayflow dùng GPU tích hợp trên laptop 2 GPU.
+- Bấm ‹ › một tuần: không hiện "Đang tải"; tuần thứ hai mới tải.
+- Toast vẫn đúng giờ (alarm 1-2 phút tới), sau khi máy ngủ dậy vẫn bắt kịp.
+- Log `%LOCALAPPDATA%\Dayflow\data\logs`: không còn khối `Window attributes` dài; có dòng `rebuild` và `fetched events` với số thật.

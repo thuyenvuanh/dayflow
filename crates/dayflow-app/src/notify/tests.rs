@@ -2,6 +2,7 @@ use std::sync::Mutex;
 
 use chrono::TimeZone;
 use chrono_tz::Asia::Ho_Chi_Minh;
+use dayflow_core::notify::due_alarms;
 use url::Url;
 
 use super::*;
@@ -201,15 +202,51 @@ fn fired_set_round_trip_and_prune() {
 
 #[test]
 fn fetch_schedule() {
+    let url = |s: &str| Url::parse(&format!("https://x.invalid/{s}/")).unwrap();
+    let tags = |a: &str| {
+        vec![
+            (url("work"), Some(a.to_string())),
+            (url("home"), Some("h".into())),
+        ]
+    };
     let mut e = NotifyEngine::default();
-    let five = TimeDelta::minutes(5);
-    assert!(e.wants_fetch(at(14, 0, 0), 1, five));
-    e.fetching = true;
-    assert!(!e.wants_fetch(at(14, 0, 0), 1, five));
+    assert!(e.wants_fetch(at(14, 0, 0), 1, &tags("1")));
+    e.start_fetch(tags("1"));
+    assert!(!e.wants_fetch(at(14, 0, 0), 1, &tags("1")));
     e.set_upcoming(vec![], at(14, 0, 0), 1);
-    assert!(!e.wants_fetch(at(14, 3, 0), 1, five));
-    assert!(e.wants_fetch(at(14, 5, 0), 1, five));
+    // PERF-4: same ctags, no refetch until 30 minutes.
+    assert!(!e.wants_fetch(at(14, 5, 0), 1, &tags("1")));
+    assert!(!e.wants_fetch(at(14, 29, 0), 1, &tags("1")));
+    assert!(e.wants_fetch(at(14, 30, 0), 1, &tags("1")));
+    // A ctag changed: at the 5-minute pace.
+    assert!(!e.wants_fetch(at(14, 3, 0), 1, &tags("2")));
+    assert!(e.wants_fetch(at(14, 5, 0), 1, &tags("2")));
+    // A calendar without ctag: every 5 minutes.
+    let none = vec![(url("work"), None)];
+    assert!(e.wants_fetch(at(14, 5, 0), 1, &none));
     // A write bumped the sync generation: refetch, but not within 20 s.
-    assert!(!e.wants_fetch(at(14, 0, 10), 2, five));
-    assert!(e.wants_fetch(at(14, 0, 25), 2, five));
+    assert!(!e.wants_fetch(at(14, 0, 10), 2, &tags("1")));
+    assert!(e.wants_fetch(at(14, 0, 25), 2, &tags("1")));
+    // A failed fetch is retried in about a minute even with the same ctags.
+    e.start_fetch(tags("1"));
+    e.fetch_failed(at(15, 0, 0));
+    assert!(!e.wants_fetch(at(15, 0, 30), 1, &tags("1")));
+    assert!(e.wants_fetch(at(15, 1, 0), 1, &tags("1")));
+}
+
+#[test]
+fn schedule_matches_due_alarms_and_gives_the_next_fire() {
+    let events = vec![meeting(""), meeting("RRULE:FREQ=DAILY\r\n")];
+    let mut e = engine(events.clone());
+    // Windows of one minute through the afternoon and the next day.
+    let mut after = at(13, 0, 0);
+    while after < at(14, 0, 0) + TimeDelta::days(2) {
+        let upto = after + TimeDelta::seconds(61);
+        let direct = due_alarms(&events, after, upto, &Ho_Chi_Minh);
+        assert_eq!(e.due(after, upto, &Ho_Chi_Minh), direct, "{after}");
+        after = upto;
+    }
+    let mut e = engine(events);
+    let next = e.next_fire(at(14, 0, 0), &Ho_Chi_Minh);
+    assert_eq!(next, Some(at(14, 15, 0)));
 }
