@@ -14,6 +14,14 @@ use crate::notify::{self, Click, TrayCmd};
 /// How far ahead reminders look (alarms set up to a week before).
 const AHEAD: TimeDelta = TimeDelta::days(9);
 const BEHIND: TimeDelta = TimeDelta::days(1);
+/// OPS-7 / MEM-2: how long the window must stay closed before background mode.
+const BACKGROUND_DELAY: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Sleeps `BACKGROUND_DELAY`; the timer is made when the task runs (inside
+/// the runtime), not when `update` returns it.
+async fn delay() {
+    tokio::time::sleep(BACKGROUND_DELAY).await;
+}
 
 /// Result of one fetch of the upcoming events (all calendars).
 pub type Fetched = Result<Arc<Vec<EventResource>>, String>;
@@ -35,8 +43,8 @@ pub fn clicks() -> impl Stream<Item = Message> {
 }
 
 impl Dayflow {
-    /// Applies `[notify] enabled` at once (Settings toggle): the 15s tick is a
-    /// subscription that follows the flag; the tray icon is created or removed.
+    /// Applies `[notify] enabled` at once (Settings toggle): checks follow the
+    /// flag (`notify_tick`); the tray icon is created or removed.
     pub(super) fn apply_notify_enabled(&mut self) {
         if self.config.notify.enabled {
             if !self.tray_ok
@@ -49,17 +57,20 @@ impl Dayflow {
             self.tray_ok = false;
         }
     }
-    /// Autostart: when the tray icon exists, the app starts with no window.
-    /// Returns whether it did (the caller then must not open one).
+    /// Autostart: when the tray icon exists, the app starts in the tray.
+    /// Returns whether it did; the caller then opens the window hidden (the
+    /// renderer is ready, so the first tray click shows it at once).
     pub fn start_in_tray(&mut self) -> bool {
         if self.tray_ok && self.config.notify.enabled {
-            self.window_open = false;
+            self.window_hidden = true;
             return true;
         }
         false
     }
 
-    /// Every 15 seconds: refetch when due, then show what is due.
+    /// Every minute and at each alarm (PERF-3): refetch when due, show what is
+    /// due, then arm a timer for the next alarm. No 15-second polling: each
+    /// message makes iced redraw the window.
     pub(super) fn notify_tick(&mut self) -> Task<Message> {
         if !self.config.notify.enabled {
             return Task::none();
@@ -69,12 +80,17 @@ impl Dayflow {
         let Screen::Main(m) = &mut self.screen else {
             return Task::none();
         };
+        let ctags: Vec<notify::CalendarTag> = m
+            .sync
+            .calendars
+            .iter()
+            .filter(|c| !hidden.contains(&c.url))
+            .map(|c| (c.url.clone(), c.ctag.clone()))
+            .collect();
         let fetch = if !m.sync.calendars.is_empty()
-            && self
-                .notify
-                .wants_fetch(now, m.sync.generation(), TimeDelta::minutes(5))
+            && self.notify.wants_fetch(now, m.sync.generation(), &ctags)
         {
-            self.notify.fetching = true;
+            self.notify.start_fetch(ctags);
             let client = m.client.clone();
             let calendars: Vec<_> = m
                 .sync
@@ -109,7 +125,27 @@ impl Dayflow {
             Task::none()
         };
         self.show_due(now);
-        fetch
+        Task::batch([fetch, self.arm_notify_timer(now)])
+    }
+
+    /// One timer to the next alarm; an older one is ignored by its id. Alarms
+    /// further than a minute away are left to the minute tick.
+    fn arm_notify_timer(&mut self, now: DateTime<Utc>) -> Task<Message> {
+        let tz = self.zone.tz;
+        let Some(at) = self.notify.next_fire(now, &tz) else {
+            return Task::none();
+        };
+        let wait = at - now;
+        if wait > TimeDelta::seconds(60) {
+            return Task::none();
+        }
+        self.notify.timer += 1;
+        let id = self.notify.timer;
+        // A little after `fire_at`, so the check sees it as due.
+        let wait = (wait + TimeDelta::milliseconds(250))
+            .to_std()
+            .unwrap_or_default();
+        Task::perform(tokio::time::sleep(wait), move |()| Message::NotifyTimer(id))
     }
 
     pub(super) fn notify_fetched(&mut self, result: Fetched) -> Task<Message> {
@@ -123,12 +159,11 @@ impl Dayflow {
                 self.notify
                     .set_upcoming(events.as_ref().clone(), now, generation);
                 self.show_due(now);
+                return self.arm_notify_timer(now);
             }
             Err(e) => {
                 tracing::warn!("notify: cannot fetch upcoming events: {e}");
-                self.notify.fetching = false;
-                // Try again in about a minute, not in 15 seconds.
-                self.notify.last_fetch = Some(now - TimeDelta::minutes(4));
+                self.notify.fetch_failed(now);
             }
         }
         Task::none()
@@ -174,10 +209,61 @@ impl Dayflow {
         Task::batch([exit, nav, self.scroll_to_default(), self.focus_window()])
     }
 
-    /// Shows the window again: reopens it when it was closed to the tray,
-    /// otherwise restores and focuses it.
+    /// OPS-7 / MEM-2: the window is gone (closed to the tray, or the app
+    /// started in the tray). After a few seconds without a new one, enter
+    /// background mode. The wait lets the renderer's teardown finish before
+    /// the trim, and skips it when the window comes straight back.
+    pub fn schedule_background(&mut self) -> Task<Message> {
+        self.background_id += 1;
+        let id = self.background_id;
+        Task::perform(delay(), move |()| Message::BackgroundIdle(id))
+    }
+
+    /// OPS-7 / MEM-2: the delay after a close has passed.
+    pub(super) fn background_idle(&mut self, id: u64) {
+        let unseen = !self.window_open || self.window_hidden;
+        if id == self.background_id && unseen && !self.in_background {
+            self.in_background = true;
+            crate::memory::enter_background();
+        }
+    }
+
+    /// OPS-7 / MEM-2: a window is wanted: back to normal priorities and stop a
+    /// pending trim.
+    fn leave_background(&mut self) {
+        self.background_id += 1;
+        if std::mem::take(&mut self.in_background) {
+            crate::memory::leave_background();
+        }
+    }
+
+    /// The window exists (boot or reopened). MEM-4: log its memory once the
+    /// renderer has drawn. A window opened hidden (autostart in the tray)
+    /// keeps the pending background mode.
+    pub(super) fn window_opened(&mut self) -> Task<Message> {
+        self.window_open = true;
+        if self.window_hidden {
+            return Task::none();
+        }
+        self.leave_background();
+        Task::perform(delay(), |()| Message::LogWindowMemory)
+    }
+
+    /// Shows the window again: unhides it when it is in the tray, reopens it
+    /// if it was closed, otherwise restores and focuses it.
     pub(super) fn focus_window(&mut self) -> Task<Message> {
+        if self.window_open && std::mem::take(&mut self.window_hidden) {
+            self.leave_background();
+            let log = Task::perform(delay(), |()| Message::LogWindowMemory);
+            let show = iced::window::latest().and_then(|id| {
+                iced::window::set_mode::<Message>(id, iced::window::Mode::Windowed)
+                    .chain(iced::window::minimize(id, false))
+                    .chain(iced::window::gain_focus(id))
+            });
+            return Task::batch([show, log]);
+        }
         if !self.window_open {
+            self.leave_background();
             // Same place and size as before it was closed (kept in `bounds`).
             let mut ui = self.config.ui.clone();
             ui.window = self.bounds.or(ui.window);
@@ -207,14 +293,15 @@ impl Dayflow {
             .chain(iced::exit())
     }
 
-    /// Closes the window (not just hides it): the iced daemon then drops the
-    /// wgpu renderer, which is most of the process memory. Reopened from the tray.
+    /// Hides the window (OPS-7: no longer closes it). Closing dropped the
+    /// renderer and saved RAM, but reopening rebuilt it, which took about a
+    /// second; the owner prefers an instant tray click. Background mode
+    /// (MEM-2) then trims the hidden window's memory.
     pub(super) fn hide_to_tray(&mut self) -> Task<Message> {
-        self.window_open = false;
-        if let Screen::Main(m) = &mut self.screen {
-            m.cache.clear();
-        }
-        iced::window::latest().and_then(iced::window::close::<Message>)
+        self.window_hidden = true;
+        let hide = iced::window::latest()
+            .and_then(|id| iced::window::set_mode::<Message>(id, iced::window::Mode::Hidden));
+        Task::batch([hide, self.schedule_background()])
     }
 
     /// The window's X, Alt+F4 or the caption Close button.

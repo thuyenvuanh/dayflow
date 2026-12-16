@@ -4,7 +4,7 @@
 //! The first instance holds an exclusive lock on `instance.lock` in the
 //! per-user data dir (released by the OS if it crashes) and listens on a
 //! loopback port that it writes to `instance.port`; a later launch reads the
-//! port and sends one line. Safe Rust only (the workspace forbids `unsafe`).
+//! port and sends one line. Safe Rust only (the workspace denies `unsafe`, ADR D12).
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{BufRead, BufReader, Write};

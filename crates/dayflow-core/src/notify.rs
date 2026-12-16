@@ -77,6 +77,21 @@ pub fn due_alarms<'a>(
     upto: DateTime<Utc>,
     tz: &Tz,
 ) -> Vec<DueAlarm> {
+    let mut out = alarm_schedule(resources, after, upto, tz);
+    out.retain(|d| d.end > upto);
+    out
+}
+
+/// OPS-6 / PERF-3: every alarm that fires in `(after, upto]`, sorted by
+/// `fire_at`, whether or not its event has ended by `upto`. Computed once
+/// for days ahead, it answers any `due_alarms(after', upto')` inside the span
+/// by keeping `after' < fire_at <= upto'` and `end > upto'`.
+pub fn alarm_schedule<'a>(
+    resources: impl IntoIterator<Item = &'a EventResource>,
+    after: DateTime<Utc>,
+    upto: DateTime<Utc>,
+    tz: &Tz,
+) -> Vec<DueAlarm> {
     let mut out = Vec::new();
     if upto <= after {
         return out;
@@ -130,9 +145,6 @@ fn collect(
     let (Some(start), Some(end)) = (resolve(&occ.start, tz), resolve(&occ.end, tz)) else {
         return;
     };
-    if end <= upto {
-        return;
-    }
     for (i, alarm) in data.alarms.iter().enumerate() {
         let Some(fire_at) = fire_time(alarm, start, end, res.is_recurring()) else {
             continue;

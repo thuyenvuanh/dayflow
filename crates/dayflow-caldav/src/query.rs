@@ -79,9 +79,11 @@ impl CalDavClient {
     /// (RFC 4791 §9.9). `calendar-data` is requested whole, never `<expand>`,
     /// so the original text survives for lossless writes.
     pub async fn fetch_events(&self, calendar: &Url, range: TimeRange) -> Result<FetchResult> {
+        let started = std::time::Instant::now();
         let resp = self
             .send_dav("REPORT", calendar, 1, &report_body(range))
             .await?;
+        let network = started.elapsed();
         let responses = xml::parse_multistatus(&resp.body)?;
         let cal_ref = calendar.clone();
         let mut result = FetchResult::default();
@@ -117,6 +119,15 @@ impl CalDavClient {
                 }
             }
         }
+        // OPS-6 / PERF-7: real numbers from the owner's server, in the log.
+        tracing::debug!(
+            calendar = %dayflow_core::redact_url(calendar),
+            resources = result.resources.len(),
+            bytes = resp.body.len(),
+            network_ms = network.as_millis() as u64,
+            parse_ms = (started.elapsed() - network).as_millis() as u64,
+            "fetched events"
+        );
         Ok(result)
     }
 }

@@ -83,6 +83,9 @@ fn app() -> Dayflow {
         notifier: std::sync::Arc::new(crate::notify::NullNotifier),
         tray_ok: false,
         window_open: true,
+        window_hidden: false,
+        background_id: 0,
+        in_background: false,
         config,
         config_path: None,
         secrets: None,
@@ -609,15 +612,15 @@ fn closing_with_a_tray_asks_once_then_remembers() {
         app.config.notify.close_behavior,
         dayflow_core::CloseBehavior::Background
     );
-    // The answer closed the window to the tray (frees the renderer).
-    assert!(!app.window_open);
-    // The tray reopens it.
+    // The answer hid the window in the tray (kept, so it comes back at once).
+    assert!(app.window_open && app.window_hidden);
+    // The tray shows it again.
     let _ = app.update(Message::Tray(crate::notify::TrayCmd::Open));
-    assert!(app.window_open);
+    assert!(app.window_open && !app.window_hidden);
     // Remembered: the next close goes to the tray without a dialog.
     let _ = app.update(Message::CloseRequested);
     assert!(main(&app).modal.is_none());
-    assert!(!app.window_open);
+    assert!(app.window_hidden);
 }
 
 #[test]
@@ -1042,4 +1045,39 @@ fn autostart_minimized_toggle_rewrites_the_entry() {
     assert!(st(&app).autostart_minimized);
     let cmd = app.autostart.command().expect("read").expect("entry");
     assert!(cmd.ends_with("--minimized"), "{cmd}");
+}
+
+#[test]
+fn background_mode_starts_only_while_the_window_stays_hidden() {
+    let mut app = app();
+    // Hidden in the tray: background mode once the delay passes.
+    let _ = app.hide_to_tray();
+    let first = app.background_id;
+    let _ = app.update(Message::BackgroundIdle(first));
+    assert!(app.in_background);
+    // A tray click shows the window: priorities back, old ids ignored.
+    let _ = app.update(Message::Tray(crate::notify::TrayCmd::Open));
+    assert!(!app.window_hidden && !app.in_background);
+    let _ = app.update(Message::BackgroundIdle(first));
+    assert!(!app.in_background);
+    // Hidden and shown again within the delay: the pending trim is dropped.
+    let _ = app.hide_to_tray();
+    let pending = app.background_id;
+    let _ = app.update(Message::Tray(crate::notify::TrayCmd::Open));
+    let _ = app.update(Message::BackgroundIdle(pending));
+    assert!(!app.window_hidden && !app.in_background);
+}
+
+#[test]
+fn autostart_in_the_tray_keeps_background_mode_when_the_hidden_window_opens() {
+    let mut app = app();
+    app.tray_ok = true;
+    app.config.notify.enabled = true;
+    assert!(app.start_in_tray());
+    let _ = app.schedule_background();
+    let id = app.background_id;
+    // The hidden window reports itself open: still in the tray.
+    let _ = app.update(Message::WindowOpened);
+    let _ = app.update(Message::BackgroundIdle(id));
+    assert!(app.window_open && app.window_hidden && app.in_background);
 }

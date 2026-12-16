@@ -135,8 +135,8 @@ pub enum Message {
     FocusedAltDown(iced::widget::Id),
     /// PRP `plan-mode`.
     Plan(PlanMsg),
-    /// P1-NOTIF: every 15 seconds.
-    NotifyTick,
+    /// P1-NOTIF / PERF-3: the wake-up timer armed for the next alarm (its id).
+    NotifyTimer(u64),
     /// P1-NOTIF: the upcoming events were fetched.
     NotifyFetched(notify::Fetched),
     /// P1-NOTIF: the user clicked a toast.
@@ -149,6 +149,11 @@ pub enum Message {
     WindowOpened,
     /// The window was closed (hidden in the tray: the renderer is gone).
     WindowClosed,
+    /// OPS-7 / MEM-2: still no window a few seconds after it closed (the id
+    /// says which close; a window opened since makes it stale).
+    BackgroundIdle(u64),
+    /// OPS-7 / MEM-4: a few seconds after a window opened, log the memory.
+    LogWindowMemory,
 }
 
 /// Tab stops of the main screen, in order (PRP: sidebar -> gear -> header).
@@ -384,8 +389,16 @@ pub struct Dayflow {
     notifier: std::sync::Arc<dyn Notifier>,
     /// There is a tray icon, so the window may hide instead of quitting.
     tray_ok: bool,
-    /// The window exists. Hiding to the tray closes it to free the renderer.
+    /// The window exists (it may be hidden in the tray).
     window_open: bool,
+    /// OPS-7: the window is hidden in the tray (kept, with its renderer, so a
+    /// tray click shows it at once).
+    window_hidden: bool,
+    /// OPS-7 / MEM-2: id of the latest close; `BackgroundIdle` with an older id
+    /// is ignored.
+    background_id: u64,
+    /// OPS-7 / MEM-2: background priorities are on (no window).
+    in_background: bool,
 }
 
 /// Asks the window for its maximized state and position in one go.
@@ -440,6 +453,9 @@ impl Dayflow {
             notifier: crate::notify::default_notifier(),
             tray_ok: false,
             window_open: true,
+            window_hidden: false,
+            background_id: 0,
+            in_background: false,
         };
         if let Some(r) = app.config.plan.reminder.as_deref()
             && !r.trim().is_empty()
@@ -653,9 +669,6 @@ impl Dayflow {
                 subs.push(iced::time::every(REFRESH_INTERVAL).map(|_| Message::AutoRefresh));
             }
             subs.push(iced::time::every(Duration::from_secs(60)).map(|_| Message::Minute));
-            if self.config.notify.enabled {
-                subs.push(iced::time::every(crate::notify::TICK).map(|_| Message::NotifyTick));
-            }
             if m.autoscroll_dir() != 0 {
                 subs.push(iced::window::frames().map(|_| Message::AutoScroll));
             }
@@ -823,12 +836,22 @@ impl Dayflow {
                 self.notify_invalidate();
                 return self.on_saved(id, *result);
             }
-            Message::NotifyTick => return self.notify_tick(),
+            Message::NotifyTimer(id) if id == self.notify.timer => return self.notify_tick(),
+            Message::NotifyTimer(_) => {} // re-armed since
             Message::NotifyFetched(result) => return self.notify_fetched(result),
             Message::NotificationClicked(click) => return self.notification_clicked(click),
             Message::CloseRequested => return self.close_requested(),
-            Message::WindowOpened => self.window_open = true,
-            Message::WindowClosed => self.window_open = false,
+            Message::WindowOpened => return self.window_opened(),
+            Message::WindowClosed => {
+                self.window_open = false;
+                return self.schedule_background();
+            }
+            Message::BackgroundIdle(id) => self.background_idle(id),
+            Message::LogWindowMemory => {
+                if self.window_open && !self.window_hidden {
+                    crate::memory::log_usage("window open");
+                }
+            }
             Message::Tray(cmd) => return self.tray_command(cmd),
             Message::RetryWrite => return self.retry_write(),
             Message::NoticeExpired(id) => {
@@ -888,6 +911,8 @@ impl Dayflow {
             Message::Minute => {
                 self.today = today_in(&self.zone.tz);
                 self.check_reminder();
+                // P1-NOTIF: refetch when due, catch up after sleep, re-arm.
+                return self.notify_tick();
             }
             Message::Plan(msg) => return self.update_plan(msg),
             Message::Frame => {}
@@ -1180,6 +1205,9 @@ impl Dayflow {
             return Task::none();
         };
         let now = Utc::now();
+        // PERF-6: while a round still waits for other calendars, show the first
+        // data at once but skip the rebuilds in between; the last result rebuilds.
+        let partial = matches!(ev, SyncEvent::Events { .. });
         let actions = match ev {
             SyncEvent::Discovered { generation, result } => match result {
                 Ok(d) => m.sync.on_discovered((*d).clone(), generation, now),
@@ -1219,12 +1247,23 @@ impl Dayflow {
             }
         };
         let task = sync_driver::run(actions, &m.client, Message::Sync);
+        let round_open = matches!(m.sync.status, SyncStatus::Loading | SyncStatus::Connecting);
+        let skip = partial && round_open && !m.events.is_empty();
         let first = !std::mem::replace(&mut m.scrolled, true);
-        self.rebuild();
-        if first {
-            return Task::batch([task, self.scroll_to_default()]);
+        if !skip {
+            self.rebuild();
         }
-        task
+        // P1-NOTIF: the first check needs the calendar list; do not wait for
+        // the minute tick (PERF-3 dropped the 15-second one).
+        let notify = if self.notify.last_fetch.is_none() && !self.notify.fetching {
+            self.notify_tick()
+        } else {
+            Task::none()
+        };
+        if first {
+            return Task::batch([task, notify, self.scroll_to_default()]);
+        }
+        Task::batch([task, notify])
     }
 
     /// The anchor or view changed: new range for sync, new layout.
@@ -1255,6 +1294,7 @@ impl Dayflow {
 
     /// Recompute occurrences and layout from the cache (cheap: a few hundred events).
     fn rebuild(&mut self) {
+        let started = std::time::Instant::now();
         let tz = self.zone.tz;
         let hidden = self.config.ui.hidden_calendars.clone();
         let Screen::Main(m) = &mut self.screen else {
@@ -1313,6 +1353,12 @@ impl Dayflow {
             m.popover = None;
         }
         m.cache.clear();
+        // OPS-6 / PERF-7: runs on the UI thread; above ~8 ms it costs frames.
+        tracing::debug!(
+            events = m.events.len(),
+            ms = format!("{:.2}", started.elapsed().as_secs_f64() * 1000.0),
+            "rebuild"
+        );
     }
 
     /// 08:00 at the top, or one hour before "now" when it is already past 17:00 (PRP Q3).

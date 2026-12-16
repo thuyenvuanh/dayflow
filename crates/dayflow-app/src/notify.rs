@@ -11,13 +11,17 @@ use std::sync::Arc;
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use chrono_tz::Tz;
 use dayflow_core::duration::format_duration_vi;
-use dayflow_core::notify::{AlarmKey, DueAlarm, due_alarms};
+use dayflow_core::notify::{AlarmKey, DueAlarm, alarm_schedule};
 use dayflow_core::{EventResource, NotifyConfig, OccKey};
 
-/// Tick period of the engine (subscription in `app.rs`).
-pub const TICK: std::time::Duration = std::time::Duration::from_secs(15);
-/// A gap this long between two ticks means the PC slept: do not replay it all.
-const SLEEP_GAP: TimeDelta = TimeDelta::seconds(45);
+/// OPS-6 / PERF-3: how far ahead the alarm schedule is computed after a fetch.
+const SCHEDULE_SPAN: TimeDelta = TimeDelta::days(8);
+/// PERF-4: refetch pace when a ctag changed, and at the latest.
+const REFETCH_CHANGED: TimeDelta = TimeDelta::minutes(5);
+const REFETCH_MAX: TimeDelta = TimeDelta::minutes(30);
+/// A gap this long between two checks means the PC slept: do not replay it all.
+/// Checks run at least every minute (`Message::Minute`), plus at each alarm.
+const SLEEP_GAP: TimeDelta = TimeDelta::seconds(150);
 /// Entries older than this are dropped from the state file.
 const KEEP_FIRED: TimeDelta = TimeDelta::days(2);
 /// Windows AppUserModelID; never change it after a release (PRP Q6).
@@ -319,7 +323,18 @@ pub struct NotifyEngine {
     pub seen_generation: u64,
     /// "Tắt nhắc 1 giờ" from the tray: nothing is shown until then.
     pub paused_until: Option<DateTime<Utc>>,
+    /// PERF-3: alarms of `upcoming` over `span`, computed once per fetch (and
+    /// zone) instead of expanding every series at each check.
+    schedule: Vec<DueAlarm>,
+    span: Option<(DateTime<Utc>, DateTime<Utc>, Tz)>,
+    /// Bumped each time a wake-up timer is armed; older timers are ignored.
+    pub timer: u64,
+    /// PERF-4: the calendars' ctags when the last fetch started.
+    seen_ctags: Vec<CalendarTag>,
 }
+
+/// A calendar and its ctag (`None`: the server gives none).
+pub type CalendarTag = (url::Url, Option<String>);
 
 impl NotifyEngine {
     pub fn new(fired: FiredSet) -> Self {
@@ -340,7 +355,7 @@ impl NotifyEngine {
     }
 
     /// Shows what is due. An alarm is marked shown even when the OS refused
-    /// the toast (logged), so a broken setup cannot loop every 15 seconds.
+    /// the toast (logged), so a broken setup cannot loop at every check.
     pub fn tick(
         &mut self,
         now: DateTime<Utc>,
@@ -359,7 +374,7 @@ impl NotifyEngine {
         }
         self.paused_until = None;
         let mut shown = Vec::new();
-        for due in due_alarms(&self.upcoming, after, now, tz) {
+        for due in self.due(after, now, tz) {
             if self.fired.contains(&due.key) {
                 continue;
             }
@@ -390,25 +405,78 @@ impl NotifyEngine {
         generation: u64,
     ) {
         self.upcoming = events;
+        self.span = None;
         self.loaded = true;
         self.fetching = false;
         self.last_fetch = Some(now);
         self.seen_generation = generation;
     }
 
-    /// Time to fetch again: first time, five minutes passed, or a write
-    /// changed the data (at most every 20 seconds).
-    pub fn wants_fetch(&self, now: DateTime<Utc>, generation: u64, interval: TimeDelta) -> bool {
+    /// Same result as `due_alarms(&self.upcoming, after, upto, tz)`, read from
+    /// the schedule; the schedule is rebuilt when it does not cover the window.
+    fn due(&mut self, after: DateTime<Utc>, upto: DateTime<Utc>, tz: &Tz) -> Vec<DueAlarm> {
+        self.ensure_schedule(after, upto, tz);
+        self.schedule
+            .iter()
+            .filter(|d| d.fire_at > after && d.fire_at <= upto && d.end > upto)
+            .cloned()
+            .collect()
+    }
+
+    fn ensure_schedule(&mut self, after: DateTime<Utc>, upto: DateTime<Utc>, tz: &Tz) {
+        let covered = self
+            .span
+            .is_some_and(|(from, to, zone)| zone == *tz && from <= after && upto <= to);
+        if !covered {
+            let to = upto.max(after) + SCHEDULE_SPAN;
+            self.schedule = alarm_schedule(&self.upcoming, after, to, tz);
+            self.span = Some((after, to, *tz));
+        }
+    }
+
+    /// When the next alarm after `now` fires (not shown yet), for the wake-up
+    /// timer. `None`: nothing scheduled, the minute tick is enough.
+    pub fn next_fire(&mut self, now: DateTime<Utc>, tz: &Tz) -> Option<DateTime<Utc>> {
+        if !self.loaded {
+            return None;
+        }
+        self.ensure_schedule(now, now, tz);
+        self.schedule
+            .iter()
+            .filter(|d| d.fire_at > now && !self.fired.contains(&d.key))
+            .map(|d| d.fire_at)
+            .min()
+    }
+
+    /// Time to fetch again (PERF-4): first time; a write changed the data (at
+    /// most every 20 seconds); a calendar's ctag differs from the last fetch,
+    /// or a calendar has none (every 5 minutes, the sync's own pace); or 30
+    /// minutes passed, in case a server keeps a stale ctag.
+    pub fn wants_fetch(&self, now: DateTime<Utc>, generation: u64, ctags: &[CalendarTag]) -> bool {
         if self.fetching {
             return false;
         }
-        match self.last_fetch {
-            None => true,
-            Some(at) => {
-                now - at >= interval
-                    || (generation != self.seen_generation && now - at >= TimeDelta::seconds(20))
-            }
-        }
+        let Some(at) = self.last_fetch else {
+            return true;
+        };
+        let since = now - at;
+        let changed = ctags != self.seen_ctags.as_slice() || ctags.iter().any(|(_, t)| t.is_none());
+        (generation != self.seen_generation && since >= TimeDelta::seconds(20))
+            || (changed && since >= REFETCH_CHANGED)
+            || since >= REFETCH_MAX
+    }
+
+    /// A fetch failed: try again in about a minute (not at the next check).
+    pub fn fetch_failed(&mut self, now: DateTime<Utc>) {
+        self.fetching = false;
+        self.seen_ctags.clear();
+        self.last_fetch = Some(now - REFETCH_CHANGED + TimeDelta::minutes(1));
+    }
+
+    /// A fetch starts with the calendars' ctags as they are now.
+    pub fn start_fetch(&mut self, ctags: Vec<CalendarTag>) {
+        self.fetching = true;
+        self.seen_ctags = ctags;
     }
 }
 

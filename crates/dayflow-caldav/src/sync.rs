@@ -19,6 +19,11 @@ pub const REFRESH_INTERVAL: Duration = Duration::from_secs(5 * 60);
 /// The visible range is widened by this many days when fetching, because the
 /// server compares floating and all-day events in its own time zone.
 pub const RANGE_MARGIN_DAYS: i64 = 1;
+/// OPS-6 / PERF-5: a fetch loads this many days on each side of the view, so
+/// stepping to the next or previous week is served from the cache. Only
+/// `RANGE_MARGIN_DAYS` must be covered for the view to count as loaded, so a
+/// neighbouring week needs 7 + 1 days.
+pub const PREFETCH_DAYS: i64 = 7 + RANGE_MARGIN_DAYS;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SyncStatus {
@@ -425,7 +430,7 @@ impl SyncState {
         self.pending = targets.iter().cloned().collect();
         self.round_error = None;
         self.status = SyncStatus::Loading;
-        let range = self.view.widened(RANGE_MARGIN_DAYS);
+        let range = self.view.widened(PREFETCH_DAYS);
         targets
             .into_iter()
             .map(|calendar| SyncAction::Fetch {
@@ -540,8 +545,9 @@ mod tests {
         let f = fetches(&acts);
         assert_eq!(f.len(), 2);
         assert!(
-            f.iter().all(|(_, r, _)| *r == week().widened(1)),
-            "widened by one day"
+            f.iter()
+                .all(|(_, r, _)| *r == week().widened(PREFETCH_DAYS)),
+            "a week either side is prefetched"
         );
         complete(&mut s, &acts, day(1));
         assert_eq!(s.resources().count(), 2);
@@ -550,10 +556,17 @@ mod tests {
     #[test]
     fn view_change_inside_covered_range_makes_no_request() {
         let (mut s, _) = synced([Some("1"), Some("1")]);
-        // Covered: Dec 6..15. Shift by one day: widened Dec 7..16 is not inside, shift by 0 is.
+        // Covered: Nov 29..Dec 22 (8 days prefetched each side of Dec 7..14).
         assert!(s.set_view(TimeRange::new(day(7), day(14))).is_empty());
         assert!(s.set_view(TimeRange::new(day(8), day(13))).is_empty());
-        let acts = s.set_view(TimeRange::new(day(14), day(21)));
+        // The next and previous weeks, with their one-day margin, are cached.
+        assert!(s.set_view(TimeRange::new(day(14), day(21))).is_empty());
+        assert!(
+            s.set_view(TimeRange::new(day(7) - chrono::TimeDelta::days(7), day(7)))
+                .is_empty()
+        );
+        // One more day and the margin leaves the covered range.
+        let acts = s.set_view(TimeRange::new(day(15), day(22)));
         assert_eq!(fetches(&acts).len(), 2);
         assert_eq!(s.status, SyncStatus::Loading);
         complete(&mut s, &acts, day(2));
@@ -911,7 +924,8 @@ mod tests {
     /// A fetch round that is in flight: view moved to a range not yet cached.
     fn in_flight() -> (SyncState, Vec<Calendar>, (Url, TimeRange, u64)) {
         let (mut s, cals) = synced([Some("1"), Some("1")]);
-        let acts = s.set_view(TimeRange::new(day(14), day(21)));
+        // Two weeks on: past the prefetched neighbour week.
+        let acts = s.set_view(TimeRange::new(day(21), day(28)));
         let f = fetches(&acts);
         let work = f
             .iter()

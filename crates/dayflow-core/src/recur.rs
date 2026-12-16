@@ -308,7 +308,8 @@ fn rule_set(
     upper: NaiveDateTime,
 ) -> Result<(Vec<NaiveDateTime>, bool), String> {
     let rule = normalise_until(rule, dtstart_kind, local_tz);
-    let text = format!("DTSTART:{}Z\nRRULE:{rule}", fmt_wall(dtstart));
+    let first = fast_forward(&rule, dtstart, lower);
+    let text = format!("DTSTART:{}Z\nRRULE:{rule}", fmt_wall(first));
     let set = rrule::RRuleSet::from_str(&text).map_err(|e| e.to_string())?;
     let before = rrule::Tz::UTC.from_utc_datetime(&upper);
     // The limit must count only slots inside the window: a long series starting
@@ -319,6 +320,65 @@ fn rule_set(
         result.dates.into_iter().map(|d| d.naive_utc()).collect(),
         result.limited,
     ))
+}
+
+/// OPS-6 / PERF-1: `rrule` walks every slot from `DTSTART`, so a daily series
+/// from years ago costs thousands of steps per view. For `DAILY`/`WEEKLY`
+/// rules without `COUNT` or `BYSETPOS` the slots repeat with a fixed period
+/// (`INTERVAL` days or weeks), so starting the walk a whole number of periods
+/// later yields exactly the same slots after that point. The new start stays
+/// at least one period before `lower`, and is itself dropped by the caller's
+/// `after(lower)` filter, so a start that does not match `BYDAY` cannot leak in.
+/// The real `DTSTART` is still added as a slot by [`wall_starts`].
+fn fast_forward(rule: &str, dtstart: NaiveDateTime, lower: NaiveDateTime) -> NaiveDateTime {
+    let mut freq_days = None;
+    let mut interval: i64 = 1;
+    let mut until = None;
+    for part in rule.split(';') {
+        let Some((k, v)) = part.split_once('=') else {
+            continue;
+        };
+        let (k, v) = (k.trim().to_ascii_uppercase(), v.trim().to_ascii_uppercase());
+        match k.as_str() {
+            "FREQ" => {
+                freq_days = match v.as_str() {
+                    "DAILY" => Some(1),
+                    "WEEKLY" => Some(7),
+                    _ => return dtstart,
+                }
+            }
+            "INTERVAL" => match v.parse::<i64>() {
+                Ok(n) if n >= 1 => interval = n,
+                _ => return dtstart,
+            },
+            // COUNT needs the slots before the window; BYSETPOS and the
+            // sub-daily expansions are left to `rrule` as they are.
+            "COUNT" | "BYSETPOS" | "BYYEARDAY" | "BYWEEKNO" => return dtstart,
+            // Already wall-clock here (`normalise_until`); `rrule` rejects a
+            // start after `UNTIL`, so the walk never moves past it.
+            "UNTIL" => {
+                until = v
+                    .get(..15)
+                    .and_then(|t| NaiveDateTime::parse_from_str(t, "%Y%m%dT%H%M%S").ok());
+                if until.is_none() {
+                    return dtstart;
+                }
+            }
+            _ => {}
+        }
+    }
+    let Some(freq_days) = freq_days else {
+        return dtstart;
+    };
+    let period = freq_days * interval;
+    let target = until.map_or(lower, |u| u.min(lower));
+    let gap = (target - dtstart).num_days();
+    // One period of slack: a weekly period may hold days before its start.
+    let periods = gap / period - 1;
+    if periods <= 0 {
+        return dtstart;
+    }
+    dtstart + Days::new((periods * period) as u64)
 }
 
 /// Wall-clock slot of an `RDATE`, expressed in the zone of `DTSTART` (an RDATE may
@@ -442,4 +502,105 @@ pub(crate) fn bounds(
 
 fn midnight(d: NaiveDate, tz: &Tz) -> Option<DateTime<Utc>> {
     EventTime::Floating(d.and_time(NaiveTime::MIN)).to_utc(tz)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wall(s: &str) -> NaiveDateTime {
+        NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M").expect("test date")
+    }
+
+    /// Slots of `rule` in `[lower, upper]`, walking from `start` (no fast-forward).
+    fn slots_from(
+        rule: &str,
+        start: NaiveDateTime,
+        lower: NaiveDateTime,
+        upper: NaiveDateTime,
+    ) -> Option<Vec<NaiveDateTime>> {
+        let text = format!("DTSTART:{}Z\nRRULE:{rule}", fmt_wall(start));
+        let set = rrule::RRuleSet::from_str(&text).ok()?;
+        let slots = set
+            .after(rrule::Tz::UTC.from_utc_datetime(&lower))
+            .before(rrule::Tz::UTC.from_utc_datetime(&upper))
+            .all(MAX_OCCURRENCES)
+            .dates
+            .into_iter()
+            .map(|d| d.naive_utc())
+            .collect();
+        Some(slots)
+    }
+
+    #[test]
+    fn fast_forward_gives_the_same_slots() {
+        let rules = [
+            "FREQ=DAILY",
+            "FREQ=DAILY;INTERVAL=3",
+            "FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR",
+            "FREQ=DAILY;BYMONTH=1,7",
+            "FREQ=WEEKLY",
+            "FREQ=WEEKLY;INTERVAL=2",
+            "FREQ=WEEKLY;BYDAY=MO,WE,FR",
+            "FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,SU;WKST=SU",
+            "FREQ=WEEKLY;INTERVAL=3;BYDAY=SA,SU;WKST=MO",
+            "FREQ=WEEKLY;BYDAY=TH;UNTIL=20261210T235959Z",
+            "FREQ=WEEKLY;BYDAY=TH;UNTIL=20270110T235959Z",
+            "FREQ=DAILY;UNTIL=20170101T000000Z",
+            "FREQ=DAILY;UNTIL=20270401T235959Z",
+            "freq=weekly;interval=2;byday=mo",
+        ];
+        let starts = [
+            wall("2016-01-01 09:00"),
+            wall("2018-02-28 23:30"),
+            wall("2019-06-16 00:00"),
+            wall("2026-12-09 08:00"),
+        ];
+        let windows = [
+            (wall("2026-12-12 00:00"), wall("2026-12-23 00:00")),
+            (wall("2027-03-27 00:00"), wall("2027-04-07 00:00")),
+        ];
+        for rule in rules {
+            for start in starts {
+                for (lower, upper) in windows {
+                    // A series that ends before it starts is unusable either way.
+                    let Some(slow) = slots_from(rule, start, lower, upper) else {
+                        continue;
+                    };
+                    let fast = slots_from(rule, fast_forward(rule, start, lower), lower, upper);
+                    assert_eq!(fast, Some(slow), "{rule} from {start} in {lower}..{upper}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fast_forward_moves_far_but_stays_before_the_window() {
+        let start = wall("2016-01-04 09:00");
+        let lower = wall("2026-12-12 00:00");
+        let daily = fast_forward("FREQ=DAILY", start, lower);
+        assert!(daily < lower && lower - daily <= TimeDelta::days(2));
+        let weekly = fast_forward("FREQ=WEEKLY;INTERVAL=2", start, lower);
+        assert!(weekly < lower && lower - weekly <= TimeDelta::days(28));
+        assert_eq!((weekly - start).num_days() % 14, 0);
+        assert_eq!(weekly.time(), start.time());
+    }
+
+    #[test]
+    fn rules_that_need_the_past_are_not_moved() {
+        let start = wall("2016-01-04 09:00");
+        let lower = wall("2026-12-12 00:00");
+        for rule in [
+            "FREQ=DAILY;COUNT=5000",
+            "FREQ=MONTHLY",
+            "FREQ=YEARLY",
+            "FREQ=WEEKLY;BYSETPOS=1;BYDAY=MO,TU",
+            "FREQ=DAILY;INTERVAL=0",
+            "INTERVAL=2",
+        ] {
+            assert_eq!(fast_forward(rule, start, lower), start, "{rule}");
+        }
+        // Window before or near DTSTART: nothing to skip.
+        assert_eq!(fast_forward("FREQ=DAILY", start, start), start);
+    }
 }
