@@ -1,6 +1,6 @@
 # PRP: giảm RAM (học từ Arke)
 
-Status: draft (chờ owner chạy spike S1 và trả lời Q1-Q4)
+Status: draft (S1 đã chạy 2026-12-16; chờ owner trả lời độ mượt tiny-skia và Q1-Q4)
 PRD ref: mục tiêu "nhẹ hơn Thunderbird", app nằm trong tray cả ngày
 Features: OPS-7 (mới), MEM-1..MEM-4. Nối tiếp PRP `performance` (OPS-6, PR #55)
 
@@ -102,6 +102,22 @@ biến cũ không còn). Với mỗi lần (mặc định, dx12, tiny-skia), ghi
 Memory của Task Manager: (a) cửa sổ mở ở tuần hiện tại, (b) sau khi đóng xuống
 tray 1 phút. Với tiny-skia thử thêm kéo một event và cuộn lưới xem có giật
 không. Ghi luôn Arke ở hai trạng thái (a) và (b).
+
+### Kết quả S1 (owner, Windows, 2026-12-16)
+
+Cột Memory của Task Manager:
+
+| Renderer | Cửa sổ mở | Trong tray |
+|---|---|---|
+| Mặc định (wgpu, mọi backend) | 126 MB | (chưa đo) |
+| `WGPU_BACKEND=dx12` | ~96 MB | ~70 MB |
+| `ICED_BACKEND=tiny-skia` | **~26 MB** | **~12 MB** |
+
+Kết luận: MEM-1 (chỉ DX12) bớt ~30 MB. tiny-skia nhẹ hơn cả Arke (27,6 MB);
+nếu kéo thả/cuộn mượt trên máy owner thì nên cân nhắc tiny-skia làm mặc định
+(GPU thành tuỳ chọn) thay vì chỉ là tuỳ chọn như MEM-3 ban đầu. Trong tray
+DX12 vẫn giữ ~70 MB (DLL driver + heap sau khi bỏ renderer), nên MEM-2 vẫn có ích
+cho chế độ GPU.
 
 ## 5. Kiểm thử
 
