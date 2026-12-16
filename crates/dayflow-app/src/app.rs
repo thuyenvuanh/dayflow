@@ -389,8 +389,11 @@ pub struct Dayflow {
     notifier: std::sync::Arc<dyn Notifier>,
     /// There is a tray icon, so the window may hide instead of quitting.
     tray_ok: bool,
-    /// The window exists. Hiding to the tray closes it to free the renderer.
+    /// The window exists (it may be hidden in the tray).
     window_open: bool,
+    /// OPS-7: the window is hidden in the tray (kept, with its renderer, so a
+    /// tray click shows it at once).
+    window_hidden: bool,
     /// OPS-7 / MEM-2: id of the latest close; `BackgroundIdle` with an older id
     /// is ignored.
     background_id: u64,
@@ -450,6 +453,7 @@ impl Dayflow {
             notifier: crate::notify::default_notifier(),
             tray_ok: false,
             window_open: true,
+            window_hidden: false,
             background_id: 0,
             in_background: false,
         };
@@ -844,7 +848,7 @@ impl Dayflow {
             }
             Message::BackgroundIdle(id) => self.background_idle(id),
             Message::LogWindowMemory => {
-                if self.window_open {
+                if self.window_open && !self.window_hidden {
                     crate::memory::log_usage("window open");
                 }
             }

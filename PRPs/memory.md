@@ -153,11 +153,19 @@ MEM-2 (trim khi vào tray) nhắm đúng phần này.
   thì không trim. Typecheck + clippy phần Windows bằng crate tạm trên
   `x86_64-pc-windows-gnu`.
 
+### Sửa sau lần thử đầu (owner, 2026-12-16)
+
+Mở cửa sổ từ tray mất gần 1 giây (tạo lại renderer DX12). Owner: bỏ việc huỷ
+UI khi vào tray. Nay `hide_to_tray` chỉ ẩn cửa sổ (`Mode::Hidden`), tray click
+hiện lại (`Mode::Windowed`); autostart vào tray mở sẵn cửa sổ ẩn. Chế độ nền
+(MEM-2) chạy 3 giây sau khi ẩn.
+
 ### Thủ công (owner, Windows)
 
 1. Mở app: Task Manager cột Memory, so với ~96 MB của spike `WGPU_BACKEND=dx12`.
-2. Đóng xuống tray, chờ 5 giây: Memory phải giảm mạnh so với ~70 MB.
-3. Mở lại từ tray: cửa sổ hiện nhanh, kéo thả bình thường.
-4. Log `%LOCALAPPDATA%\Dayflow\data\logs`: có dòng `memory, window open`
+2. Đóng xuống tray, chờ 5 giây: xem Memory sau khi trim.
+3. Mở lại từ tray: cửa sổ hiện ngay (không còn ~1 giây), giữ kích thước/maximize, kéo thả bình thường.
+4. Autostart thu nhỏ (`--minimized`): click tray lần đầu cũng hiện ngay.
+5. Log `%LOCALAPPDATA%\Dayflow\data\logs`: có dòng `memory, window open`
    và `memory, background mode (trimmed: true): before … after …`.
-5. Để trong tray tới giờ có nhắc nhở: toast vẫn đúng phút.
+6. Để trong tray tới giờ có nhắc nhở: toast vẫn đúng phút.

@@ -57,11 +57,12 @@ impl Dayflow {
             self.tray_ok = false;
         }
     }
-    /// Autostart: when the tray icon exists, the app starts with no window.
-    /// Returns whether it did (the caller then must not open one).
+    /// Autostart: when the tray icon exists, the app starts in the tray.
+    /// Returns whether it did; the caller then opens the window hidden (the
+    /// renderer is ready, so the first tray click shows it at once).
     pub fn start_in_tray(&mut self) -> bool {
         if self.tray_ok && self.config.notify.enabled {
-            self.window_open = false;
+            self.window_hidden = true;
             return true;
         }
         false
@@ -220,7 +221,8 @@ impl Dayflow {
 
     /// OPS-7 / MEM-2: the delay after a close has passed.
     pub(super) fn background_idle(&mut self, id: u64) {
-        if id == self.background_id && !self.window_open && !self.in_background {
+        let unseen = !self.window_open || self.window_hidden;
+        if id == self.background_id && unseen && !self.in_background {
             self.in_background = true;
             crate::memory::enter_background();
         }
@@ -236,16 +238,30 @@ impl Dayflow {
     }
 
     /// The window exists (boot or reopened). MEM-4: log its memory once the
-    /// renderer has drawn.
+    /// renderer has drawn. A window opened hidden (autostart in the tray)
+    /// keeps the pending background mode.
     pub(super) fn window_opened(&mut self) -> Task<Message> {
         self.window_open = true;
+        if self.window_hidden {
+            return Task::none();
+        }
         self.leave_background();
         Task::perform(delay(), |()| Message::LogWindowMemory)
     }
 
-    /// Shows the window again: reopens it when it was closed to the tray,
-    /// otherwise restores and focuses it.
+    /// Shows the window again: unhides it when it is in the tray, reopens it
+    /// if it was closed, otherwise restores and focuses it.
     pub(super) fn focus_window(&mut self) -> Task<Message> {
+        if self.window_open && std::mem::take(&mut self.window_hidden) {
+            self.leave_background();
+            let log = Task::perform(delay(), |()| Message::LogWindowMemory);
+            let show = iced::window::latest().and_then(|id| {
+                iced::window::set_mode::<Message>(id, iced::window::Mode::Windowed)
+                    .chain(iced::window::minimize(id, false))
+                    .chain(iced::window::gain_focus(id))
+            });
+            return Task::batch([show, log]);
+        }
         if !self.window_open {
             self.leave_background();
             // Same place and size as before it was closed (kept in `bounds`).
@@ -277,14 +293,15 @@ impl Dayflow {
             .chain(iced::exit())
     }
 
-    /// Closes the window (not just hides it): the iced daemon then drops the
-    /// wgpu renderer, which is most of the process memory. Reopened from the tray.
+    /// Hides the window (OPS-7: no longer closes it). Closing dropped the
+    /// renderer and saved RAM, but reopening rebuilt it, which took about a
+    /// second; the owner prefers an instant tray click. Background mode
+    /// (MEM-2) then trims the hidden window's memory.
     pub(super) fn hide_to_tray(&mut self) -> Task<Message> {
-        self.window_open = false;
-        if let Screen::Main(m) = &mut self.screen {
-            m.cache.clear();
-        }
-        iced::window::latest().and_then(iced::window::close::<Message>)
+        self.window_hidden = true;
+        let hide = iced::window::latest()
+            .and_then(|id| iced::window::set_mode::<Message>(id, iced::window::Mode::Hidden));
+        Task::batch([hide, self.schedule_background()])
     }
 
     /// The window's X, Alt+F4 or the caption Close button.

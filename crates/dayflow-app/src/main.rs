@@ -108,11 +108,18 @@ fn run_app(minimized: bool) -> anyhow::Result<()> {
     // and a tray click opens a new window.
     let boot = move || {
         let (mut app, task) = app::Dayflow::new();
-        // Autostart with a tray icon: stay in the tray, no window at all (the
-        // tray click opens one). Without a tray, minimize to the taskbar.
+        // Autostart with a tray icon: stay in the tray with the window opened
+        // hidden, so the first tray click shows it at once (OPS-7). Without a
+        // tray, minimize to the taskbar.
         if minimized && app.start_in_tray() {
+            let settings = iced::window::Settings {
+                visible: false,
+                ..window_settings(&config.ui)
+            };
+            let (_, open) = iced::window::open(settings);
+            let open = open.map(|_| app::Message::WindowOpened);
             let background = app.schedule_background();
-            return (app, iced::Task::batch([task, background]));
+            return (app, iced::Task::batch([open, task, background]));
         }
         let (id, open) = iced::window::open(window_settings(&config.ui));
         let mut open = open.map(|_| app::Message::WindowOpened);
