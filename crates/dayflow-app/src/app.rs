@@ -1255,6 +1255,7 @@ impl Dayflow {
 
     /// Recompute occurrences and layout from the cache (cheap: a few hundred events).
     fn rebuild(&mut self) {
+        let started = std::time::Instant::now();
         let tz = self.zone.tz;
         let hidden = self.config.ui.hidden_calendars.clone();
         let Screen::Main(m) = &mut self.screen else {
@@ -1313,6 +1314,12 @@ impl Dayflow {
             m.popover = None;
         }
         m.cache.clear();
+        // OPS-6 / PERF-7: runs on the UI thread; above ~8 ms it costs frames.
+        tracing::debug!(
+            events = m.events.len(),
+            ms = format!("{:.2}", started.elapsed().as_secs_f64() * 1000.0),
+            "rebuild"
+        );
     }
 
     /// 08:00 at the top, or one hour before "now" when it is already past 17:00 (PRP Q3).

@@ -10,7 +10,10 @@ use std::path::PathBuf;
 use tracing_appender::non_blocking::WorkerGuard;
 use tracing_subscriber::{EnvFilter, fmt, layer::SubscriberExt, util::SubscriberInitExt};
 
-const DEFAULT_FILTER: &str = "info,dayflow=debug,reqwest=warn,hyper=warn,rustls=warn";
+/// Libraries are quiet unless they warn: `iced_winit` logs the window icon's
+/// pixels at INFO (16k lines per window open) and wgpu dumps adapter details.
+const DEFAULT_FILTER: &str = "info,dayflow=debug,reqwest=warn,hyper=warn,rustls=warn,\
+iced_winit=warn,iced_wgpu=warn,wgpu_core=warn,wgpu_hal=warn,naga=warn,cosmic_text=warn";
 const KEEP_FILES: usize = 7;
 
 /// `%LOCALAPPDATA%\Dayflow\data\logs` on Windows.
