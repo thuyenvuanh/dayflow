@@ -1,6 +1,6 @@
 # PRP: splash khi khởi động
 
-Status: draft (chờ owner duyệt)
+Status: draft (Q1 chốt 2026-12-16: ô nhỏ giữa màn hình; chờ duyệt phần còn lại)
 PRD ref: mục tiêu "nhẹ, mở nhanh hơn Thunderbird"
 Features: OPS-8 (mới), SPL-1..SPL-3. Nối tiếp PRP `performance` (OPS-6) và `memory` (OPS-7)
 
@@ -34,8 +34,8 @@ khởi tạo wgpu.
 | ID | Việc | Được gì | Cái giá | Cỡ |
 |---|---|---|---|---|
 | SPL-1 | **Đo khởi động** trong log: thời điểm `main` chạy, splash hiện, cửa sổ hiện (`Opened`), lịch hiện lần đầu (ms từ khi tiến trình chạy) | Biết 1 s đi đâu, sửa đúng chỗ sau này | Không | XS |
-| SPL-2 | **Splash Win32** (`splash_win.rs`, chỉ Windows): cửa sổ không viền, có bóng + bo góc Windows 11, nền theo theme (sáng/tối như `[ui] theme`), logo Dayflow ở giữa. Hiện trong ~20-50 ms sau khi bấm | Bấm là thấy ngay | Thêm chỗ `unsafe` thứ ba (Win32 API), ADR D14 | S |
-| SPL-3 | **Thay liền mạch**: cửa sổ iced hiện đè lên splash, splash đóng sau khung hình đầu (`Opened` + một nhịp ngắn ~100 ms để tránh nháy trắng như DE007) | Không thấy hai cửa sổ chồng/nháy | Phải thử trên Windows | XS |
+| SPL-2 | **Splash Win32** (`splash_win.rs`, chỉ Windows): ô không viền ~360x220 giữa màn hình nơi cửa sổ sẽ mở, có bóng + bo góc Windows 11, nền theo theme (sáng/tối như `[ui] theme`), logo + chữ "Dayflow" + vạch chạy (Q1). Hiện trong ~20-50 ms sau khi bấm | Bấm là thấy ngay | Thêm chỗ `unsafe` thứ ba (Win32 API), ADR D14 | S |
+| SPL-3 | **Thay gọn**: cửa sổ iced hiện, splash đóng sau khung hình đầu (`Opened` + một nhịp ngắn ~100 ms để tránh nháy trắng như DE007) | Không thấy hai cửa sổ chồng/nháy | Phải thử trên Windows | XS |
 
 Không làm splash khi:
 - `--minimized` (tự chạy cùng Windows, nằm tray): không ai nhìn.
@@ -53,14 +53,17 @@ SPL-1, sửa nếu số liệu chỉ ra chỗ rõ ràng, PRP riêng).
   `Win32_Graphics_Dwm`. API: `Splash::show(rect, dark) -> Splash`,
   `Splash::close(self)`. Luồng riêng giữ message loop; `close` gửi
   `WM_CLOSE` rồi join.
-- Vị trí/kích thước: xem câu hỏi Q1. Lấy từ `window_state::restore` (cùng chỗ
-  cửa sổ thật sẽ hiện, đã xử lý màn hình bị rút).
+- Vị trí: ô ~360x220 (logical px, nhân DPI) căn giữa vùng cửa sổ thật sẽ mở,
+  lấy từ `window_state::restore` (đã xử lý màn hình bị rút), nên splash nằm
+  đúng màn hình app sẽ hiện.
 - Màu: hai màu nền `bg_default` sáng/tối, lấy từ token kit (không tự viết màu
   ngoài `kit/`, theo D6: thêm hằng `kit::metrics::splash` hoặc hàm trong kit
   trả `u32` COLORREF). Theme `system` đọc registry `AppsUseLightTheme`.
-- Logo: icon có sẵn `assets/dayflow.ico` (nạp bằng `LoadImageW` từ resource
-  exe, `winresource` đã nhúng sẵn), vẽ `DrawIconEx` ở giữa, 64 hoặc 96 px theo
-  DPI.
+- Nội dung: logo `assets/dayflow.ico` (nạp bằng `LoadImageW` từ resource exe,
+  `winresource` đã nhúng sẵn, `DrawIconEx` 64 px x DPI), dưới là chữ "Dayflow"
+  (Segoe UI Variable 600, `DrawTextW`), dưới cùng vạch chạy mảnh (màu accent,
+  chạy qua lại, `SetTimer` ~16 ms, vẽ double-buffer để không nháy). Màu chữ,
+  accent lấy từ token kit.
 - Bo góc + bóng: `DwmSetWindowAttribute(DWMWA_WINDOW_CORNER_PREFERENCE)` như
   cửa sổ chính (UI-9).
 - `main.rs`: `run_app(false)` tạo splash trước `iced::daemon`, giữ trong
@@ -90,14 +93,10 @@ SPL-1, sửa nếu số liệu chỉ ra chỗ rõ ràng, PRP riêng).
 
 ## 6. Câu hỏi cho owner (mặc định in đậm)
 
-- **Q1. Kiểu splash.** **(a) "Khung app": splash có đúng vị trí và kích thước
-  cửa sổ Dayflow sẽ mở (nền theme, logo giữa), app hiện đè đúng chỗ đó**, cảm
-  giác như app mở tức thì rồi nội dung hiện ra; hoặc (b) ô nhỏ ~360x220 giữa
-  màn hình kiểu Office (logo + chữ "Dayflow" + vạch chạy).
-- Q2. Có chữ trên splash không? **Không, chỉ logo** (gọn, không phải dịch);
-  hoặc logo + "Dayflow".
-- Q3. Có vạch/vòng xoay "đang tải" không? **Không** (chờ dưới 1 s thì vòng
-  xoay chỉ làm rối; cần thêm timer vẽ lại).
+- Q1. Kiểu splash. **Đã chốt (owner, 2026-12-16): ô nhỏ ~360x220 giữa màn
+  hình kiểu Office: logo + chữ "Dayflow" + vạch chạy.** (Phương án "khung
+  app" đúng kích thước cửa sổ bị loại.)
+- Q2, Q3 (chữ, vạch chạy): theo Q1, có cả hai.
 - Q4. Nếu SPL-1 cho thấy phần lớn thời gian nằm ở một chỗ sửa được (vd. quét
   font), **làm PRP riêng sau khi có số liệu**.
 
