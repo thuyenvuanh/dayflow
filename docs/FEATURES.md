@@ -151,6 +151,7 @@ control lấy từ KIT. Quyết định từ design v1:
 | OPS-3 | Bản exe dùng được: không hiện cửa sổ console, icon, metadata phiên bản | – | – | S | M3 |
 | OPS-4 | Bộ cài + tự chạy cùng Windows | P1 | OPS-3, OPS-5 | M | M5 |
 | OPS-5 | Release tự động: push tag `v*` → GitHub Release kèm zip exe + checksum, notes tự sinh | P1 | – | S | M3 |
+| OPS-6 | Hiệu năng: đo + tối ưu (PERF-1..8: tua nhanh chuỗi lặp, lọc log thư viện, notify không quét mỗi 15 s và dùng ctag, tải sẵn tuần kề, gộp rebuild, đo trong log, GPU tiết kiệm điện). Draft 2026-12-16 | – | – | M | sau M5 |
 
 ## PLAN và P1 khác
 
@@ -201,6 +202,7 @@ sang `week-view` vì cần control của KIT:
 | `settings` (implemented, `PRPs/settings.md`) | UI-11 | sau M5 |
 | `notifications` (implemented, `PRPs/notifications.md`) | P1-NOTIF | sau M5 |
 | `mini-month` (implemented, `PRPs/mini-month.md`) | UI-12 | sau M5 |
+| `performance` (draft, `PRPs/performance.md`) | OPS-6 | sau M5 |
 
 Trạng thái PRP (2026-12-07): `ics-lossless`, `caldav-read`, `ui-kit` xong;
 `week-view`, `safe-write`, `event-form`, `planning-interactions`, `plan-mode`
