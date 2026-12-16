@@ -1,6 +1,6 @@
 # PRP: giảm RAM (học từ Arke)
 
-Status: draft (S1 xong; MEM-3 bỏ; chờ owner duyệt MEM-1/2/4 + Q2, Q3)
+Status: approved 2026-12-16 (Q2, Q3 theo đề xuất; MEM-3 bỏ), implemented
 PRD ref: mục tiêu "nhẹ hơn Thunderbird", app nằm trong tray cả ngày
 Features: OPS-7 (mới), MEM-1..MEM-4. Nối tiếp PRP `performance` (OPS-6, PR #55)
 
@@ -141,3 +141,23 @@ MEM-2 (trim khi vào tray) nhắm đúng phần này.
 - **Q3. Làm MEM-1 bằng biến môi trường hay bằng feature Cargo?** Đề xuất:
   **feature Cargo** (không thêm `unsafe`, exe nhỏ hơn, bỏ hẳn code Vulkan/GL).
 - **Q4. Tuỳ chọn tiny-skia (MEM-3)?** Đã chốt: **không** (lag ở 4K 150%).
+
+## 7. Kết quả triển khai (2026-12-16)
+
+- MEM-1 bằng feature Cargo (Q3): `iced` dùng `wgpu-bare`, `dayflow-app`
+  khai `wgpu` chỉ `dx12` trên Windows (`vulkan`, `gles` trên Linux). Đã kiểm
+  `cargo tree --target x86_64-pc-windows-msvc`: wgpu chỉ còn `dx12`.
+- MEM-2 + MEM-4 trong `crates/dayflow-app/src/memory.rs` (ADR D13), gọi từ
+  `app/notify.rs` (`schedule_background`, `background_idle`,
+  `window_opened`). Trim 3 giây sau khi đóng cửa sổ (Q2); mở lại trong 3 giây
+  thì không trim. Typecheck + clippy phần Windows bằng crate tạm trên
+  `x86_64-pc-windows-gnu`.
+
+### Thủ công (owner, Windows)
+
+1. Mở app: Task Manager cột Memory, so với ~96 MB của spike `WGPU_BACKEND=dx12`.
+2. Đóng xuống tray, chờ 5 giây: Memory phải giảm mạnh so với ~70 MB.
+3. Mở lại từ tray: cửa sổ hiện nhanh, kéo thả bình thường.
+4. Log `%LOCALAPPDATA%\Dayflow\data\logs`: có dòng `memory, window open`
+   và `memory, background mode (trimmed: true): before … after …`.
+5. Để trong tray tới giờ có nhắc nhở: toast vẫn đúng phút.

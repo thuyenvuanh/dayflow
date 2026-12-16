@@ -83,6 +83,8 @@ fn app() -> Dayflow {
         notifier: std::sync::Arc::new(crate::notify::NullNotifier),
         tray_ok: false,
         window_open: true,
+        background_id: 0,
+        in_background: false,
         config,
         config_path: None,
         secrets: None,
@@ -1042,4 +1044,25 @@ fn autostart_minimized_toggle_rewrites_the_entry() {
     assert!(st(&app).autostart_minimized);
     let cmd = app.autostart.command().expect("read").expect("entry");
     assert!(cmd.ends_with("--minimized"), "{cmd}");
+}
+
+#[test]
+fn background_mode_starts_only_while_the_window_stays_closed() {
+    let mut app = app();
+    // Closed to the tray: background mode once the delay passes.
+    let _ = app.update(Message::WindowClosed);
+    let first = app.background_id;
+    let _ = app.update(Message::BackgroundIdle(first));
+    assert!(app.in_background);
+    // A tray click reopens the window: priorities back, old ids ignored.
+    let _ = app.update(Message::Tray(crate::notify::TrayCmd::Open));
+    assert!(app.window_open && !app.in_background);
+    let _ = app.update(Message::BackgroundIdle(first));
+    assert!(!app.in_background);
+    // Closed and reopened within the delay: the pending trim is dropped.
+    let _ = app.update(Message::WindowClosed);
+    let pending = app.background_id;
+    let _ = app.update(Message::WindowOpened);
+    let _ = app.update(Message::BackgroundIdle(pending));
+    assert!(app.window_open && !app.in_background);
 }

@@ -149,6 +149,11 @@ pub enum Message {
     WindowOpened,
     /// The window was closed (hidden in the tray: the renderer is gone).
     WindowClosed,
+    /// OPS-7 / MEM-2: still no window a few seconds after it closed (the id
+    /// says which close; a window opened since makes it stale).
+    BackgroundIdle(u64),
+    /// OPS-7 / MEM-4: a few seconds after a window opened, log the memory.
+    LogWindowMemory,
 }
 
 /// Tab stops of the main screen, in order (PRP: sidebar -> gear -> header).
@@ -386,6 +391,11 @@ pub struct Dayflow {
     tray_ok: bool,
     /// The window exists. Hiding to the tray closes it to free the renderer.
     window_open: bool,
+    /// OPS-7 / MEM-2: id of the latest close; `BackgroundIdle` with an older id
+    /// is ignored.
+    background_id: u64,
+    /// OPS-7 / MEM-2: background priorities are on (no window).
+    in_background: bool,
 }
 
 /// Asks the window for its maximized state and position in one go.
@@ -440,6 +450,8 @@ impl Dayflow {
             notifier: crate::notify::default_notifier(),
             tray_ok: false,
             window_open: true,
+            background_id: 0,
+            in_background: false,
         };
         if let Some(r) = app.config.plan.reminder.as_deref()
             && !r.trim().is_empty()
@@ -825,8 +837,17 @@ impl Dayflow {
             Message::NotifyFetched(result) => return self.notify_fetched(result),
             Message::NotificationClicked(click) => return self.notification_clicked(click),
             Message::CloseRequested => return self.close_requested(),
-            Message::WindowOpened => self.window_open = true,
-            Message::WindowClosed => self.window_open = false,
+            Message::WindowOpened => return self.window_opened(),
+            Message::WindowClosed => {
+                self.window_open = false;
+                return self.schedule_background();
+            }
+            Message::BackgroundIdle(id) => self.background_idle(id),
+            Message::LogWindowMemory => {
+                if self.window_open {
+                    crate::memory::log_usage("window open");
+                }
+            }
             Message::Tray(cmd) => return self.tray_command(cmd),
             Message::RetryWrite => return self.retry_write(),
             Message::NoticeExpired(id) => {

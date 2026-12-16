@@ -14,6 +14,14 @@ use crate::notify::{self, Click, TrayCmd};
 /// How far ahead reminders look (alarms set up to a week before).
 const AHEAD: TimeDelta = TimeDelta::days(9);
 const BEHIND: TimeDelta = TimeDelta::days(1);
+/// OPS-7 / MEM-2: how long the window must stay closed before background mode.
+const BACKGROUND_DELAY: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Sleeps `BACKGROUND_DELAY`; the timer is made when the task runs (inside
+/// the runtime), not when `update` returns it.
+async fn delay() {
+    tokio::time::sleep(BACKGROUND_DELAY).await;
+}
 
 /// Result of one fetch of the upcoming events (all calendars).
 pub type Fetched = Result<Arc<Vec<EventResource>>, String>;
@@ -200,10 +208,46 @@ impl Dayflow {
         Task::batch([exit, nav, self.scroll_to_default(), self.focus_window()])
     }
 
+    /// OPS-7 / MEM-2: the window is gone (closed to the tray, or the app
+    /// started in the tray). After a few seconds without a new one, enter
+    /// background mode. The wait lets the renderer's teardown finish before
+    /// the trim, and skips it when the window comes straight back.
+    pub fn schedule_background(&mut self) -> Task<Message> {
+        self.background_id += 1;
+        let id = self.background_id;
+        Task::perform(delay(), move |()| Message::BackgroundIdle(id))
+    }
+
+    /// OPS-7 / MEM-2: the delay after a close has passed.
+    pub(super) fn background_idle(&mut self, id: u64) {
+        if id == self.background_id && !self.window_open && !self.in_background {
+            self.in_background = true;
+            crate::memory::enter_background();
+        }
+    }
+
+    /// OPS-7 / MEM-2: a window is wanted: back to normal priorities and stop a
+    /// pending trim.
+    fn leave_background(&mut self) {
+        self.background_id += 1;
+        if std::mem::take(&mut self.in_background) {
+            crate::memory::leave_background();
+        }
+    }
+
+    /// The window exists (boot or reopened). MEM-4: log its memory once the
+    /// renderer has drawn.
+    pub(super) fn window_opened(&mut self) -> Task<Message> {
+        self.window_open = true;
+        self.leave_background();
+        Task::perform(delay(), |()| Message::LogWindowMemory)
+    }
+
     /// Shows the window again: reopens it when it was closed to the tray,
     /// otherwise restores and focuses it.
     pub(super) fn focus_window(&mut self) -> Task<Message> {
         if !self.window_open {
+            self.leave_background();
             // Same place and size as before it was closed (kept in `bounds`).
             let mut ui = self.config.ui.clone();
             ui.window = self.bounds.or(ui.window);

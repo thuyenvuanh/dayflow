@@ -152,6 +152,7 @@ control lấy từ KIT. Quyết định từ design v1:
 | OPS-4 | Bộ cài + tự chạy cùng Windows | P1 | OPS-3, OPS-5 | M | M5 |
 | OPS-5 | Release tự động: push tag `v*` → GitHub Release kèm zip exe + checksum, notes tự sinh | P1 | – | S | M3 |
 | OPS-6 | Hiệu năng: đo + tối ưu (PERF-1..8: tua nhanh chuỗi lặp, lọc log thư viện, notify không quét mỗi 15 s và dùng ctag, tải sẵn tuần kề, gộp rebuild, đo trong log, GPU tiết kiệm điện). **Đã implement 2026-12-16** (PRP `performance`, ADR D12), chờ owner thử trên Windows | – | – | M | sau M5 |
+| OPS-7 | Giảm RAM (MEM-1 chỉ DX12 trên Windows, MEM-2 chế độ nền khi nằm tray: memory priority thấp + EcoQoS + trim, MEM-4 ghi RAM vào log; MEM-3 renderer CPU bị bỏ). **Đã implement 2026-12-16** (PRP `memory`, ADR D13), chờ owner thử trên Windows | OPS-6 | – | S | sau M5 |
 
 ## PLAN và P1 khác
 
@@ -203,6 +204,7 @@ sang `week-view` vì cần control của KIT:
 | `notifications` (implemented, `PRPs/notifications.md`) | P1-NOTIF | sau M5 |
 | `mini-month` (implemented, `PRPs/mini-month.md`) | UI-12 | sau M5 |
 | `performance` (implemented, `PRPs/performance.md`) | OPS-6 | sau M5 |
+| `memory` (implemented, `PRPs/memory.md`) | OPS-7 | sau M5 |
 
 Trạng thái PRP (2026-12-07): `ics-lossless`, `caldav-read`, `ui-kit` xong;
 `week-view`, `safe-write`, `event-form`, `planning-interactions`, `plan-mode`

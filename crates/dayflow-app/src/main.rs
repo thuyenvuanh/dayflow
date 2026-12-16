@@ -7,6 +7,7 @@ mod cli;
 mod display;
 mod localtz;
 mod logging;
+mod memory;
 mod notify;
 #[cfg(windows)]
 mod notify_win;
@@ -110,7 +111,8 @@ fn run_app(minimized: bool) -> anyhow::Result<()> {
         // Autostart with a tray icon: stay in the tray, no window at all (the
         // tray click opens one). Without a tray, minimize to the taskbar.
         if minimized && app.start_in_tray() {
-            return (app, task);
+            let background = app.schedule_background();
+            return (app, iced::Task::batch([task, background]));
         }
         let (id, open) = iced::window::open(window_settings(&config.ui));
         let mut open = open.map(|_| app::Message::WindowOpened);

@@ -20,7 +20,16 @@ anyhow = "1"
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
 directories = "6"
-iced = { version = "0.14", features = ["tokio", "svg", "canvas", "advanced"] }
+# OPS-7 / MEM-1: iced's defaults minus `wgpu`, plus `wgpu-bare`: iced's own
+# `wgpu` feature turns on every wgpu backend, and `iced_wgpu` asks for
+# `Backends::all()`, so DX12, Vulkan and OpenGL were all started (and their
+# drivers loaded) for each window. The backends are chosen per target in
+# `crates/dayflow-app/Cargo.toml`. `tiny-skia` stays as the fallback renderer.
+iced = { version = "0.14", default-features = false, features = [
+    "tokio", "svg", "canvas", "advanced",
+    "wgpu-bare", "tiny-skia", "crisp", "web-colors", "thread-pool",
+    "linux-theme-detection", "x11", "wayland",
+] }
 percent-encoding = "2"
 proptest = "1"
 quick-xml = "0.42"
@@ -36,8 +45,9 @@ url = { version = "2", features = ["serde"] }
 uuid = { version = "1", features = ["v4"] }
 
 [workspace.lints.rust]
-# `deny`, not `forbid`: ADR D12 allows exactly one `#[allow(unsafe_code)]`
-# (`set_var` at the top of `main`, before any thread exists).
+# `deny`, not `forbid`: ADR D12 allows `#[allow(unsafe_code)]` only for the
+# `set_var` at the top of `main`, and ADR D13 for the Win32 calls in
+# `crates/dayflow-app/src/memory.rs`. Nowhere else.
 unsafe_code = "deny"
 
 [workspace.lints.clippy]

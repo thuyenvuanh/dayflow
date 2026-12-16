@@ -28,6 +28,11 @@ chrono-tz.workspace = true
 tokio = { workspace = true, features = ["time"] }
 
 [target.'cfg(windows)'.dependencies]
+# OPS-7 / MEM-1: only the DX12 backend of wgpu (iced takes `wgpu-bare`, see the
+# workspace manifest). Not used directly: the features pick what iced_wgpu gets.
+wgpu = { version = "27", default-features = false, features = ["dx12"] }
+# OPS-7 / MEM-2, MEM-4: memory priority, EcoQoS, working set trim and counters.
+windows-sys = { version = "0.61", features = ["Win32_System_ProcessStatus", "Win32_System_Threading"] }
 keyring-core = "1"
 windows-native-keyring-store = "1"
 winreg = "0.55"
@@ -36,6 +41,10 @@ windows-registry = "0.6"
 tray-icon = "0.28"
 # Monitor rectangles, to keep the restored window on a screen that still exists.
 display-info = "0.5"
+
+# Dev on Linux: Vulkan (lavapipe in headless runs) and OpenGL.
+[target.'cfg(not(windows))'.dependencies]
+wgpu = { version = "27", default-features = false, features = ["vulkan", "gles"] }
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
