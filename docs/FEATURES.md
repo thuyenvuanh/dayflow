@@ -153,6 +153,7 @@ control lấy từ KIT. Quyết định từ design v1:
 | OPS-5 | Release tự động: push tag `v*` → GitHub Release kèm zip exe + checksum, notes tự sinh | P1 | – | S | M3 |
 | OPS-6 | Hiệu năng: đo + tối ưu (PERF-1..8: tua nhanh chuỗi lặp, lọc log thư viện, notify không quét mỗi 15 s và dùng ctag, tải sẵn tuần kề, gộp rebuild, đo trong log, GPU tiết kiệm điện). **Đã implement 2026-12-16** (PRP `performance`, ADR D12), chờ owner thử trên Windows | – | – | M | sau M5 |
 | OPS-7 | Giảm RAM (MEM-1 chỉ DX12 trên Windows, MEM-2 chế độ nền khi nằm tray: memory priority thấp + EcoQoS + trim, MEM-4 ghi RAM vào log; MEM-3 renderer CPU bị bỏ). **Đã implement 2026-12-16** (PRP `memory`, ADR D13), chờ owner thử trên Windows | OPS-6 | – | S | sau M5 |
+| OPS-8 | Splash khi khởi động (SPL-1 đo khởi động trong log, SPL-2 cửa sổ Win32 vẽ bằng GDI hiện ngay đầu `main`, SPL-3 thay liền mạch khi cửa sổ iced hiện). **Draft** (PRP `splash`) | OPS-7 | – | S | sau M5 |
 
 ## PLAN và P1 khác
 
