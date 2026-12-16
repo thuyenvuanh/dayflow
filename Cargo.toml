@@ -46,8 +46,9 @@ uuid = { version = "1", features = ["v4"] }
 
 [workspace.lints.rust]
 # `deny`, not `forbid`: ADR D12 allows `#[allow(unsafe_code)]` only for the
-# `set_var` at the top of `main`, and ADR D13 for the Win32 calls in
-# `crates/dayflow-app/src/memory.rs`. Nowhere else.
+# `set_var` at the top of `main`, ADR D13 for the Win32 calls in
+# `crates/dayflow-app/src/memory.rs`, and ADR D14 for the splash window in
+# `crates/dayflow-app/src/splash_win.rs`. Nowhere else.
 unsafe_code = "deny"
 
 [workspace.lints.clippy]

@@ -26,13 +26,25 @@ tracing-subscriber.workspace = true
 iana-time-zone = "0.1.65"
 chrono-tz.workspace = true
 tokio = { workspace = true, features = ["time"] }
+# OPS-8: decodes the splash art (PNG) for the Win32 splash; tests check it on every host.
+png = "0.18"
 
 [target.'cfg(windows)'.dependencies]
 # OPS-7 / MEM-1: only the DX12 backend of wgpu (iced takes `wgpu-bare`, see the
 # workspace manifest). Not used directly: the features pick what iced_wgpu gets.
 wgpu = { version = "27", default-features = false, features = ["dx12"] }
 # OPS-7 / MEM-2, MEM-4: memory priority, EcoQoS, working set trim and counters.
-windows-sys = { version = "0.61", features = ["Win32_System_ProcessStatus", "Win32_System_Threading"] }
+# OPS-8 / SPL-2 (ADR D14): the splash window (GDI, DWM frame, per-monitor DPI).
+windows-sys = { version = "0.61", features = [
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+    "Win32_System_LibraryLoader",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Dwm",
+    "Win32_UI_Controls",
+    "Win32_UI_HiDpi",
+    "Win32_UI_WindowsAndMessaging",
+] }
 keyring-core = "1"
 windows-native-keyring-store = "1"
 winreg = "0.55"

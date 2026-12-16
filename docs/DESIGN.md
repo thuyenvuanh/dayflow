@@ -293,4 +293,16 @@ PRP `performance`; số đo trước/sau trong PRP.
 
 **Cập nhật 2026-12-16 (owner thử bản đầu).** Đóng cửa sổ (bỏ renderer) làm lần mở từ tray mất gần 1 giây, owner thấy chậm. Nay vào tray chỉ **ẩn** cửa sổ (`Mode::Hidden`), giữ renderer; autostart vào tray mở sẵn cửa sổ ẩn. Chế độ nền (priority, EcoQoS, trim) áp cho cửa sổ ẩn. Thay quyết định "đóng cửa sổ để giải phóng renderer" của PRP `notifications`.
 
-**Đánh đổi.** Giữ renderer nên RAM trong tray trước khi trim ngang lúc mở cửa sổ; trim đẩy phần lớn ra standby. Trim làm lần mở cửa sổ kế tiếp nạp lại trang (vài chục ms); Arke cố ý không trim, nhưng Dayflow nằm tray gần cả ngày và mở 5-6 lần/ngày nên đáng. EcoQoS làm sync/notify trong tray chạy trên nhân tiết kiệm (chậm hơn chút, không ảnh hưởng toast đúng phút). Máy không có DX12 chạy tiny-skia (CPU) thay vì Vulkan/OpenGL. Review: `grep allow(unsafe_code)` chỉ được ra `main.rs` (D12) và `memory.rs` (D13).
+**Đánh đổi.** Giữ renderer nên RAM trong tray trước khi trim ngang lúc mở cửa sổ; trim đẩy phần lớn ra standby. Trim làm lần mở cửa sổ kế tiếp nạp lại trang (vài chục ms); Arke cố ý không trim, nhưng Dayflow nằm tray gần cả ngày và mở 5-6 lần/ngày nên đáng. EcoQoS làm sync/notify trong tray chạy trên nhân tiết kiệm (chậm hơn chút, không ảnh hưởng toast đúng phút). Máy không có DX12 chạy tiny-skia (CPU) thay vì Vulkan/OpenGL. Review: `grep allow(unsafe_code)` chỉ được ra `main.rs` (D12), `memory.rs` (D13) và `splash_win.rs` (D14).
+
+## Khởi động (OPS-8, 2026-12-17)
+
+PRP `splash`, design v5 (`docs/design/v5/Splash*.dc.html`, ảnh trong `crates/dayflow-app/assets/splash/`).
+
+### D14. Splash là cửa sổ Win32 vẽ bằng GDI (`unsafe` thứ ba)
+
+**Bối cảnh.** `iced_winit` 0.14 tạo cửa sổ ẩn và chỉ hiện nó sau khi renderer GPU (wgpu/DX12, shader, font) sẵn sàng; lần mở đầu sau khi bật máy mất gần 1 giây không thấy gì. Splash vẽ bằng iced sẽ phải chờ đúng renderer đó.
+
+**Quyết định.** `splash_win.rs`: cửa sổ `WS_POPUP` + `WS_EX_TOOLWINDOW` trên luồng riêng (có message loop riêng vì luồng chính đang bận khởi tạo wgpu), vẽ PNG xuất sẵn từ design (mỗi theme 4 scale, chọn theo DPI màn hình dưới con trỏ) bằng `StretchDIBits`; DWM vẽ bo góc, bóng và viền `borderColor-default`. Hiện trong `run_app` trước `iced::daemon` (không hiện khi `--minimized` hay khi app đã chạy). Đóng khi iced báo khung hình đầu tiên (`window::frames()` chỉ đăng ký lúc splash còn mở); tự đóng sau 15 s nếu app không đóng nó. Mốc thời gian khởi động ghi log `startup:` (`startup.rs`). Chỗ `#[allow(unsafe_code)]` thứ ba: module `imp` trong `splash_win.rs`, mỗi khối `unsafe` một lời gọi kèm `// SAFETY:`.
+
+**Đánh đổi.** Thêm ~120 KB ảnh vào exe và crate `png`. Splash không làm app nhanh hơn, chỉ cho phản hồi ngay; số liệu `startup:` sẽ cho biết có nên làm nhanh phần khởi tạo (PRP riêng). Phương án loại: splash bằng cửa sổ iced thứ hai (cùng phải chờ renderer), "khung app" đúng kích thước cửa sổ (owner chọn ô nhỏ, Q1).

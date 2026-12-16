@@ -1,6 +1,6 @@
 # PRP: splash khi khởi động
 
-Status: draft. Q1-Q4 chốt 2026-12-17; chờ design (brief `docs/design-brief-splash.md`) rồi mới code
+Status: approved (Q1-Q4 chốt 2026-12-17, design v5), implemented 2026-12-17; chờ owner thử trên Windows
 PRD ref: mục tiêu "nhẹ, mở nhanh hơn Thunderbird"
 Features: OPS-8 (mới), SPL-1..SPL-3. Nối tiếp PRP `performance` (OPS-6) và `memory` (OPS-7)
 
@@ -104,3 +104,41 @@ SPL-1, sửa nếu số liệu chỉ ra chỗ rõ ràng, PRP riêng).
 
 - S1: sau khi có SPL-1, mở app sau khi bật máy và gửi các dòng `startup:` để
   biết thời gian từng đoạn.
+
+## 8. Kết quả triển khai (2026-12-17)
+
+Design v5 (`docs/design/v5/SplashSpec.dc.html`): phương án A (logo trên, chữ
+dưới), nền `bgColor-default`, viền do DWM vẽ. PNG chép vào
+`crates/dayflow-app/assets/splash/`.
+
+- `startup.rs` (SPL-1): log `startup:` với `ms` tính từ đầu `main`: `splash
+  shown` (hoặc `no splash`), `window shown` (iced `Opened`), `first frame,
+  splash closed`, `events shown` (lần rebuild đầu có sự kiện).
+- `ui/kit/splash.rs`: kích thước, chọn ảnh theo scale (đúng scale, không có thì
+  scale lớn hơn kế tiếp), màu nền/viền từ token. Test: mọi PNG đúng cỡ và màu
+  góc trùng `bgColor-default` của kit (D6).
+- `splash_win.rs` (SPL-2, ADR D14): luồng riêng, DPI per-monitor cho luồng đó,
+  `WS_POPUP` + `WS_EX_TOOLWINDOW`, không lấy focus, con trỏ "app starting",
+  `DWMWCP_ROUND` + `DWMWA_BORDER_COLOR` + `DwmExtendFrameIntoClientArea(1)`
+  để có bóng, tự đóng sau 15 s.
+- SPL-3: `Message::StartupFrame` từ `window::frames()` (chỉ đăng ký khi splash
+  còn mở và cửa sổ đang hiện); iced báo frame sau khi đã present, nên splash
+  đóng sau khung hình đầu, không bao giờ trước.
+
+Lệch khỏi PRP ban đầu:
+- Vị trí: giữa vùng làm việc của **màn hình dưới con trỏ chuột** (theo design),
+  không theo vị trí cửa sổ đã lưu.
+- Màu chữ/logo nằm trong ảnh, app không vẽ chữ bằng GDI.
+- Đóng theo khung hình đầu thay vì `Opened` + 100 ms.
+- Kiểm kiểu code Win32 bằng crate tạm với `--target x86_64-pc-windows-gnu`;
+  CI kiểm thật trên `windows-latest`.
+
+Thủ công (owner, Windows):
+1. Khởi động lại máy, mở Dayflow: splash hiện ngay giữa màn hình, rồi cửa sổ
+   chính hiện, splash tắt; không nháy trắng, không thấy splash trên taskbar.
+2. Splash có bo góc, bóng và viền mảnh (spike: bóng của popup qua
+   `DwmExtendFrameIntoClientArea`; nếu không có bóng thì báo lại).
+3. Theme tối (hoặc Windows tối với "Theo Windows"): splash nền tối.
+4. Màn hình 125/150 %: logo và chữ nét, đúng cỡ 450x275 / 540x330.
+5. Mở lần hai khi app đang chạy, và autostart `--minimized`: không splash.
+6. Gửi các dòng `startup:` trong `%LOCALAPPDATA%\Dayflow\data\logs`.
