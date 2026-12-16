@@ -49,6 +49,16 @@ impl Dayflow {
             self.tray_ok = false;
         }
     }
+    /// Autostart: when the tray icon exists, the app starts with no window.
+    /// Returns whether it did (the caller then must not open one).
+    pub fn start_in_tray(&mut self) -> bool {
+        if self.tray_ok && self.config.notify.enabled {
+            self.window_open = false;
+            return true;
+        }
+        false
+    }
+
     /// Every 15 seconds: refetch when due, then show what is due.
     pub(super) fn notify_tick(&mut self) -> Task<Message> {
         if !self.config.notify.enabled {

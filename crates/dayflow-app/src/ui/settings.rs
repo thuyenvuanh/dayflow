@@ -351,11 +351,22 @@ fn startup<'a>(app: &'a Dayflow, s: &'a SettingsState) -> Element<'a, Message> {
     }
     let startup = group(
         "Khởi động",
-        vec![setting(
-            "Tự chạy cùng Windows",
-            hint("Mở Dayflow thu nhỏ khi bạn đăng nhập."),
-            control,
-        )],
+        vec![
+            setting(
+                "Tự chạy cùng Windows",
+                hint("Mở Dayflow khi bạn đăng nhập Windows."),
+                control,
+            ),
+            setting(
+                "Khởi động thu nhỏ",
+                hint("Chạy ngầm trong khay hệ thống, không hiện cửa sổ."),
+                toggle(
+                    s.autostart_minimized,
+                    (s.autostart == Some(true)).then(|| msg(Msg::AutostartMinimizedToggle)),
+                    s.focus.ring(ids::AUTOSTART_MIN),
+                ),
+            ),
+        ],
     );
     let notify = group(
         "Thông báo",

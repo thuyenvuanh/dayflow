@@ -76,8 +76,9 @@ fn run_gallery() -> anyhow::Result<()> {
     run_app(false)
 }
 
-/// `minimized`: autostart at sign-in (OPS-4). The window opens, then is
-/// minimized to the taskbar right away; sync starts as usual.
+/// `minimized`: autostart at sign-in (OPS-4). With the tray icon the app starts
+/// without a window; otherwise the window opens, then is minimized to the
+/// taskbar right away. Sync starts as usual.
 fn run_app(minimized: bool) -> anyhow::Result<()> {
     let config = dayflow_core::AppConfig::default_path()
         .ok()
@@ -87,7 +88,12 @@ fn run_app(minimized: bool) -> anyhow::Result<()> {
     // which drops the GPU renderer (most of the memory); the app keeps running
     // and a tray click opens a new window.
     let boot = move || {
-        let (app, task) = app::Dayflow::new();
+        let (mut app, task) = app::Dayflow::new();
+        // Autostart with a tray icon: stay in the tray, no window at all (the
+        // tray click opens one). Without a tray, minimize to the taskbar.
+        if minimized && app.start_in_tray() {
+            return (app, task);
+        }
         let (id, open) = iced::window::open(window_settings(&config.ui));
         let mut open = open.map(|_| app::Message::WindowOpened);
         if minimized {

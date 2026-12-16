@@ -1027,3 +1027,19 @@ fn mini_collapse_is_saved_and_drops_the_grid_from_tab() {
     let _ = app.update(Message::Mini(MiniMsg::Toggle));
     assert!(!app.config.ui.mini_month_collapsed);
 }
+
+#[test]
+fn autostart_minimized_toggle_rewrites_the_entry() {
+    let mut app = app();
+    open_settings(&mut app);
+    // Off: toggling the sub-option writes nothing.
+    let _ = app.update(Message::Settings(S::AutostartMinimizedToggle));
+    assert_eq!(app.autostart.command().expect("read"), None);
+    let _ = app.update(Message::Settings(S::AutostartToggle));
+    let cmd = app.autostart.command().expect("read").expect("entry");
+    assert!(!cmd.ends_with("--minimized"), "{cmd}");
+    let _ = app.update(Message::Settings(S::AutostartMinimizedToggle));
+    assert!(st(&app).autostart_minimized);
+    let cmd = app.autostart.command().expect("read").expect("entry");
+    assert!(cmd.ends_with("--minimized"), "{cmd}");
+}
