@@ -1,6 +1,6 @@
 # PRP: giảm RAM (học từ Arke)
 
-Status: draft (S1 đã chạy 2026-12-16; chờ owner trả lời độ mượt tiny-skia và Q1-Q4)
+Status: draft (S1 xong; MEM-3 bỏ; chờ owner duyệt MEM-1/2/4 + Q2, Q3)
 PRD ref: mục tiêu "nhẹ hơn Thunderbird", app nằm trong tray cả ngày
 Features: OPS-7 (mới), MEM-1..MEM-4. Nối tiếp PRP `performance` (OPS-6, PR #55)
 
@@ -119,6 +119,11 @@ nếu kéo thả/cuộn mượt trên máy owner thì nên cân nhắc tiny-skia
 DX12 vẫn giữ ~70 MB (DLL driver + heap sau khi bỏ renderer), nên MEM-2 vẫn có ích
 cho chế độ GPU.
 
+**Owner chốt 2026-12-16: không dùng renderer CPU** (kéo thả hơi lag trên màn
+hình 4K scale 150%). MEM-3 bỏ, giữ GPU. Phần chênh trong tray (DX12 ~70 MB so
+với tiny-skia ~12 MB) là DLL driver và heap còn lại sau khi bỏ renderer:
+MEM-2 (trim khi vào tray) nhắm đúng phần này.
+
 ## 5. Kiểm thử
 
 - MEM-1: unit test hàm chọn biến môi trường (không đè giá trị người dùng đặt);
@@ -130,10 +135,9 @@ cho chế độ GPU.
 
 ## 6. Câu hỏi cho owner
 
-- **Q1.** Lúc chụp Task Manager, cửa sổ Dayflow và Arke đang mở hay nằm tray?
+- **Q1.** Đã rõ qua S1 (số đo ở bảng trên).
 - **Q2. Trim RAM khi vào tray (MEM-2)?** Đề xuất: **có**. Lịch nằm tray gần
   cả ngày, mở 5-6 lần/ngày; mở lại tốn thêm vài chục ms là chấp nhận được.
 - **Q3. Làm MEM-1 bằng biến môi trường hay bằng feature Cargo?** Đề xuất:
   **feature Cargo** (không thêm `unsafe`, exe nhỏ hơn, bỏ hẳn code Vulkan/GL).
-- **Q4. Tuỳ chọn tiny-skia (MEM-3)?** Đề xuất: **chờ kết quả S1**; nếu kéo
-  thả mượt trên máy bạn thì thêm vào Settings, mặc định vẫn GPU.
+- **Q4. Tuỳ chọn tiny-skia (MEM-3)?** Đã chốt: **không** (lag ở 4K 150%).
