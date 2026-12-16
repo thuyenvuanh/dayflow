@@ -1,6 +1,6 @@
 # PRP: splash khi khởi động
 
-Status: draft (Q1 chốt 2026-12-16: ô nhỏ giữa màn hình; chờ duyệt phần còn lại)
+Status: draft. Q1-Q4 chốt 2026-12-17; chờ design (brief `docs/design-brief-splash.md`) rồi mới code
 PRD ref: mục tiêu "nhẹ, mở nhanh hơn Thunderbird"
 Features: OPS-8 (mới), SPL-1..SPL-3. Nối tiếp PRP `performance` (OPS-6) và `memory` (OPS-7)
 
@@ -34,7 +34,7 @@ khởi tạo wgpu.
 | ID | Việc | Được gì | Cái giá | Cỡ |
 |---|---|---|---|---|
 | SPL-1 | **Đo khởi động** trong log: thời điểm `main` chạy, splash hiện, cửa sổ hiện (`Opened`), lịch hiện lần đầu (ms từ khi tiến trình chạy) | Biết 1 s đi đâu, sửa đúng chỗ sau này | Không | XS |
-| SPL-2 | **Splash Win32** (`splash_win.rs`, chỉ Windows): ô không viền ~360x220 giữa màn hình nơi cửa sổ sẽ mở, có bóng + bo góc Windows 11, nền theo theme (sáng/tối như `[ui] theme`), logo + chữ "Dayflow" + vạch chạy (Q1). Hiện trong ~20-50 ms sau khi bấm | Bấm là thấy ngay | Thêm chỗ `unsafe` thứ ba (Win32 API), ADR D14 | S |
+| SPL-2 | **Splash Win32** (`splash_win.rs`, chỉ Windows): ô không viền ~360x220 giữa màn hình nơi cửa sổ sẽ mở, có bóng + bo góc Windows 11, nền theo theme (sáng/tối như `[ui] theme`), logo + chữ "Dayflow", không vạch chạy (Q1-Q3), theo design của owner. Hiện trong ~20-50 ms sau khi bấm | Bấm là thấy ngay | Thêm chỗ `unsafe` thứ ba (Win32 API), ADR D14 | S |
 | SPL-3 | **Thay gọn**: cửa sổ iced hiện, splash đóng sau khung hình đầu (`Opened` + một nhịp ngắn ~100 ms để tránh nháy trắng như DE007) | Không thấy hai cửa sổ chồng/nháy | Phải thử trên Windows | XS |
 
 Không làm splash khi:
@@ -59,11 +59,9 @@ SPL-1, sửa nếu số liệu chỉ ra chỗ rõ ràng, PRP riêng).
 - Màu: hai màu nền `bg_default` sáng/tối, lấy từ token kit (không tự viết màu
   ngoài `kit/`, theo D6: thêm hằng `kit::metrics::splash` hoặc hàm trong kit
   trả `u32` COLORREF). Theme `system` đọc registry `AppsUseLightTheme`.
-- Nội dung: logo `assets/dayflow.ico` (nạp bằng `LoadImageW` từ resource exe,
-  `winresource` đã nhúng sẵn, `DrawIconEx` 64 px x DPI), dưới là chữ "Dayflow"
-  (Segoe UI Variable 600, `DrawTextW`), dưới cùng vạch chạy mảnh (màu accent,
-  chạy qua lại, `SetTimer` ~16 ms, vẽ double-buffer để không nháy). Màu chữ,
-  accent lấy từ token kit.
+- Nội dung: ảnh PNG xuất sẵn từ design (mỗi theme 1x/1.25x/1.5x/2x, nhúng vào
+  exe), chọn bản gần DPI nhất và vẽ bằng `StretchDIBits`. Không vẽ chữ bằng
+  GDI, không timer (ảnh tĩnh). Test: màu nền PNG trùng token kit (D6).
 - Bo góc + bóng: `DwmSetWindowAttribute(DWMWA_WINDOW_CORNER_PREFERENCE)` như
   cửa sổ chính (UI-9).
 - `main.rs`: `run_app(false)` tạo splash trước `iced::daemon`, giữ trong
@@ -96,9 +94,11 @@ SPL-1, sửa nếu số liệu chỉ ra chỗ rõ ràng, PRP riêng).
 - Q1. Kiểu splash. **Đã chốt (owner, 2026-12-16): ô nhỏ ~360x220 giữa màn
   hình kiểu Office: logo + chữ "Dayflow" + vạch chạy.** (Phương án "khung
   app" đúng kích thước cửa sổ bị loại.)
-- Q2, Q3 (chữ, vạch chạy): theo Q1, có cả hai.
-- Q4. Nếu SPL-1 cho thấy phần lớn thời gian nằm ở một chỗ sửa được (vd. quét
-  font), **làm PRP riêng sau khi có số liệu**.
+- Q2. **Chốt: có logo + tên app**; owner thiết kế trong Claude Design theo
+  brief `docs/design-brief-splash.md`.
+- Q3. **Chốt: không** vạch chạy/vòng xoay.
+- Q4. **Chốt (mặc định):** nếu SPL-1 cho thấy phần lớn thời gian nằm ở một
+  chỗ sửa được (vd. quét font), làm PRP riêng sau khi có số liệu.
 
 ## 7. Spike (owner, trên Windows)
 
