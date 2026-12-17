@@ -1,18 +1,20 @@
 # Design brief: làm lại toàn bộ UI Dayflow (design v6)
 
-> Trạng thái: v1 (2026-12-17), nháp chờ owner xem. Owner thiết kế trong
-> Claude Design. Nguồn: design v5 (`docs/design/v5/`, nhánh PR #57, bản có
-> nhiều component nhất), `docs/PRD.md`, `docs/DESIGN.md`, `docs/FEATURES.md`,
+> Trạng thái: v2 (2026-12-17). Owner thiết kế trong Claude Design, với
+> **design system do owner chọn lúc prompt** (không cố định vào Primer).
+> Nguồn: design v5 (`docs/design/v5/`, bản có nhiều component nhất), `docs/PRD.md`, `docs/DESIGN.md`, `docs/FEATURES.md`,
 > code `crates/dayflow-app/src/ui/kit/`. Brief cũ `docs/design-brief.md` (v1)
 > và các brief riêng (title bar, settings, mini month, splash, icon) được gộp
 > và thay bằng file này cho lần làm lại.
 
 ## Cách dùng
 
-1. Trong Claude Design, tạo project mới. Gắn design system "GitHub Primer"
-   của owner **làm điểm xuất phát**, không phải khuôn bắt buộc (xem 4).
-   Nếu được, đính kèm export v5 (`docs/design/v5/`) để Claude Design xem
-   component hiện có.
+1. Trong Claude Design, tạo project mới và **gắn design system bạn chọn**
+   cho lần này. Brief không giả định design system nào: mọi màu, chữ,
+   khoảng cách, bo góc, shadow lấy từ design system đó. Nếu được, đính kèm
+   export v5 (`docs/design/v5/`) để Claude Design xem component hiện có
+   (v5 vẽ theo Primer, chỉ dùng để biết *có gì*, không phải để giữ *vẻ
+   ngoài*).
 2. Dán toàn bộ mục **"Brief cho Claude Design"** (từ heading đó tới hết file).
 3. Làm theo 3 vòng ở mục 10: chọn hướng → bộ component → màn hình. Chốt
    từng vòng rồi mới sang vòng sau.
@@ -42,8 +44,8 @@ App đã chạy đủ chức năng. UI hiện tại được vẽ dần qua 5 v�
 form, v2 title bar, v3 cài đặt, v4 lịch nhỏ, v5 splash và icon), mỗi vòng thêm
 component riêng. Lần này:
 
-- **Một ngôn ngữ hình ảnh thống nhất** cho mọi màn hình và component, có cá
-  tính riêng của Dayflow, không chỉ là "GitHub dạng desktop".
+- **Một ngôn ngữ hình ảnh thống nhất** cho mọi màn hình và component, theo
+  design system owner chọn, có cá tính riêng của Dayflow.
 - **Giữ nguyên chức năng, luồng, phím tắt, thứ tự Tab** và mọi trạng thái đã
   có (danh sách ở mục 7 và 8). Đây là làm lại phần nhìn, không thêm tính năng.
 - **Bộ token có hệ thống** để sau này thêm theme (màu nhấn khác, tương phản
@@ -59,11 +61,13 @@ component sẽ được dựng lại bằng widget iced, nên:
 - **Không có CSS**: không blur/backdrop-filter, không gradient phức tạp, không
   nhiều lớp shadow. Được dùng: màu đặc, alpha, viền 1–2px, bo góc, **một**
   shadow đơn giản cho lớp nổi (popover, dialog, menu, toast).
-- **Chữ**: Segoe UI Variable (font hệ thống, app không nhúng font). Chỉ dùng
+- **Chữ**: Segoe UI Variable (font hệ thống, app không nhúng font). Nếu
+  design system dùng font khác thì thay bằng Segoe UI Variable, giữ thang cỡ. Chỉ dùng
   **weight 400 và 600** (500 bị lỗi glyph trên Windows 11, bug DE001). Chữ
   nhỏ nhất **12px**. Số giờ dùng chữ số tabular.
-- **Icon**: Octicons 16px (SVG). Ngoại lệ: icon xe hơi của travel time lấy
-  từ Lucide (Octicons không có). Không emoji.
+- **Icon**: bộ icon của design system nếu là SVG và giấy phép mở (MIT,
+  ISC, Apache), không thì giữ Octicons; 16px. Icon xe hơi của travel time
+  hiện lấy từ Lucide. Không emoji.
 - **Cửa sổ tự vẽ khung** (không có title bar Windows): header của app là vùng
   kéo cửa sổ, nút thu nhỏ / phóng to / đóng do app vẽ. Góc cửa sổ vuông, viền
   1px.
@@ -78,17 +82,19 @@ component sẽ được dựng lại bằng widget iced, nên:
 
 ### 4. Hướng thẩm mỹ (vòng 1: khám phá)
 
-Trước khi vẽ hết, đề xuất **3 hướng** khác nhau rõ rệt, mỗi hướng vẽ cùng một
-màn hình: **Week view 1440×900, light và dark**, đủ dữ liệu mẫu ở mục 9 (có
-travel, chồng giờ, cả ngày, lịch nhỏ, popover đang mở). Kèm một dòng mô tả
-tinh thần và bảng màu nền/nhấn chính. Gợi ý trục để các hướng khác nhau:
+Trước khi vẽ hết, đề xuất **3 hướng** khác nhau rõ rệt, **cùng dùng design
+system đang gắn**, mỗi hướng vẽ cùng một màn hình: **Week view 1440×900,
+light và dark**, đủ dữ liệu mẫu ở mục 9 (có travel, chồng giờ, cả ngày, lịch
+nhỏ, popover đang mở). Kèm một dòng mô tả tinh thần và các token chính đã
+dùng. Ba hướng khác nhau ở cách dùng design system (mật độ, phân cấp, chỗ đặt
+màu nhấn, độ nổi của chrome), không phải ở việc tự đặt màu ngoài nó. Gợi ý:
 
-- A. **Tinh chỉnh từ Primer**: giữ cấu trúc hiện tại, làm mịn khoảng cách,
-  phân cấp chữ, màu nhấn theo logo.
-- B. **Windows 11 bản địa**: cảm giác như app hệ thống (bề mặt sáng nhẹ,
-  góc bo mềm hơn, nhấn theo màu logo), nhưng vẫn không dùng hiệu ứng Mica.
-- C. **Editorial / sổ tay kế hoạch**: lưới là nhân vật chính, chrome gần như
-  biến mất, chữ ngày lớn có cá tính, hợp nghi thức buổi tối.
+- A. **Sát design system**: dùng component gốc gần như nguyên bản, chỉ chỉnh
+  cho desktop.
+- B. **Bản địa Windows 11**: cảm giác như app hệ thống (bề mặt nhẹ, bo mềm,
+  khoảng thở rộng), không dùng hiệu ứng Mica.
+- C. **Sổ tay kế hoạch**: lưới là nhân vật chính, chrome gần như biến mất,
+  chữ ngày có cá tính, hợp nghi thức buổi tối.
 
 Nguyên tắc chung cho mọi hướng:
 
@@ -101,9 +107,11 @@ Owner chọn một hướng (hoặc trộn), rồi mới sang vòng 2.
 
 ### 5. Token (vòng 2)
 
-Định nghĩa một bộ token **theo vai trò**, light + dark. Giữ tên vai trò kiểu
-Primer functional token để code map được (app hiện dùng đúng các vai trò
-này); giá trị thì tự do theo hướng đã chọn. Vai trò tối thiểu:
+Lấy token từ **design system đang gắn với project**. Bảng dưới là các
+**vai trò** app cần (tên là tên vai trò trong code hiện tại, không phải tên
+token phải dùng). Với mỗi vai trò, ghi token nào của design system đáp ứng nó,
+light + dark. Vai trò nào design system không có thì đề xuất token mới và
+đánh dấu "bổ sung". Vai trò tối thiểu:
 
 | Nhóm | Vai trò |
 |---|---|
