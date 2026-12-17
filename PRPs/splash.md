@@ -151,3 +151,5 @@ SVG của artboard đó (render bằng Chromium ở 1x/1.25x/1.5x/2x), lưu ở
 `docs/design/v5/splash/option-b/`, và thay ảnh trong
 `crates/dayflow-app/assets/splash/`. Ảnh A vẫn ở `docs/design/v5/splash/`; quay
 lại A chỉ cần chép lại 8 PNG đó. Code không đổi.
+
+**Chốt (owner, 2026-12-17): phương án B (ngang)**, sau khi thử trên Windows.
