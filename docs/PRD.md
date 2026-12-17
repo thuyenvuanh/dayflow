@@ -142,8 +142,8 @@ nhật `DTSTAMP` / `LAST-MODIFIED`. Ghi bằng `PUT` + `If-Match` ETag.
   - Đánh dấu xong / bỏ đánh dấu ngay trên lịch (`STATUS:COMPLETED` + `COMPLETED`).
   - Ghi an toàn như event: patch lossless, `If-Match`, giữ nguyên thuộc tính lạ
     (Apple Reminders ghi nhiều `X-APPLE-*`).
-  - [ ] Todo tạo trong Dayflow hiện trên iPhone và ngược lại (nếu iPhone sync
-    Reminders lên server, xem câu hỏi mở).
+  - [ ] Todo tạo trong Dayflow hiện trên iPhone (Reminders và Calendar) và
+    ngược lại.
   - [ ] Đánh dấu xong trên Dayflow không làm mất dữ liệu nào khác của todo.
   - [ ] Không làm chậm lần tải lịch hiện có đáng kể.
 - Bộ cài đặt (installer) và tự chạy cùng Windows (làm trước dark mode, owner
@@ -181,11 +181,12 @@ vì cần tải cả tháng; thêm sau nếu muốn); trong Plan mode lịch nh�
 không bấm); cuối tuần có tô khác không (không).
 
 Câu hỏi mở của R10 (chờ owner; chi tiết trong PRP `todos` khi viết):
-- **Chặn:** todo của owner hiện ở đâu (Apple Reminders qua iCloud, app khác)?
-  Kiểm tra 2026-12-17: mọi lịch trên Radicale nhận `VTODO` nhưng chưa có todo
-  nào. Nếu iPhone không sync Reminders lên Radicale thì Dayflow tạo todo mà
-  iPhone không thấy.
-- Todo lưu chung lịch với event hay danh sách riêng (lịch chỉ `VTODO`)?
+- ~~Todo của owner ở đâu?~~ Đã trả lời 2026-12-17: iPhone (Reminders và
+  Calendar) sync todo lên chính Radicale này; Thunderbird trên Windows đã thấy
+  chúng. Server có 9 todo (đều đã xong) do iPhone tạo, nằm **chung lịch với
+  event** ("Personal"), `DTSTART` = `DUE` có giờ, `PRIORITY:9`.
+- Todo tạo mới trong Dayflow lưu ở lịch nào (mặc định: lịch đang chọn cho event
+  mới, giống iPhone)?
 - Todo không có hạn: bỏ qua, hay một danh sách ở sidebar?
 - Việc xong còn hiện (gạch ngang) hay ẩn? Việc quá hạn có mang sang hôm nay?
 - Plan mode: todo có vào "Hôm nay"/ngày mai không? Kéo thả để đổi hạn?
