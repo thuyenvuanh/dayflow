@@ -5,11 +5,43 @@ on:
     branches: [master]
   pull_request:
 
+permissions:
+  contents: read
+  pull-requests: read # paths-filter lists PR files through the API
+
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Docs-only changes (docs/, PRPs/, *.md) skip every other job. Jobs skipped by
+  # `if` report as "skipped", which GitHub counts as passing for required checks,
+  # so docs PRs are not left waiting (plain `paths-ignore` would leave them pending).
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.result.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push'
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!docs/**'
+              - '!PRPs/**'
+              - '!**/*.md'
+            # Read by a kit test (ui/kit/export_test.rs) although it lives in docs/.
+            tokens:
+              - 'docs/design/v1/ds/primer/tokens.json'
+      - id: result
+        run: echo "code=${{ steps.filter.outputs.code == 'true' || steps.filter.outputs.tokens == 'true' }}" >> "$GITHUB_OUTPUT"
+
   fmt:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,6 +51,8 @@ jobs:
       - run: cargo fmt --all --check
 
   licenses:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,6 +61,8 @@ jobs:
           command: check licenses
 
   windows:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -63,6 +99,8 @@ jobs:
           if-no-files-found: error
 
   radicale:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

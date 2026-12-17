@@ -58,7 +58,9 @@ git tag v0.2.0 && git push origin v0.2.0    # publish a release (see docs/RELEAS
 
 CI (`.github/workflows/ci.yml`) runs fmt on Linux and clippy/test/release build
 on `windows-latest`, uploading `dayflow.exe` and the installer (smoke-tested) as artifacts, and `cargo deny
-check licenses` on Linux. Pushing a tag `v*` runs `release.yml` (GitHub Release
+check licenses` on Linux. A `changes` job (dorny/paths-filter) skips all other jobs
+when a PR/push only touches `docs/`, `PRPs/` or `*.md` (except the design
+`tokens.json` a kit test reads); skipped jobs count as passing. Pushing a tag `v*` runs `release.yml` (GitHub Release
 with installer + zip + checksum); runbook in `docs/RELEASING.md`.
 
 Radicale integration tests (`dayflow-caldav/tests/radicale.rs`, all `#[ignore]`):
