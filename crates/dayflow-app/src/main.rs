@@ -13,6 +13,9 @@ mod notify;
 mod notify_win;
 mod secrets;
 mod single_instance;
+#[cfg(windows)]
+mod splash_win;
+mod startup;
 mod sync_driver;
 #[cfg(windows)]
 mod tray_win;
@@ -21,6 +24,7 @@ mod write_driver;
 
 fn main() -> anyhow::Result<()> {
     prefer_low_power_gpu();
+    startup::begin();
     let _log_guard = logging::init();
 
     let (launch, unknown) = cli::parse(std::env::args().skip(1));
@@ -103,6 +107,11 @@ fn run_app(minimized: bool) -> anyhow::Result<()> {
         .ok()
         .and_then(|p| dayflow_core::AppConfig::load(&p).ok())
         .unwrap_or_default();
+    // OPS-8: the window stays invisible until the GPU renderer is ready; show
+    // the splash meanwhile. Not for autostart (nobody is looking).
+    if !minimized {
+        startup::show_splash(config.ui.theme);
+    }
     // A daemon, not an application: hiding to the tray closes the window,
     // which drops the GPU renderer (most of the memory); the app keeps running
     // and a tray click opens a new window.
