@@ -31,6 +31,7 @@
 | TRV | Travel time | ical, core, app |
 | OPS | CI, test infra, đóng gói | repo |
 | PLAN | Plan mode và các P1 khác | app |
+| TODO | Reminder/todo (VTODO) trên lịch | caldav, ical, core, app |
 
 ## CFG: cấu hình và mật khẩu
 
@@ -166,6 +167,22 @@ control lấy từ KIT. Quyết định từ design v1:
 | P1-NOTIF | Toast Windows khi alarm (VALARM) tới giờ: engine tính alarm tới hạn (NOTIF-1), phát toast (NOTIF-2), click mở event (NOTIF-3), AUMID trong installer + công tắc (NOTIF-4); chạy nền/tray tuỳ chọn (PR B). **Mở lại** (owner 2026-12-13; đã bỏ 2026-12-08). **Đã implement 2026-12-13** (PRP `notifications`, ADR D10), chờ owner thử trên Windows | P1 | week-view, event-form, OPS-4 | M | sau M5 |
 | P1-DARK | Nút chuyển dark mode (token dark đã có từ KIT-1), nhớ lựa chọn trong config. Làm **sau** OPS-4 | P1 | KIT-1, UI-* | S | M5 |
 
+## TODO: reminder/todo trên lịch
+
+Owner yêu cầu 2026-12-17 (PRD R10, P1). Hôm nay app bỏ hẳn `VTODO`:
+discovery chỉ giữ lịch nhận `VEVENT` (`caldav/discover.rs`), REPORT chỉ lọc
+`VEVENT` (`caldav/query.rs`). Chưa có PRP; câu hỏi mở ở PRD §7 (câu chặn: todo
+của owner đang ở đâu).
+
+| ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
+|---|---|---|---|---|---|
+| TODO-1 | Đọc todo: discovery giữ cả lịch nhận `VTODO`; REPORT thêm `comp-filter VTODO` (theo RFC 4791 §9.9, todo không có ngày nào cũng khớp mọi khoảng); `SyncState` lưu todo cạnh event, cùng ETag/ctag | R10 | DAV-2, DAV-3 | M | sau M5 |
+| TODO-2 | Model + mapping: `Todo` trong core (tiêu đề, `DUE`/`DTSTART`, cả ngày hay có giờ, trạng thái, `COMPLETED`, lịch); ICS → model giữ `raw` như `EventResource`; fixture ẩn danh kiểu Apple Reminders | R10 | ICS-1, ICS-2, CORE-1 | M | sau M5 |
+| TODO-3 | Hiện trên lưới: todo có giờ ở đúng giờ, chỉ ngày ở dải cả ngày; hình dạng riêng (ô tick, không thời lượng); popover chỉ đọc; xong thì gạch ngang/ẩn theo quyết định owner | R10 | UI-2, UI-4, TODO-1, TODO-2 | M | sau M5 |
+| TODO-4 | Đánh dấu xong/bỏ xong: patch lossless (`STATUS`, `COMPLETED`, `PERCENT-COMPLETE`), `If-Match`, optimistic như `Origin::Quick` | R10 | TODO-3, ICS-3, DAV-4 | S | sau M5 |
+| TODO-5 | Tạo/sửa/xoá todo: form gọn (tiêu đề, hạn có/không giờ, lịch, ghi chú), `new_todo` trong `ical::create`, xoá có xác nhận | R10 | TODO-4, UI-7, UI-8 | M | sau M5 |
+| TODO-6 | (tuỳ owner) Plan mode, kéo thả đổi hạn, danh sách todo không hạn ở sidebar, nhắc `VALARM` qua P1-NOTIF | R10 | TODO-3..5, PLAN-1, P1-NOTIF | M | sau M5 |
+
 ## Đường găng và đề xuất chia PRP
 
 ```
@@ -206,6 +223,7 @@ sang `week-view` vì cần control của KIT:
 | `mini-month` (implemented, `PRPs/mini-month.md`) | UI-12 | sau M5 |
 | `performance` (implemented, `PRPs/performance.md`) | OPS-6 | sau M5 |
 | `memory` (implemented, `PRPs/memory.md`) | OPS-7 | sau M5 |
+| `todos` (chưa viết, chờ owner trả lời câu chặn ở PRD §7) | TODO-1..TODO-5 (TODO-6 tuỳ owner) | sau M5 |
 
 Trạng thái PRP (2026-12-07): `ics-lossless`, `caldav-read`, `ui-kit` xong;
 `week-view`, `safe-write`, `event-form`, `planning-interactions`, `plan-mode`
