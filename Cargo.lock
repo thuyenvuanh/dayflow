@@ -880,6 +880,7 @@ dependencies = [
  "iana-time-zone",
  "iced",
  "keyring-core",
+ "png 0.18.1",
  "serde_json",
  "tauri-winrt-notification",
  "thiserror 2.0.21",

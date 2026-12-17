@@ -35,7 +35,7 @@ crates/
   dayflow-core/    domain model (Calendar, Event) + AppConfig + pure logic (recur, layout, plan, notify). No IO beyond config file.
   dayflow-ical/    lossless iCalendar tree (byte-identical round trip) + mapping to core model + patch writer (edit.rs), new_event/duplicate (create.rs), VTIMEZONE.
   dayflow-caldav/  CalDAV client (PROPFIND/REPORT, PUT/DELETE with If-Match; calendar move = PUT + DELETE, save flow). Depends on core + ical.
-  dayflow-app/     iced desktop app, binary `dayflow`. app.rs = state/update (app/edit.rs = form/dialog flow, app/settings.rs = Settings dialog), write_driver.rs = every write, autostart.rs = Run registry entry, ui/ = views, ui/form/ = event form, ui/kit/ = Primer UI kit.
+  dayflow-app/     iced desktop app, binary `dayflow`. app.rs = state/update (app/edit.rs = form/dialog flow, app/settings.rs = Settings dialog), write_driver.rs = every write, autostart.rs = Run registry entry, startup.rs + splash_win.rs = startup splash, ui/ = views, ui/form/ = event form, ui/kit/ = Primer UI kit.
 installer/         Inno Setup script (OPS-4); scripts/build-installer.ps1, test-installer.ps1.
 docs/              PRD.md, DESIGN.md, FEATURES.md, to-do.md, images/
 PRPs/              feature plans
@@ -58,7 +58,9 @@ git tag v0.2.0 && git push origin v0.2.0    # publish a release (see docs/RELEAS
 
 CI (`.github/workflows/ci.yml`) runs fmt on Linux and clippy/test/release build
 on `windows-latest`, uploading `dayflow.exe` and the installer (smoke-tested) as artifacts, and `cargo deny
-check licenses` on Linux. Pushing a tag `v*` runs `release.yml` (GitHub Release
+check licenses` on Linux. A `changes` job (dorny/paths-filter) skips all other jobs
+when a PR/push only touches `docs/`, `PRPs/` or `*.md` (except the design
+`tokens.json` a kit test reads); skipped jobs count as passing. Pushing a tag `v*` runs `release.yml` (GitHub Release
 with installer + zip + checksum); runbook in `docs/RELEASING.md`.
 
 Radicale integration tests (`dayflow-caldav/tests/radicale.rs`, all `#[ignore]`):
@@ -185,4 +187,5 @@ set `[ui] timezone` to see events in the right zone; `DAYFLOW_PASSWORD` in debug
 - 2026-12-16: Settings > Khởi động: "Khởi động thu nhỏ" toggle (sub-option of autostart; registry command with/without `--minimized`). `--minimized` with a tray icon starts with no window (tray click opens one); without tray it minimizes to the taskbar. Pending owner check on Windows.
 - 2026-12-16: PRP `performance` (OPS-6, ADR D12) approved (Q1-Q5 defaults) and implemented: `recur::fast_forward` (daily/weekly series no longer walk from DTSTART: rebuild 26 ms -> 0.3 ms for 40 old series), library logs at WARN, `rebuild`/`fetched events` debug timings, fetch prefetches 8 days each side (`PREFETCH_DAYS`), partial sync results don't rebuild, notify reads a precomputed `alarm_schedule` and checks every minute + a timer at the next alarm (no 15 s tick, `Message::NotifyTimer(id)`), refetches on ctag change (30 min max), `WGPU_POWER_PREF=low` set at the top of `main` (the only `unsafe`; workspace lint is `deny`). Perf probe: `cargo run --release -p dayflow-ical --example perf -- 2000 40 2016`. Pending owner check on Windows (PRP "Thủ công").
 - 2026-12-16: PRP `memory` (OPS-7, ADR D13) approved and implemented: wgpu built with DX12 only on Windows (iced `wgpu-bare` + `wgpu` features per target; owner spike: 126 -> ~96 MB), the tray now only *hides* the window (closing it made the tray click take ~1 s to rebuild the renderer; autostart opens it hidden), `memory.rs` background mode 3 s after it hides (memory priority low, EcoQoS, one `EmptyWorkingSet`; second allowed `unsafe`), working set/private bytes in the log. CPU renderer (tiny-skia) rejected by owner (laggy at 4K 150%). Pending owner check on Windows (PRP "Thủ công").
+- 2026-12-17: PRP `splash` (OPS-8, ADR D14, design v5) implemented: `splash_win.rs` (Win32/GDI popup on its own thread, pre-rendered PNG per theme and DPI from `ui/kit/splash.rs`, DWM corners/shadow/border) shown in `run_app` before iced (not with `--minimized`), closed by `Message::StartupFrame` (`window::frames()` while it is open), 15 s safety close; `startup.rs` logs `startup:` timings. Third allowed `unsafe`. Pending owner check on Windows (PRP "Kết quả triển khai").
 - Next: owner checks on Windows.

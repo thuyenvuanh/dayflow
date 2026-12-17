@@ -31,6 +31,7 @@ pub mod popover;
 pub mod segmented;
 pub mod select;
 pub mod spinner;
+pub mod splash;
 pub mod surface;
 pub mod table;
 pub mod theme;

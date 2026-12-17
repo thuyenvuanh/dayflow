@@ -147,6 +147,8 @@ pub enum Message {
     Tray(crate::notify::TrayCmd),
     /// The window exists (boot, or reopened from the tray).
     WindowOpened,
+    /// OPS-8 / SPL-3: the window drew a frame while the splash was up.
+    StartupFrame,
     /// The window was closed (hidden in the tray: the renderer is gone).
     WindowClosed,
     /// OPS-7 / MEM-2: still no window a few seconds after it closed (the id
@@ -661,6 +663,11 @@ impl Dayflow {
         subs.push(Subscription::run(notify::tray_commands));
         subs.push(iced::window::close_requests().map(|_| Message::CloseRequested));
         subs.push(iced::window::close_events().map(|_| Message::WindowClosed));
+        // OPS-8 / SPL-3: frames are reported after they are presented, so the
+        // first one after the window opened closes the splash.
+        if crate::startup::splash_open() && self.window_open && !self.window_hidden {
+            subs.push(iced::window::frames().map(|_| Message::StartupFrame));
+        }
         if self.bounds_dirty {
             subs.push(iced::time::every(Duration::from_secs(1)).map(|_| Message::SaveWindowBounds));
         }
@@ -841,7 +848,11 @@ impl Dayflow {
             Message::NotifyFetched(result) => return self.notify_fetched(result),
             Message::NotificationClicked(click) => return self.notification_clicked(click),
             Message::CloseRequested => return self.close_requested(),
-            Message::WindowOpened => return self.window_opened(),
+            Message::WindowOpened => {
+                crate::startup::window_shown();
+                return self.window_opened();
+            }
+            Message::StartupFrame => crate::startup::first_frame(),
             Message::WindowClosed => {
                 self.window_open = false;
                 return self.schedule_background();
@@ -1353,6 +1364,9 @@ impl Dayflow {
             m.popover = None;
         }
         m.cache.clear();
+        if !m.events.is_empty() {
+            crate::startup::events_shown();
+        }
         // OPS-6 / PERF-7: runs on the UI thread; above ~8 ms it costs frames.
         tracing::debug!(
             events = m.events.len(),
