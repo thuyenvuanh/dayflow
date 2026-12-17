@@ -171,7 +171,7 @@ control lấy từ KIT. Quyết định từ design v1:
 
 Owner yêu cầu 2026-12-17 (PRD R10, P1). Hôm nay app bỏ hẳn `VTODO`:
 discovery chỉ giữ lịch nhận `VEVENT` (`caldav/discover.rs`), REPORT chỉ lọc
-`VEVENT` (`caldav/query.rs`). Chưa có PRP; câu hỏi mở ở PRD §7. Đã xác nhận
+`VEVENT` (`caldav/query.rs`). PRP `PRPs/todos.md` (draft), brief `docs/design-brief-todos.md`; câu hỏi mở ở PRD §7 và PRP. Đã xác nhận
 2026-12-17: iPhone sync todo lên Radicale, todo nằm chung lịch với event.
 
 | ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
@@ -223,7 +223,7 @@ sang `week-view` vì cần control của KIT:
 | `mini-month` (implemented, `PRPs/mini-month.md`) | UI-12 | sau M5 |
 | `performance` (implemented, `PRPs/performance.md`) | OPS-6 | sau M5 |
 | `memory` (implemented, `PRPs/memory.md`) | OPS-7 | sau M5 |
-| `todos` (chưa viết) | TODO-1..TODO-5 (TODO-6 tuỳ owner) | sau M5 |
+| `todos` (draft, `PRPs/todos.md`; brief `docs/design-brief-todos.md`) | TODO-1..TODO-5 (TODO-6 tuỳ owner) | sau M5 |
 
 Trạng thái PRP (2026-12-07): `ics-lossless`, `caldav-read`, `ui-kit` xong;
 `week-view`, `safe-write`, `event-form`, `planning-interactions`, `plan-mode`
