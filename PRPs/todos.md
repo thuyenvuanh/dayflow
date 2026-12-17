@@ -1,6 +1,6 @@
-# PRP: Lời nhắc (todo) trên lịch
+# PRP: Tác vụ (todo) trên lịch
 
-Status: draft (2026-12-17), chờ owner duyệt Q1–Q10 và design
+Status: approved 2026-12-17 (owner trả lời Q1–Q10 trên PR #62). PR A làm được ngay; PR B chờ design v6
 PRD ref: R10, user story 9
 Features: TODO-1..TODO-5; TODO-6 theo từng câu Q (phụ thuộc DAV-2/3, ICS-1..3, DAV-4, UI-2/4/7/8, INT-*, PLAN-1, P1-NOTIF)
 Milestone: sau M5. Cỡ: L (~1,5–2 tuần), 2 PR (A dữ liệu, B UI).
@@ -8,14 +8,14 @@ Design: chưa có. Brief `docs/design-brief-todos.md` (owner vẽ trong Claude D
 
 ## Mục tiêu
 
-Lời nhắc (CalDAV `VTODO`) tạo trên iPhone hiện trong Dayflow như Apple Calendar:
+Tác vụ (CalDAV `VTODO`) tạo trên iPhone hiện trong Dayflow như Apple Calendar:
 việc có hạn nằm trên lưới ngày/tuần, tick để đánh dấu xong, tạo/sửa/xoá/dời
 hạn ngay trong app. Ghi an toàn như sự kiện (patch lossless, `If-Match`), để
 iPhone, Thunderbird và Dayflow cùng thấy một dữ liệu.
 
 ## Hiện trạng (kiểm 2026-12-17)
 
-- Server của owner: mọi lịch nhận `VEVENT` + `VTODO`; 9 lời nhắc "Đọc sách"
+- Server của owner: mọi lịch nhận `VEVENT` + `VTODO`; 9 tác vụ "Đọc sách"
   (đã xong) do iPhone tạo, nằm **chung lịch "Personal" với sự kiện**,
   `DTSTART` = `DUE` có giờ (22:30 +07), `PRIORITY:9`, mỗi ngày một UID riêng.
   Thunderbird trên Windows đã thấy chúng.
@@ -27,17 +27,17 @@ iPhone, Thunderbird và Dayflow cùng thấy một dữ liệu.
 
 | Trong phạm vi | Ngoài phạm vi |
 |---|---|
-| Đọc `VTODO` có `DUE` hoặc `DTSTART` trong khoảng đang xem | Lời nhắc không có hạn, màn hình Reminders riêng (Q3) |
+| Đọc `VTODO` có `DUE` hoặc `DTSTART` trong khoảng đang xem | Tác vụ không có hạn, màn hình Reminders riêng (Q3) |
 | Hiện trên lưới: có giờ ở đúng giờ, chỉ ngày ở dải cả ngày; màu lịch | Độ ưu tiên, cờ, việc con (`RELATED-TO`), tag, vị trí |
-| Tick xong / bỏ xong (`STATUS`, `COMPLETED`, `PERCENT-COMPLETE`) | Tạo lời nhắc lặp lại; tick lời nhắc lặp (Q5, khoá) |
+| Tick xong / bỏ xong (`STATUS`, `COMPLETED`, `PERCENT-COMPLETE`) | Tác vụ lặp lại (Q5: owner không dùng); gặp `RRULE` thì chỉ xem |
 | Popover chi tiết; tạo, sửa, xoá; chọn lịch nhận `VTODO` | `VJOURNAL` |
-| Kéo để dời hạn (Q6); Plan mode (Q7) | Kéo mép đổi thời lượng (lời nhắc không có thời lượng) |
+| Kéo để dời hạn (Q6); Plan mode (Q7) | Kéo mép đổi thời lượng (tác vụ không có thời lượng) |
 | Lịch chỉ chứa `VTODO` (danh sách Reminders) hiện trong sidebar (Q2) | Đổi tên/màu/tạo danh sách |
-| Nhắc `VALARM` của lời nhắc qua toast P1-NOTIF (Q8) | |
+| Nhắc `VALARM` của tác vụ qua toast P1-NOTIF (Q8) | |
 
 ## Thiết kế
 
-### ADR D15 (ghi vào `docs/DESIGN.md` khi duyệt): lời nhắc là loại resource riêng
+### ADR D15 (ghi vào `docs/DESIGN.md` khi duyệt): tác vụ là loại resource riêng
 
 **Bối cảnh.** Mọi đường đọc/ghi hiện xoay quanh `EventResource` (master +
 overrides, recur, layout, pending, save, notify; ~80 chỗ dùng). Một `.ics`
@@ -53,7 +53,7 @@ trên CalDAV chỉ chứa một loại component (RFC 4791 §4.1).
    `EventTime`, `Alarm`. Hạn hiển thị = `DUE`, thiếu thì `DTSTART`.
 2. `PendingWrites`/`WriteQueue` thành generic theo trait `Resource` (href,
    calendar, etag) để dùng chung overlay optimistic; save có `SaveOp` riêng cho
-   lời nhắc (`TodoSaveOp::{SetDone, Edit, Create, Delete}`).
+   tác vụ (`TodoSaveOp::{SetDone, Edit, Create, Delete}`).
 3. Lưới nhận danh sách item chung `GridItem::{Event, Todo}` chỉ ở tầng
    app/layout; dữ liệu và ghi tách riêng.
 
@@ -76,8 +76,8 @@ recur/edit của sự kiện vốn đã ổn định. Phương án gộp vào `E
 ### iCalendar (`dayflow-ical`)
 
 - `map.rs`: `parse_resource` trả `Parsed::{Event(EventResource),
-  Todo(TodoResource), Other}`; một hàm map `VTODO`. Todo lặp (`RRULE`) map được
-  nhưng đánh dấu `locked` (Q5).
+  Todo(TodoResource), Other}`; một hàm map `VTODO`. Gặp `RRULE` (owner không
+  dùng, Q5): map hạn đầu tiên, đánh dấu `locked` (chỉ xem), không mở rộng.
 - `edit.rs`: `apply_todo_change` patch lossless: `STATUS`, `COMPLETED`,
   `PERCENT-COMPLETE`, `SUMMARY`, `DESCRIPTION`, `DUE`/`DTSTART`, `VALARM`, cập
   nhật `LAST-MODIFIED`/`DTSTAMP`; `SEQUENCE` làm theo cách iPhone (spike S2);
@@ -86,7 +86,7 @@ recur/edit của sự kiện vốn đã ổn định. Phương án gộp vào `E
 - `create.rs`: `new_todo(NewTodo, ctx)`: `UID`, `DTSTAMP`, `CREATED`,
   `LAST-MODIFIED`, `SUMMARY`, `DUE` (+ `DTSTART` = `DUE` theo cách iPhone ghi,
   spike S2), `STATUS:NEEDS-ACTION`, `VALARM` nếu có; `VTIMEZONE` khi có giờ.
-- Fixture ẩn danh: lời nhắc kiểu iPhone (có giờ, cả ngày, đã xong, lặp),
+- Fixture ẩn danh: tác vụ kiểu iPhone (có giờ, cả ngày, đã xong; một mẫu có `RRULE` để test khoá),
   kiểu Thunderbird; test round-trip byte-identical và patch chỉ đổi đúng dòng.
 
 ### CalDAV (`dayflow-caldav`)
@@ -110,30 +110,30 @@ recur/edit của sự kiện vốn đã ổn định. Phương án gộp vào `E
 - `app/todo.rs` (mới): message `TodoToggle(href)`, `TodoOpen(href)`,
   `TodoNew(prefill)`, `TodoSave`, `TodoDelete`, `TodoDrag`. Tick = optimistic
   `Origin::Quick` qua `write_driver` (notice khi lỗi, rollback).
-- Lưới (`ui/grid/`): vẽ hàng lời nhắc (canvas), hit-test ô tick riêng với phần
-  thân; gesture machine thêm "kéo lời nhắc" = chỉ move (không resize, không
-  copy). Tab đi qua sự kiện + lời nhắc theo thời gian; `Space` tick.
-- `ui/event_popover.rs` → thêm biến thể lời nhắc; `ui/form/`: form lời nhắc
+- Lưới (`ui/grid/`): vẽ hàng tác vụ (canvas), hit-test ô tick riêng với phần
+  thân; gesture machine thêm "kéo tác vụ" = chỉ move (không resize, không
+  copy). Tab đi qua sự kiện + tác vụ theo thời gian; `Space` tick.
+- `ui/event_popover.rs` → thêm biến thể tác vụ; `ui/form/`: form tác vụ
   (tái dùng date/time field, select lịch). Header "Tạo" chọn loại theo design;
-  phím `R` = lời nhắc mới (`N` giữ cho sự kiện).
+  phím `R` = tác vụ mới (`N` giữ cho sự kiện).
 - Kit: `kit::todo_check` (ô tick, màu lịch, trạng thái hover/xong/khoá), metric
-  hàng lời nhắc; mục gallery.
-- Sidebar: lịch chỉ `VTODO` có dấu riêng theo design; công tắc "Hiện lời nhắc
-  đã xong" lưu `[ui] show_completed_todos` (Q4).
-- Plan mode: lời nhắc ở cả hai cột; kéo hôm nay → mai = dời hạn (Q7).
-- Notify (Q8): `core::notify` thêm alarm của lời nhắc chưa xong; fetch riêng
+  hàng tác vụ; mục gallery.
+- Sidebar: lịch chỉ `VTODO` có dấu riêng theo design; công tắc "Hiện tác vụ
+  đã xong" lưu `[ui] show_completed_todos`, mặc định tắt (Q4).
+- Plan mode: tác vụ ở cả hai cột; kéo hôm nay → mai = dời hạn (Q7).
+- Notify (Q8): `core::notify` thêm alarm của tác vụ chưa xong; fetch riêng
   của notify thêm REPORT `VTODO`.
 
 ## Các bước triển khai
 
 **PR A: dữ liệu (không UI).**
 
-1. Spike S1/S2 trên lịch nháp của owner (xem Rủi ro), ghi kết quả vào PRP.
+1. Spike S2 trên lịch nháp của owner (xem Rủi ro), ghi kết quả vào PRP.
 2. Core: model, `core::todo`, `Calendar.supports`, test.
 3. ical: map `VTODO`, `apply_todo_change`, `new_todo`, fixture + test.
 4. caldav: discovery, `fetch_todos`, cache, `prepare_todo`; test Radicale (đọc
    theo khoảng, todo không ngày bị lọc, tick với `If-Match`, `412`, tạo, xoá).
-   Ví dụ `probe` in thêm số lời nhắc.
+   Ví dụ `probe` in thêm số tác vụ.
 5. ADR D15 vào `DESIGN.md`.
 
 **PR B: UI (sau khi có design).**
@@ -154,7 +154,7 @@ recur/edit của sự kiện vốn đã ổn định. Phương án gộp vào `E
   `STATUS`, `COMPLETED`, `PERCENT-COMPLETE`, `LAST-MODIFIED`, `DTSTAMP`; dời hạn
   giữ khoảng `DTSTART`–`DUE`; `X-APPLE-*` còn nguyên; todo lặp bị khoá.
 - Radicale (`#[ignore]`, CI job có sẵn): như bước 4.
-- App (`app/tests.rs`): tick optimistic + rollback khi lỗi; lời nhắc đang lưu
+- App (`app/tests.rs`): tick optimistic + rollback khi lỗi; tác vụ đang lưu
   không kéo được; phím `R`, `Space`; ẩn việc đã xong; Plan mode kéo = dời.
 - Thủ công trên Windows + iPhone (CI artifact): tạo trên Dayflow → thấy trên
   iPhone Reminders và Calendar (và ngược lại); tick trên Dayflow → iPhone thấy
@@ -165,29 +165,25 @@ recur/edit của sự kiện vốn đã ổn định. Phương án gộp vào `E
 
 **Spike trước khi code (PR A, bước 1):**
 
-- **S1. Lời nhắc lặp của iPhone.** 9 lời nhắc "Đọc sách" mỗi ngày một UID gợi ý
-  iPhone tách bản đã xong thành resource mới và dời hạn của bản gốc (có
-  `RRULE`). Cần xem `.ics` thật của một lời nhắc lặp **đang mở** (tạo trên lịch
-  nháp) để chắc. Đến lúc đó: lời nhắc lặp chỉ xem (Q5).
-- **S2. Cách iPhone đọc lời nhắc Dayflow tạo.** Thử `DUE` chỉ có ngày, `DUE` có
+- **S2. Cách iPhone đọc tác vụ Dayflow tạo.** Thử `DUE` chỉ có ngày, `DUE` có
   giờ + `DTSTART`, có/không `VTIMEZONE`; xem iPhone Reminders và Calendar hiện
   đúng ngày/giờ không, và trường nào iPhone ghi lại khi sửa.
 
 Rủi ro khác: (1) REPORT thứ hai tăng thời gian sync (đo bằng log `fetched`,
 mục tiêu < +30%); (2) Tab/Space trên lưới mới không được tranh với phím của
-gesture machine; (3) hàng lời nhắc ở cột 80px chỉ đủ ô tick + vài chữ.
+gesture machine; (3) hàng tác vụ ở cột 80px chỉ đủ ô tick + vài chữ.
 
-**Owner chốt** (mỗi câu có đề xuất mặc định):
+**Owner chốt** 2026-12-17 (cột cuối là quyết định):
 
-| # | Câu hỏi | Đề xuất |
+| # | Câu hỏi | Quyết định |
 |---|---|---|
-| Q1 | Tên trong UI | "Lời nhắc" (giống iPhone tiếng Việt) |
-| Q2 | Lịch chỉ chứa lời nhắc (danh sách Reminders tạo trên iPhone) | Hiện trong danh sách Lịch, có dấu riêng, bật/tắt như lịch thường |
-| Q3 | Lời nhắc không có hạn | Không hiện (Apple Calendar cũng không); PRP riêng nếu cần |
-| Q4 | Lời nhắc đã xong | Hiện mờ + gạch ngang; công tắc "Hiện lời nhắc đã xong" (mặc định bật) |
-| Q5 | Lời nhắc lặp lại | Hiện bản đang tới hạn, khoá tick/sửa ("làm trên iPhone") cho tới khi spike S1 rõ |
+| Q1 | Tên trong UI | **"Tác vụ"** (owner đổi từ đề xuất "Lời nhắc") |
+| Q2 | Lịch chỉ chứa tác vụ (danh sách Reminders tạo trên iPhone) | Hiện trong danh sách Lịch, có dấu riêng, bật/tắt như lịch thường |
+| Q3 | Tác vụ không có hạn | Không hiện (Apple Calendar cũng không); PRP riêng nếu cần |
+| Q4 | Tác vụ đã xong | Hiện mờ + gạch ngang khi bật công tắc "Hiện tác vụ đã xong"; công tắc **mặc định tắt** (owner đổi) |
+| Q5 | Tác vụ lặp lại | Owner không dùng: ngoài phạm vi, không spike. Gặp `RRULE` thì chỉ xem (an toàn dữ liệu) |
 | Q6 | Kéo thả | Kéo = dời hạn; thả vào lưới giờ = có giờ, thả vào dải cả ngày = chỉ ngày |
-| Q7 | Plan mode | Lời nhắc hiện ở cả hai cột; kéo hôm nay → mai = dời hạn (không nhân bản) |
-| Q8 | Nhắc (toast) cho lời nhắc có `VALARM` | Có, qua P1-NOTIF, bước cuối PR B |
-| Q9 | Thiết kế vẽ trên v5 hay chờ v6 (redesign) | Chờ v6 chốt token (vòng 2) rồi vẽ lời nhắc theo v6; PR A (dữ liệu) làm trước, không cần design |
-| Q10 | Lời nhắc quá hạn chưa xong | Ở nguyên ngày hạn, giờ hạn tô đỏ; không tự mang sang hôm nay (cần tải thêm dữ liệu) |
+| Q7 | Plan mode | Tác vụ hiện ở cả hai cột; kéo hôm nay → mai = dời hạn (không nhân bản) |
+| Q8 | Nhắc (toast) cho tác vụ có `VALARM` | Có, qua P1-NOTIF, bước cuối PR B |
+| Q9 | Thiết kế vẽ trên v5 hay chờ v6 (redesign) | Chờ v6; PR A (dữ liệu) làm trước, không cần design |
+| Q10 | Tác vụ quá hạn chưa xong | Ở nguyên ngày hạn, giờ hạn tô đỏ; không tự mang sang hôm nay (cần tải thêm dữ liệu) |

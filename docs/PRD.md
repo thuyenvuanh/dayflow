@@ -180,19 +180,11 @@ Câu hỏi mở của R9 (mặc định đề xuất): có chấm báo ngày có
 vì cần tải cả tháng; thêm sau nếu muốn); trong Plan mode lịch nhỏ làm gì (mờ,
 không bấm); cuối tuần có tô khác không (không).
 
-Câu hỏi mở của R10 (chờ owner; chi tiết trong PRP `todos` khi viết):
-- ~~Todo của owner ở đâu?~~ Đã trả lời 2026-12-17: iPhone (Reminders và
-  Calendar) sync todo lên chính Radicale này; Thunderbird trên Windows đã thấy
-  chúng. Server có 9 todo (đều đã xong) do iPhone tạo, nằm **chung lịch với
-  event** ("Personal"), `DTSTART` = `DUE` có giờ, `PRIORITY:9`.
-- Todo tạo mới trong Dayflow lưu ở lịch nào (mặc định: lịch đang chọn cho event
-  mới, giống iPhone)?
-- Todo không có hạn: bỏ qua, hay một danh sách ở sidebar?
-- Việc xong còn hiện (gạch ngang) hay ẩn? Việc quá hạn có mang sang hôm nay?
-- Plan mode: todo có vào "Hôm nay"/ngày mai không? Kéo thả để đổi hạn?
-- Nhắc (`VALARM` trong `VTODO`) có đi qua toast của P1-NOTIF không?
-- Ngoài phạm vi trừ khi owner muốn: todo lặp (`RRULE`), subtask
-  (`RELATED-TO`), độ ưu tiên, `VJOURNAL`.
+Câu hỏi của R10: owner chốt 2026-12-17 (chi tiết `PRPs/todos.md`, Q1–Q10).
+iPhone (Reminders và Calendar) đã sync tác vụ lên chính Radicale này, chung lịch
+với event. Tên UI "Tác vụ"; tác vụ không hạn không hiện; tác vụ đã xong ẩn mặc
+định (có công tắc); không hỗ trợ tác vụ lặp; Plan mode và kéo thả = dời hạn;
+nhắc qua toast P1-NOTIF; thiết kế chờ v6.
 
 ## 8. Lộ trình
 
