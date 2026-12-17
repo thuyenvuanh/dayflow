@@ -1,4 +1,4 @@
-//! OPS-8 (PRP `splash`, design v5 `SplashSpec`): what the startup splash looks
+//! OPS-8 (PRP `splash`, design v5 `SplashOptions` B / `SplashSpec`): what the startup splash looks
 //! like. The art is pre-rendered (logo + "Dayflow", no border: DWM draws the
 //! round corners, shadow and 1 px border), one PNG per theme and scale. The
 //! Win32 window that shows it lives in `crate::splash_win`.

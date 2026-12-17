@@ -142,3 +142,12 @@ Thủ công (owner, Windows):
 4. Màn hình 125/150 %: logo và chữ nét, đúng cỡ 450x275 / 540x330.
 5. Mở lần hai khi app đang chạy, và autostart `--minimized`: không splash.
 6. Gửi các dòng `startup:` trong `%LOCALAPPDATA%\Dayflow\data\logs`.
+
+### Cập nhật 2026-12-17: thử phương án B
+
+Owner muốn thử logo và chữ nằm ngang (phương án B trong
+`SplashOptions.dc.html`: logo 56 px bên trái, chữ bên phải). Ảnh B dựng lại từ
+SVG của artboard đó (render bằng Chromium ở 1x/1.25x/1.5x/2x), lưu ở
+`docs/design/v5/splash/option-b/`, và thay ảnh trong
+`crates/dayflow-app/assets/splash/`. Ảnh A vẫn ở `docs/design/v5/splash/`; quay
+lại A chỉ cần chép lại 8 PNG đó. Code không đổi.
