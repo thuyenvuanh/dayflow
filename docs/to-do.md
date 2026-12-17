@@ -7,14 +7,15 @@ chuyển mục sang `docs/FEATURES.md` (và PRP nếu cần), rồi xoá khỏi 
   theme, rồi sau này thêm nhiều theme. Theme **khác** chế độ sáng/tối
   (P1-DARK, `[ui] theme` = system|light|dark): mỗi theme là một giao diện riêng,
   màu sắc và kiểu giao diện khác hẳn (không chỉ đổi màu nhấn). Sáng/tối là biến
-  thể bên trong mỗi theme. Việc cần làm trước: tách "theme" khỏi "chế độ"
+  thể bên trong mỗi theme: **mỗi theme có bộ sáng + tối riêng** (owner chốt
+  2026-12-17). Việc cần làm trước: tách "theme" khỏi "chế độ"
   trong config (vd. `[ui] theme` = tên theme, `[ui] mode` = system|light|dark)
   và để kit (`ui/kit/`, ADR D6) đọc mọi thứ từ một bộ theme chọn lúc chạy:
   token màu, và cả hình dáng (bo góc, viền, bóng, cỡ chữ, khoảng cách, metric
   control). Liên quan bản thiết kế lại v6 (token theo vai trò). Câu hỏi mở:
   - Theme khác nhau tới đâu: chỉ token (màu, bo góc, font, mật độ) hay cả
     bố cục/component riêng?
-  - Theme đầu tiên ngoài Primer là gì? Theme có bắt buộc đủ sáng + tối không?
+  - Theme đầu tiên ngoài Primer là gì?
   - Theme chỉ có sẵn trong app, hay owner/người dùng tự thêm (file theme)?
   - Đổi theme áp dụng ngay (như sáng/tối) hay khởi động lại?
 
