@@ -3,10 +3,20 @@
 Việc nhỏ owner ghi lại, **chưa** thành feature ID hay PRP. Khi bắt đầu làm,
 chuyển mục sang `docs/FEATURES.md` (và PRP nếu cần), rồi xoá khỏi đây.
 
-- **Theme cho app** (owner, 2026-12-16): hỗ trợ chọn theme ngoài sáng/tối
-  hiện có (P1-DARK, `[ui] theme` = system|light|dark). Phạm vi chưa chốt: bộ
-  theme có sẵn (vd. màu nhấn, high contrast, dimmed) hay theme tuỳ chỉnh.
-  Token màu chỉ nằm trong `ui/kit/` (ADR D6), nên theme mới = bộ token mới.
+- **Theme cho app** (owner, 2026-12-16, viết lại 2026-12-17): làm app đổi được
+  theme, rồi sau này thêm nhiều theme. Theme **khác** chế độ sáng/tối
+  (P1-DARK, `[ui] theme` = system|light|dark): mỗi theme là một giao diện riêng,
+  màu sắc và kiểu giao diện khác hẳn (không chỉ đổi màu nhấn). Sáng/tối là biến
+  thể bên trong mỗi theme. Việc cần làm trước: tách "theme" khỏi "chế độ"
+  trong config (vd. `[ui] theme` = tên theme, `[ui] mode` = system|light|dark)
+  và để kit (`ui/kit/`, ADR D6) đọc mọi thứ từ một bộ theme chọn lúc chạy:
+  token màu, và cả hình dáng (bo góc, viền, bóng, cỡ chữ, khoảng cách, metric
+  control). Liên quan bản thiết kế lại v6 (token theo vai trò). Câu hỏi mở:
+  - Theme khác nhau tới đâu: chỉ token (màu, bo góc, font, mật độ) hay cả
+    bố cục/component riêng?
+  - Theme đầu tiên ngoài Primer là gì? Theme có bắt buộc đủ sáng + tối không?
+  - Theme chỉ có sẵn trong app, hay owner/người dùng tự thêm (file theme)?
+  - Đổi theme áp dụng ngay (như sáng/tối) hay khởi động lại?
 
 - **Reminder/todo trên lịch** (owner, 2026-12-17): tạo và hiện reminder/todo
   (CalDAV `VTODO`) ngay trong lịch như Apple Calendar: việc có hạn (`DUE`)
