@@ -6,7 +6,7 @@ chuyển mục sang `docs/FEATURES.md` (và PRP nếu cần), rồi xoá khỏi 
 - **Theme cho app** (owner, 2026-12-16, viết lại 2026-12-17): làm app đổi được
   theme, rồi sau này thêm nhiều theme. Theme **khác** chế độ sáng/tối
   (P1-DARK, `[ui] theme` = system|light|dark): mỗi theme là một giao diện riêng,
-  màu sắc và kiểu giao diện khác hẳn (không chỉ đổi màu nhấn). Sáng/tối là biến
+  màu sắc và kiểu dáng khác hẳn (không chỉ đổi màu nhấn). Sáng/tối là biến
   thể bên trong mỗi theme: **mỗi theme có bộ sáng + tối riêng** (owner chốt
   2026-12-17). Việc cần làm trước: tách "theme" khỏi "chế độ"
   trong config (vd. `[ui] theme` = tên theme, `[ui] mode` = system|light|dark)
