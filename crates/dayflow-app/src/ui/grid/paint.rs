@@ -9,7 +9,7 @@ use super::model::Cols;
 use crate::display::DisplayEvent;
 use crate::ui::kit::calendar::CalendarPaint;
 use crate::ui::kit::icon::Icon;
-use crate::ui::kit::metrics::{RADIUS_SMALL, alpha, grid as g};
+use crate::ui::kit::metrics::{RADIUS_MEDIUM, RADIUS_SMALL, alpha, grid as g};
 use crate::ui::kit::tokens::Tokens;
 use crate::ui::kit::typography;
 use dayflow_core::duration::format_duration_vi;
@@ -449,7 +449,25 @@ pub fn todo_row(frame: &mut Frame, t: &Tokens, p: &CalendarPaint, r: Rectangle, 
     } else {
         t.bg_default
     };
-    frame.fill(&round(row), bg);
+    frame.fill(
+        &Path::rounded_rectangle(row.position(), row.size(), RADIUS_MEDIUM.into()),
+        bg,
+    );
+    // Design v6: a 1px inset border in the calendar colour around the whole row.
+    frame.stroke(
+        &Path::rounded_rectangle(
+            Point::new(row.x + 0.5, row.y + 0.5),
+            Size::new(row.width - 1.0, row.height - 1.0),
+            (RADIUS_MEDIUM - 0.5).into(),
+        ),
+        Stroke::default()
+            .with_color(if info.locked {
+                alpha(p.bar, 0.4)
+            } else {
+                p.bar
+            })
+            .with_width(1.0),
+    );
     let c = todo_tick_center(row);
     let ring = if info.locked {
         alpha(p.bar, 0.4)
@@ -497,6 +515,11 @@ pub fn todo_row(frame: &mut Frame, t: &Tokens, p: &CalendarPaint, r: Rectangle, 
     let shown = fit(title, avail, g::CHIP_TEXT, false);
     let color = if info.done { t.fg_muted } else { t.fg_default };
     let y = row.y + (g::TODO_ROW - g::CHIP_LINE) / 2.0;
+    let used = measure(&shown, g::CHIP_TEXT, false);
+    if info.done && used > 0.0 {
+        let ly = (y + g::CHIP_LINE / 2.0 + 0.5).round();
+        frame.fill_rectangle(Point::new(x, ly), Size::new(used, 1.0), t.fg_muted);
+    }
     frame.with_clip(row, |f| {
         text(
             f,
@@ -509,13 +532,6 @@ pub fn todo_row(frame: &mut Frame, t: &Tokens, p: &CalendarPaint, r: Rectangle, 
             iced::Alignment::Start,
         );
         let used = measure(&shown, g::CHIP_TEXT, false);
-        if info.done && used > 0.0 {
-            let ly = y + g::CHIP_LINE / 2.0 + 1.0;
-            f.stroke(
-                &Path::line(Point::new(x, ly), Point::new(x + used, ly)),
-                Stroke::default().with_color(t.fg_muted).with_width(1.0),
-            );
-        }
         if let Some(w) = &when {
             let wc = if info.overdue && !info.done {
                 t.fg_danger
