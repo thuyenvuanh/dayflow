@@ -226,9 +226,24 @@ pub fn sidebar<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
                 .into()
         })
         .collect();
-    let show_done = action_list::item("Hiện tác vụ đã xong")
-        .leading(Leading::Checkbox(app.config.ui.show_completed_todos))
-        .on_press(Message::Todo(TodoMsg::ToggleShowDone));
+    // Design v6 `df-sidetoggle`: label on the left, a switch on the right, under a muted rule.
+    let show_done: Element<'a, Message> = column![
+        surface::divider_muted_h(),
+        mouse_area(
+            row![
+                container(ty::body("Hiện tác vụ đã xong")).width(Fill),
+                super::kit::toggle::switch(app.config.ui.show_completed_todos, false),
+            ]
+            .spacing(metrics::SPACE_2)
+            .align_y(iced::Center)
+            .padding([0.0, metrics::SPACE_2])
+            .height(metrics::CONTROL_MEDIUM),
+        )
+        .on_press(Message::Todo(TodoMsg::ToggleShowDone))
+        .interaction(iced::mouse::Interaction::Pointer),
+    ]
+    .spacing(metrics::SPACE_1)
+    .into();
     let section = |label: &'static str, collapsed: bool, tasks: bool| -> Element<'a, Message> {
         let chevron = if collapsed {
             Icon::ChevronRight
@@ -253,11 +268,15 @@ pub fn sidebar<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
         calendars = calendars.push(action_list::action_list(items));
     }
     if !task_items.is_empty() {
-        calendars = calendars.push(section("Tác vụ", ui.tasks_collapsed, true));
+        calendars = calendars.push(surface::divider_muted_h()).push(section(
+            "Tác vụ",
+            ui.tasks_collapsed,
+            true,
+        ));
         if !ui.tasks_collapsed {
             calendars = calendars
                 .push(action_list::action_list(task_items))
-                .push(action_list::action_list(vec![show_done.into()]));
+                .push(show_done);
         }
     }
     let calendars = calendars.spacing(metrics::SPACE_3).padding(iced::Padding {
