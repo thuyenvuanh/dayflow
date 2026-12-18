@@ -111,6 +111,16 @@ pub mod grid {
     pub const ALL_DAY_PAD: f32 = 4.0;
     pub const ALL_DAY_MAX_ROWS: u8 = 3;
     pub const DAY_BADGE: f32 = 24.0;
+    /// Task rows (design v6 RemSpec): row height, tick diameter and ring, hit area.
+    pub const TODO_ROW: f32 = 22.0;
+    pub const TODO_TICK: f32 = 14.0;
+    pub const TODO_TICK_RING: f32 = 1.5;
+    pub const TODO_HIT: f32 = 22.0;
+    pub const TODO_PAD_L: f32 = 4.0;
+    pub const TODO_PAD_R: f32 = 6.0;
+    pub const TODO_GAP: f32 = 6.0;
+    /// Below this row width the due time is not drawn.
+    pub const TODO_TIME_MIN_WIDTH: f32 = 150.0;
     /// Dashed 30-minute line: dash and gap.
     pub const DASH: f32 = 3.0;
     /// INT-3: bottom grab zone of a chip; short (15-minute) chips get less.

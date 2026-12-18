@@ -81,6 +81,20 @@ pub fn confirm_delete<'a, M: Clone + 'a>(
     }
 }
 
+/// "Xoá “Đọc sách”?" for a task.
+pub fn confirm_delete_todo<'a, M: Clone + 'a>(
+    title: String,
+    focus: &FocusChain,
+    cancel: M,
+    confirm: M,
+) -> Dialog<'a, M> {
+    Dialog {
+        title,
+        body: ty::body("Tác vụ sẽ bị xoá trên mọi thiết bị.").into(),
+        footer: footer(focus, ("Huỷ", cancel), ("Xoá", confirm), true),
+    }
+}
+
 /// UI-11: "Quên mật khẩu đã lưu?" over the Settings dialog.
 pub fn forget_password<'a, M: Clone + 'a>(
     focus: &FocusChain,

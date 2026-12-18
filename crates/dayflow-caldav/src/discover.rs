@@ -1,6 +1,6 @@
 //! DAV-1: finding the user's calendars (RFC 4791 §6, RFC 5397, RFC 6764).
 
-use dayflow_core::Calendar;
+use dayflow_core::{Calendar, Components};
 use url::Url;
 
 use crate::xml::{self, Response};
@@ -42,6 +42,17 @@ fn last_segment(url: &Url) -> String {
         .into_owned()
 }
 
+/// TODO-1: which component types a collection accepts. No declared set means both.
+fn components_of(r: &Response) -> Components {
+    match &r.components {
+        None => Components::default(),
+        Some(c) => Components {
+            events: c.iter().any(|n| n.eq_ignore_ascii_case("VEVENT")),
+            todos: c.iter().any(|n| n.eq_ignore_ascii_case("VTODO")),
+        },
+    }
+}
+
 /// Maps the responses of a `Depth: 1` listing to calendars (see PRP §4 table).
 pub(crate) fn calendars_from(responses: &[Response], base: &Url, home: &Url) -> Vec<Calendar> {
     let home = with_slash(home.clone());
@@ -49,9 +60,8 @@ pub(crate) fn calendars_from(responses: &[Response], base: &Url, home: &Url) -> 
         .iter()
         .filter(|r| r.is_calendar)
         .filter(|r| {
-            r.components
-                .as_ref()
-                .is_none_or(|c| c.iter().any(|n| n.eq_ignore_ascii_case("VEVENT")))
+            let c = components_of(r);
+            c.events || c.todos
         })
         .filter_map(|r| {
             let url = with_slash(base.join(&r.href).ok()?);
@@ -68,6 +78,7 @@ pub(crate) fn calendars_from(responses: &[Response], base: &Url, home: &Url) -> 
                 display_name,
                 color: r.color.as_deref().and_then(normalize_color),
                 ctag: r.ctag.clone(),
+                components: components_of(r),
             })
         })
         .collect();
@@ -218,12 +229,19 @@ mod tests {
             .collect();
         assert_eq!(
             names,
-            ["Work"],
-            "VTODO-only calendar and the home are dropped"
+            ["Todos", "Work"],
+            "VTODO-only calendars are kept (TODO-1), the home is dropped"
         );
-        assert_eq!(d.calendars[0].url.path(), "/alice/work/");
-        assert_eq!(d.calendars[0].color.as_deref(), Some("#0969DA"));
-        assert_eq!(d.calendars[0].ctag.as_deref(), Some("\"ctag-work-1\""));
+        assert_eq!(d.calendars[1].url.path(), "/alice/work/");
+        assert_eq!(
+            d.calendars[0].components,
+            Components {
+                events: false,
+                todos: true
+            }
+        );
+        assert_eq!(d.calendars[1].color.as_deref(), Some("#0969DA"));
+        assert_eq!(d.calendars[1].ctag.as_deref(), Some("\"ctag-work-1\""));
     }
 
     #[tokio::test]
@@ -237,7 +255,7 @@ mod tests {
             .await;
         mount_alice(&server).await;
         let d = client(&server, "/alice/").discover().await.unwrap();
-        assert_eq!(d.calendars.len(), 1);
+        assert_eq!(d.calendars.len(), 2, "Work and the task list");
     }
 
     #[tokio::test]
@@ -301,7 +319,7 @@ mod tests {
         let mut not_cal = resp("/alice/folder/");
         not_cal.is_calendar = false;
         let cals = calendars_from(&[no_set, blank, todo, home, not_cal], &base, &base);
-        assert_eq!(cals.len(), 2);
+        assert_eq!(cals.len(), 3, "the VTODO-only calendar stays");
         let personal = cals.iter().find(|c| c.url.path().contains("rso")).unwrap();
         assert_eq!(personal.display_name, "pérso nal", "path fallback, decoded");
         assert!(personal.url.path().ends_with('/'));

@@ -7,6 +7,7 @@ mod notify;
 pub mod plan;
 pub mod settings;
 mod sidebar;
+pub mod todo;
 pub mod window_state;
 
 use std::collections::HashMap;
@@ -110,6 +111,8 @@ pub enum Message {
     DuplicateSelected,
     Tab(bool),
     Activate,
+    /// `Space`: ticks the selected task, else acts like Enter.
+    Space,
     Escape,
     /// Arrow keys: (dx, dy).
     Arrow(i64, i64),
@@ -135,6 +138,8 @@ pub enum Message {
     FocusedAltDown(iced::widget::Id),
     /// PRP `plan-mode`.
     Plan(PlanMsg),
+    /// PRP `todos`: tasks (VTODO).
+    Todo(todo::TodoMsg),
     /// P1-NOTIF / PERF-3: the wake-up timer armed for the next alarm (its id).
     NotifyTimer(u64),
     /// P1-NOTIF: the upcoming events were fetched.
@@ -356,6 +361,10 @@ pub struct MainState {
     pub settings: Option<Box<settings::SettingsState>>,
     /// UI-12: month shown in the sidebar and its keyboard cursor.
     pub mini: MiniState,
+    /// PRP `todos`: tasks in flight, the task form.
+    pub todo: todo::TodoState,
+    /// The "Tạo" split menu (Sự kiện / Tác vụ) is open.
+    pub create_menu: bool,
 }
 
 pub struct Dayflow {
@@ -567,6 +576,8 @@ impl Dayflow {
             sidebar_drag: None,
             settings: None,
             mini: MiniState::new(anchor, self.today),
+            todo: todo::TodoState::default(),
+            create_menu: false,
         }));
         if self.config.ui.mini_month_collapsed
             && let Screen::Main(m) = &mut self.screen
@@ -606,7 +617,8 @@ impl Dayflow {
                 Key::Named(Named::Delete | Named::Backspace) => Some(Message::DeleteSelected),
                 Key::Named(Named::Tab) => Some(Message::Tab(modifiers.shift())),
                 Key::Named(Named::Enter) if modifiers.command() => Some(Message::CtrlEnter),
-                Key::Named(Named::Enter | Named::Space) => Some(Message::Activate),
+                Key::Named(Named::Space) => Some(Message::Space),
+                Key::Named(Named::Enter) => Some(Message::Activate),
                 Key::Named(Named::Escape) => Some(Message::Escape),
                 Key::Named(Named::F5) => Some(Message::Refresh),
                 Key::Named(Named::ArrowDown) if modifiers.alt() => Some(Message::AltDown),
@@ -630,6 +642,7 @@ impl Dayflow {
                         "d" => Some(Message::SetView(ViewKind::Day)),
                         "w" => Some(Message::SetView(ViewKind::Week)),
                         "n" => Some(Message::Create),
+                        "r" => Some(Message::Todo(todo::TodoMsg::Create)),
                         "p" => Some(Message::Plan(PlanMsg::Toggle)),
                         "1" => Some(Message::Plan(PlanMsg::Days(1))),
                         "3" => Some(Message::Plan(PlanMsg::Days(3))),
@@ -714,6 +727,7 @@ impl Dayflow {
             Screen::Main(m) => {
                 matches!(m.sync.status, SyncStatus::Connecting | SyncStatus::Loading)
                     || m.form.as_ref().is_some_and(|f| f.saving)
+                    || m.todo.form.as_ref().is_some_and(|f| f.saving)
             }
         }
     }
@@ -744,6 +758,10 @@ impl Dayflow {
                     | Message::ToggleCalendar(_)
                     | Message::Plan(_)
                     | Message::Mini(_)
+                    | Message::Todo(todo::TodoMsg::Create | todo::TodoMsg::EditSelected)
+                    | Message::Todo(todo::TodoMsg::DeleteSelected | todo::TodoMsg::CreateMenu)
+                    | Message::Todo(todo::TodoMsg::Tick(_) | todo::TodoMsg::TickSelected)
+                    | Message::Todo(todo::TodoMsg::ToggleCalendar(_))
             )
         {
             return Task::none();
@@ -811,12 +829,19 @@ impl Dayflow {
             }
             Message::CtrlEnter => {
                 if let Screen::Main(m) = &self.screen
+                    && m.todo.form.is_some()
+                    && m.modal.is_none()
+                {
+                    return self.todo_ctrl_enter().unwrap_or_else(Task::none);
+                }
+                if let Screen::Main(m) = &self.screen
                     && m.form.is_some()
                     && m.modal.is_none()
                 {
                     return self.update_form(form_ui::Msg::Save);
                 }
             }
+            Message::Todo(msg) => return self.update_todo(msg),
             Message::Create => return self.open_create(),
             Message::EditSelected => return self.open_edit(),
             Message::DeleteSelected => return self.ask_delete(false),
@@ -1079,6 +1104,17 @@ impl Dayflow {
                     return iced::widget::operation::focus(field);
                 }
             }
+            Message::Space => {
+                if let Screen::Main(m) = &self.screen
+                    && !m.modal_open()
+                    && m.theme_menu.is_none()
+                    && FocusStop::ALL.into_iter().all(|s| !m.focus.ring(s.id()))
+                    && m.selected.as_ref().is_some_and(|k| m.is_todo(k))
+                {
+                    return self.update_todo(todo::TodoMsg::TickSelected);
+                }
+                return self.update(Message::Activate);
+            }
             Message::Activate => {
                 if let Screen::Main(m) = &self.screen
                     && let Some(row) = m.theme_menu
@@ -1101,9 +1137,13 @@ impl Dayflow {
                 }
                 // INT-1: Enter on a selected event opens the form.
                 if let Screen::Main(m) = &self.screen
-                    && m.selected.is_some()
+                    && let Some(key) = &m.selected
                 {
-                    return self.open_edit();
+                    return if m.is_todo(key) {
+                        self.open_todo_edit()
+                    } else {
+                        self.open_edit()
+                    };
                 }
                 if let Screen::Setup(s) = &self.screen {
                     let msg = match s.focus.current().filter(|id| s.focus.ring(id)) {
@@ -1251,6 +1291,7 @@ impl Dayflow {
                         }
                         m.sync
                             .on_events(&calendar, range, generation, r.resources.clone(), now);
+                        m.sync.on_todos(&calendar, generation, r.todos.clone());
                     }
                     Err(e) => m.sync.on_error(Some(&calendar), generation, &e, now),
                 }
@@ -1308,6 +1349,9 @@ impl Dayflow {
         let started = std::time::Instant::now();
         let tz = self.zone.tz;
         let hidden = self.config.ui.hidden_calendars.clone();
+        let hidden_tasks = self.config.ui.hidden_task_calendars.clone();
+        let show_done = self.config.ui.show_completed_todos;
+        let now = Utc::now().with_timezone(&tz).naive_local();
         let Screen::Main(m) = &mut self.screen else {
             return;
         };
@@ -1320,6 +1364,27 @@ impl Dayflow {
             range,
             &tz,
         );
+        // Tasks: the cache, with the writes in flight laid over it.
+        let shown: Vec<dayflow_core::TodoResource> = m
+            .sync
+            .todos()
+            .filter_map(|t| match m.todo.overlay.get(&t.href) {
+                Some(todo::Overlay::Deleted) => None,
+                Some(todo::Overlay::Upsert(u)) => Some((**u).clone()),
+                None => Some(t.clone()),
+            })
+            .collect();
+        let recent = &m.todo.recent_done;
+        m.events.extend(display::build_todos(
+            shown.iter(),
+            &hidden_tasks,
+            show_done,
+            &|h| recent.contains(h),
+            range,
+            &tz,
+            now,
+        ));
+        display::sort(&mut m.events);
         let items: Vec<_> = m
             .events
             .iter()
@@ -1327,7 +1392,13 @@ impl Dayflow {
             .map(|(i, e)| e.layout_item(i))
             .collect();
         m.layout = layout::layout(&items, &m.days);
-        m.warnings = layout::travel_conflicts(&items).into_iter().collect();
+        // A task is not a place to be: travel never "runs into" one.
+        let events: Vec<_> = items
+            .iter()
+            .filter(|it| m.events.get(it.key).is_some_and(|e| e.todo.is_none()))
+            .cloned()
+            .collect();
+        m.warnings = layout::travel_conflicts(&events).into_iter().collect();
         let fallback = self.zone.fallback;
         let locks = m
             .events
@@ -1682,6 +1753,26 @@ impl Dayflow {
                 metrics::DIALOG_WIDTH,
                 self.window.height,
             )
+        } else if let Some(f) = &m.todo.form {
+            let ctx = crate::ui::todo_form::Ctx {
+                calendars: m.task_calendars(),
+                colors: &m.colors,
+                focus: &m.focus,
+                today: self.today,
+                spinner: self.spinner.angle(std::time::Instant::now()),
+            };
+            kit::dialog::dialog_layer(
+                crate::ui::todo_form::title(f),
+                crate::ui::todo_form::body(f, &ctx).map(|x| Message::Todo(todo::TodoMsg::Form(x))),
+                crate::ui::todo_form::footer(f, &ctx)
+                    .map(|x| Message::Todo(todo::TodoMsg::Form(x))),
+                (!f.saving).then_some(Message::Todo(todo::TodoMsg::Form(
+                    crate::ui::todo_form::Msg::Cancel,
+                ))),
+                false,
+                metrics::DIALOG_WIDTH,
+                self.window.height,
+            )
         } else if let Some(st) = &m.settings {
             crate::ui::settings::view(self, st)
         } else if let Some(row) = m.theme_menu {
@@ -1706,6 +1797,15 @@ impl Dayflow {
                         dialogs::confirm_delete(
                             title.clone(),
                             day.as_deref(),
+                            &m.focus,
+                            cancel.clone(),
+                            confirm,
+                        ),
+                        metrics::DIALOG_WIDTH,
+                    ),
+                    Modal::DeleteTodo { title, .. } => (
+                        dialogs::confirm_delete_todo(
+                            title.clone(),
                             &m.focus,
                             cancel.clone(),
                             confirm,
@@ -1773,9 +1873,20 @@ impl Dayflow {
             .unwrap_or_else(|| resolve_color(None, ev.calendar.as_str()));
         let reason = m.edit_blocker(key);
         let read_only = m.plan_read_only(key);
+        let is_task = ev.todo.is_some();
         let actions = event_popover::Actions {
-            edit: (reason.is_none() && !read_only).then_some(Message::EditSelected),
-            delete: (reason.is_none() && !read_only).then_some(Message::DeleteSelected),
+            tick: (is_task && reason.is_none())
+                .then_some(Message::Todo(todo::TodoMsg::TickSelected)),
+            edit: (reason.is_none() && !read_only).then_some(if is_task {
+                Message::Todo(todo::TodoMsg::EditSelected)
+            } else {
+                Message::EditSelected
+            }),
+            delete: (reason.is_none() && !read_only).then_some(if is_task {
+                Message::Todo(todo::TodoMsg::DeleteSelected)
+            } else {
+                Message::DeleteSelected
+            }),
             duplicate: (reason.is_none() && !self.zone.fallback)
                 .then_some(Message::DuplicateSelected),
             duplicate_label: if read_only {

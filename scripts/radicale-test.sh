@@ -83,9 +83,14 @@ start() {
   done
 
   mkcal work "Work" "#0969DAFF" '<C:comp name="VEVENT"/>'
-  mkcal personal "Personal" "#1A7F37FF" '<C:comp name="VEVENT"/>'
+  mkcal personal "Personal" "#1A7F37FF" '<C:comp name="VEVENT"/><C:comp name="VTODO"/>'
   mkcal todos "Todos" "" '<C:comp name="VTODO"/>'
   mkcal scratch "Scratch" "" '<C:comp name="VEVENT"/>'
+  put todos todo-timed.ics
+  put todos todo-allday.ics
+  put todos todo-done.ics
+  put todos todo-undated.ics
+  put todos todo-recurring.ics
   put work apple-recurring.ics
   put work apple-simple.ics
   put work all-day.ics aaaaaaaa-0000-4000-8000-000000000001

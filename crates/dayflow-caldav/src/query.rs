@@ -1,7 +1,7 @@
 //! DAV-2: reading events of a time range (`REPORT calendar-query`).
 
 use chrono::{DateTime, Duration, Utc};
-use dayflow_core::EventResource;
+use dayflow_core::{Components, EventResource, TodoResource};
 use url::Url;
 
 use crate::xml;
@@ -47,29 +47,123 @@ pub struct SkippedResource {
 #[derive(Debug, Default)]
 pub struct FetchResult {
     pub resources: Vec<EventResource>,
+    /// TODO-1: the `VTODO` resources (empty when the calendar holds none or
+    /// does not accept them).
+    pub todos: Vec<TodoResource>,
     /// Logged at `warn`, never fatal.
     pub skipped: Vec<SkippedResource>,
 }
 
 fn report_body(range: TimeRange) -> String {
+    report_body_for("VEVENT", range)
+}
+
+fn report_body_for(component: &str, range: TimeRange) -> String {
     format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
 <c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
   <d:prop><d:getetag/><c:calendar-data/></d:prop>
   <c:filter>
     <c:comp-filter name="VCALENDAR">
-      <c:comp-filter name="VEVENT">
+      <c:comp-filter name="{}">
         <c:time-range start="{}" end="{}"/>
       </c:comp-filter>
     </c:comp-filter>
   </c:filter>
 </c:calendar-query>"#,
+        component,
         TimeRange::ical(range.start),
         TimeRange::ical(range.end)
     )
 }
 
 impl CalDavClient {
+    /// Events and tasks of `calendar` in one go (the two `REPORT`s run
+    /// concurrently). A collection that does not accept a type is not asked
+    /// for it.
+    pub async fn fetch_calendar(
+        &self,
+        calendar: &Url,
+        range: TimeRange,
+        components: Components,
+    ) -> Result<FetchResult> {
+        let events = async {
+            if components.events {
+                self.fetch_events(calendar, range).await
+            } else {
+                Ok(FetchResult::default())
+            }
+        };
+        let todos = async {
+            if components.todos {
+                self.fetch_todos(calendar, range).await
+            } else {
+                Ok(FetchResult::default())
+            }
+        };
+        let (events, todos) = tokio::join!(events, todos);
+        let mut out = events?;
+        // A failing task query must not hide the events: log it, keep the rest.
+        match todos {
+            Ok(t) => {
+                out.todos = t.todos;
+                out.skipped.extend(t.skipped);
+            }
+            Err(e) if matches!(e.kind(), crate::ErrorKind::Auth | crate::ErrorKind::Offline) => {
+                return Err(e);
+            }
+            Err(e) => {
+                tracing::warn!(
+                    calendar = %dayflow_core::redact_url(calendar),
+                    reason = %e,
+                    "tasks could not be loaded"
+                );
+            }
+        }
+        Ok(out)
+    }
+
+    /// Loads the tasks (`VTODO`) of `calendar` that touch `range`. Tasks with
+    /// neither `DUE` nor `DTSTART` match every range on the server (RFC 4791
+    /// §9.9); they carry no time, so they are dropped here.
+    pub async fn fetch_todos(&self, calendar: &Url, range: TimeRange) -> Result<FetchResult> {
+        let started = std::time::Instant::now();
+        let resp = self
+            .send_dav("REPORT", calendar, 1, &report_body_for("VTODO", range))
+            .await?;
+        let responses = xml::parse_multistatus(&resp.body)?;
+        let mut result = FetchResult::default();
+        let mut undated = 0;
+        for r in responses {
+            let Ok(href) = resp.url.join(&r.href) else {
+                continue;
+            };
+            let Some(raw) = r.calendar_data else {
+                continue;
+            };
+            match dayflow_ical::parse_todo_resource(&raw, calendar.clone(), href.clone(), r.etag) {
+                Ok(Some(t)) if t.data.when().is_some() => result.todos.push(t),
+                Ok(Some(_)) => undated += 1,
+                Ok(None) => {}
+                Err(e) => {
+                    tracing::warn!(href = %href.path(), reason = %e, "skipping unusable task");
+                    result.skipped.push(SkippedResource {
+                        href,
+                        reason: e.to_string(),
+                    });
+                }
+            }
+        }
+        tracing::debug!(
+            calendar = %dayflow_core::redact_url(calendar),
+            todos = result.todos.len(),
+            undated,
+            ms = started.elapsed().as_millis() as u64,
+            "fetched tasks"
+        );
+        Ok(result)
+    }
+
     /// Loads the events of `calendar` that touch `range`.
     ///
     /// The server compares floating and all-day events in *its own* time zone,
