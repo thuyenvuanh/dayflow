@@ -1118,7 +1118,7 @@ fn with_task(app: &mut Dayflow, status: &str) -> Url {
     href
 }
 
-fn row<'a>(app: &'a Dayflow) -> Option<&'a DisplayEvent> {
+fn row(app: &Dayflow) -> Option<&DisplayEvent> {
     main(app).events.iter().find(|e| e.todo.is_some())
 }
 
@@ -1151,12 +1151,7 @@ fn ticking_shows_done_at_once_and_a_failed_write_snaps_back() {
     let _ = app.update(Message::Todo(todo::TodoMsg::Tick(href.clone())));
     // Optimistic: done now, kept visible although "show done" is off.
     assert!(row(&app).expect("kept").todo.expect("task").done);
-    assert!(
-        main(&app)
-            .locks
-            .iter()
-            .any(|l| *l == Some(crate::ui::grid::SAVING))
-    );
+    assert!(main(&app).locks.contains(&Some(crate::ui::grid::SAVING)));
     // A second tick while it saves does nothing.
     let _ = app.update(Message::Todo(todo::TodoMsg::Tick(href.clone())));
     assert!(row(&app).expect("kept").todo.expect("task").done);
