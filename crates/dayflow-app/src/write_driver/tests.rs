@@ -65,6 +65,7 @@ async fn env() -> Env {
             calendar,
             range,
             generation,
+            ..
         } = a
         {
             let res = if calendar.path() == "/c/" {

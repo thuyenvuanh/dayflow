@@ -1251,6 +1251,7 @@ impl Dayflow {
                         }
                         m.sync
                             .on_events(&calendar, range, generation, r.resources.clone(), now);
+                        m.sync.on_todos(&calendar, generation, r.todos.clone());
                     }
                     Err(e) => m.sync.on_error(Some(&calendar), generation, &e, now),
                 }

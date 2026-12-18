@@ -63,6 +63,7 @@ fn app() -> Dayflow {
             calendar,
             range,
             generation,
+            ..
         } = a
         {
             let r = vec![res(SIMPLE, "simple.ics"), res(RECURRING, "standup.ics")];
