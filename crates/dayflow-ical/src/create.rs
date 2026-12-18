@@ -35,11 +35,11 @@ fn prodid() -> String {
     format!("-//Dayflow//Dayflow {}//EN", env!("CARGO_PKG_VERSION"))
 }
 
-fn stamp(t: DateTime<Utc>) -> String {
+pub(crate) fn stamp(t: DateTime<Utc>) -> String {
     t.format("%Y%m%dT%H%M%SZ").to_string()
 }
 
-fn calendar(le: LineEnding) -> Component {
+pub(crate) fn calendar(le: LineEnding) -> Component {
     let mut cal = Component::build("VCALENDAR", le);
     cal.push_property(Property::new("VERSION", "2.0"));
     cal.push_property(Property::new("PRODID", &prodid()));
@@ -47,7 +47,7 @@ fn calendar(le: LineEnding) -> Component {
     cal
 }
 
-fn document(root: Component, le: LineEnding) -> Document {
+pub(crate) fn document(root: Component, le: LineEnding) -> Document {
     Document {
         prefix: Vec::new(),
         root,
@@ -56,7 +56,7 @@ fn document(root: Component, le: LineEnding) -> Document {
     }
 }
 
-fn finish(doc: &Document, uid: String) -> NewResource {
+pub(crate) fn finish(doc: &Document, uid: String) -> NewResource {
     NewResource {
         file_name: format!("{uid}.ics"),
         body: String::from_utf8_lossy(&doc.to_bytes()).into_owned(),

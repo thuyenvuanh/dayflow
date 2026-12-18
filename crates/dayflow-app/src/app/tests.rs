@@ -56,6 +56,7 @@ fn app() -> Dayflow {
         display_name: "c".into(),
         color: None,
         ctag: Some("1".into()),
+        components: dayflow_core::Components::EVENTS_ONLY,
     }];
     for a in sync.on_calendars(calendars, sync.list_generation(), now) {
         if let SyncAction::Fetch {

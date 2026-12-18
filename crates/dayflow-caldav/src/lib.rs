@@ -13,6 +13,7 @@ mod error;
 mod http;
 mod query;
 mod save;
+mod save_todo;
 mod sync;
 mod write;
 mod xml;
@@ -22,6 +23,7 @@ pub use discover::Discovery;
 pub use error::{Error, ErrorKind, Result};
 pub use query::{FetchResult, SkippedResource, TimeRange};
 pub use save::{Prepared, SaveCtx, SaveError, SaveOp, Saved, prepare};
+pub use save_todo::{PreparedTodo, TodoOp, TodoSaveError, TodoSaved, prepare_todo};
 pub use sync::{
     PREFETCH_DAYS, RANGE_MARGIN_DAYS, REFRESH_INTERVAL, SyncAction, SyncState, SyncStatus,
 };

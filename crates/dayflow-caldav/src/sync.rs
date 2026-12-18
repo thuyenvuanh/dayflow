@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use dayflow_core::{Calendar, EventResource};
+use dayflow_core::{Calendar, Components, EventResource, TodoResource};
 use url::Url;
 
 use crate::{Discovery, Error, ErrorKind, TimeRange};
@@ -59,6 +59,9 @@ pub enum SyncAction {
         calendar: Url,
         range: TimeRange,
         generation: u64,
+        /// What the collection holds (TODO-1): `CalDavClient::fetch_calendar`
+        /// asks for events and/or tasks accordingly.
+        components: Components,
     },
 }
 
@@ -69,6 +72,9 @@ struct CalendarCache {
     covered: Vec<TimeRange>,
     /// Keyed by href.
     resources: BTreeMap<Url, EventResource>,
+    /// TODO-1: the tasks, keyed by href.
+    todos: BTreeMap<Url, TodoResource>,
+    todo_guards: HashMap<Url, TodoGuard>,
     /// The server's ctag changed: contents are replaced by the next successful
     /// fetch. Until then the old data stays visible (offline-friendly).
     stale: bool,
@@ -85,6 +91,13 @@ struct Guard {
     generation: u64,
     /// The version to keep; `None` is a tombstone (the event was deleted).
     upsert: Option<EventResource>,
+}
+
+/// Same as [`Guard`], for a task.
+#[derive(Debug)]
+struct TodoGuard {
+    generation: u64,
+    upsert: Option<TodoResource>,
 }
 
 impl CalendarCache {
@@ -162,6 +175,69 @@ impl SyncState {
         self.cache.values().flat_map(|c| c.resources.values())
     }
 
+    /// TODO-1: all cached tasks of all calendars. The view filters by time.
+    pub fn todos(&self) -> impl Iterator<Item = &TodoResource> {
+        self.cache.values().flat_map(|c| c.todos.values())
+    }
+
+    /// The tasks of a `Fetch` (call right after [`Self::on_events`] with the
+    /// same generation). A local write of this generation wins over the
+    /// server's older copy.
+    pub fn on_todos(&mut self, calendar: &Url, generation: u64, todos: Vec<TodoResource>) {
+        if generation != self.generation {
+            return;
+        }
+        let Some(entry) = self.cache.get_mut(calendar) else {
+            return;
+        };
+        entry.todo_guards.retain(|_, g| g.generation == generation);
+        // A task that left the fetched ranges stays cached (like events); one
+        // the server no longer lists is removed by the next ctag-driven reload.
+        for t in todos {
+            if entry.todo_guards.contains_key(&t.href) {
+                continue;
+            }
+            entry.todos.insert(t.href.clone(), t);
+        }
+        for g in entry.todo_guards.values() {
+            if let Some(t) = &g.upsert {
+                entry.todos.insert(t.href.clone(), t.clone());
+            }
+        }
+    }
+
+    /// A task write the server confirmed.
+    pub fn upsert_todo(&mut self, todo: TodoResource) {
+        let generation = self.generation;
+        let Some(entry) = self.cache.get_mut(&todo.calendar) else {
+            return;
+        };
+        entry.todo_guards.insert(
+            todo.href.clone(),
+            TodoGuard {
+                generation,
+                upsert: Some(todo.clone()),
+            },
+        );
+        entry.todos.insert(todo.href.clone(), todo);
+    }
+
+    /// A task delete the server confirmed.
+    pub fn remove_todo(&mut self, calendar: &Url, href: &Url) {
+        let generation = self.generation;
+        let Some(entry) = self.cache.get_mut(calendar) else {
+            return;
+        };
+        entry.todos.remove(href);
+        entry.todo_guards.insert(
+            href.clone(),
+            TodoGuard {
+                generation,
+                upsert: None,
+            },
+        );
+    }
+
     /// A write the server confirmed (`PUT` + `GET`): put the fresh version in
     /// the cache. A fetch that started before the write and returns later
     /// (same generation) cannot overwrite it. Ignored for unknown calendars.
@@ -195,6 +271,10 @@ impl SyncState {
                 upsert: None,
             },
         );
+    }
+
+    pub fn todo_count(&self, calendar: &Url) -> usize {
+        self.cache.get(calendar).map_or(0, |c| c.todos.len())
     }
 
     pub fn resource_count(&self, calendar: &Url) -> usize {
@@ -327,6 +407,7 @@ impl SyncState {
         };
         if entry.stale {
             entry.resources.clear();
+            entry.todos.clear();
             entry.covered.clear();
             entry.stale = false;
         }
@@ -434,6 +515,11 @@ impl SyncState {
         targets
             .into_iter()
             .map(|calendar| SyncAction::Fetch {
+                components: self
+                    .calendars
+                    .iter()
+                    .find(|c| c.url == calendar)
+                    .map_or_else(Components::default, |c| c.components),
                 calendar,
                 range,
                 generation: self.generation,
@@ -477,6 +563,7 @@ mod tests {
             display_name: name.into(),
             color: None,
             ctag: ctag.map(str::to_owned),
+            components: dayflow_core::Components::EVENTS_ONLY,
         }
     }
 
@@ -508,6 +595,7 @@ mod tests {
                     calendar,
                     range,
                     generation,
+                    ..
                 } => Some((calendar.clone(), *range, *generation)),
                 _ => None,
             })
@@ -1035,5 +1123,83 @@ mod tests {
         assert_eq!(s.resource_count(&url), 1);
         assert!(title_of(&s, &url, "new.ics").is_some());
         assert_eq!(title_of(&s, &url, "a.ics"), None, "stale data is gone");
+    }
+
+    fn todo(c: &Calendar, file: &str, summary: &str) -> TodoResource {
+        let raw = include_str!("../../dayflow-ical/tests/fixtures/todo-timed.ics")
+            .replace("Read a book", summary);
+        dayflow_ical::parse_todo_resource(
+            &raw,
+            c.url.clone(),
+            c.url.join(file).unwrap(),
+            Some("\"t\"".into()),
+        )
+        .unwrap()
+        .unwrap()
+    }
+
+    #[test]
+    fn fetch_carries_what_the_calendar_holds() {
+        let mut work = cal("work", Some("1"));
+        work.components = Components {
+            events: false,
+            todos: true,
+        };
+        let mut s = SyncState::new(week());
+        s.start();
+        let acts = s.on_calendars(vec![work.clone()], s.list_generation(), day(1));
+        assert!(matches!(
+            &acts[..],
+            [SyncAction::Fetch { components, .. }] if *components == work.components
+        ));
+    }
+
+    #[test]
+    fn todos_are_cached_next_to_events_and_follow_the_ctag() {
+        let (mut s, cals) = synced([Some("1"), Some("1")]);
+        let generation = s.generation();
+        let range = week().widened(PREFETCH_DAYS);
+        s.on_todos(&cals[0].url, generation, vec![todo(&cals[0], "t.ics", "A")]);
+        assert_eq!(s.todos().count(), 1);
+
+        // A new ctag: the next fetch replaces both events and tasks.
+        let mut moved = cals.clone();
+        moved[0].ctag = Some("2".into());
+        s.refresh(true);
+        let list_generation = s.list_generation();
+        let acts = s.on_calendars(moved, list_generation, day(2));
+        let f = fetches(&acts);
+        assert_eq!(f.len(), 1, "only the changed calendar is fetched");
+        s.on_events(&f[0].0, range, f[0].2, Vec::new(), day(2));
+        s.on_todos(&f[0].0, f[0].2, vec![todo(&cals[0], "u.ics", "B")]);
+        let names: Vec<_> = s.todos().map(|t| t.data.summary.clone()).collect();
+        assert_eq!(names, ["B"], "the stale task is gone");
+    }
+
+    #[test]
+    fn a_confirmed_task_write_survives_a_fetch_of_the_same_generation() {
+        let (mut s, cals) = synced([Some("1"), Some("1")]);
+        let generation = s.generation();
+        let fresh = todo(&cals[0], "t.ics", "mine");
+        s.upsert_todo(fresh.clone());
+        // A fetch that started before the write returns its older copy.
+        s.on_todos(
+            &cals[0].url,
+            generation,
+            vec![todo(&cals[0], "t.ics", "old")],
+        );
+        assert_eq!(
+            s.todos()
+                .map(|t| t.data.summary.as_str())
+                .collect::<Vec<_>>(),
+            ["mine"]
+        );
+        s.remove_todo(&cals[0].url, &fresh.href);
+        s.on_todos(&cals[0].url, generation, vec![fresh]);
+        assert_eq!(
+            s.todos().count(),
+            0,
+            "a delete is not undone by an old fetch"
+        );
     }
 }

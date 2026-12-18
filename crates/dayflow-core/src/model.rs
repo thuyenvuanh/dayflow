@@ -14,6 +14,33 @@ pub struct Calendar {
     pub color: Option<String>,
     /// Server sync token / CTag, used later for incremental sync.
     pub ctag: Option<String>,
+    /// Which component types the collection accepts (TODO-1).
+    #[serde(default)]
+    pub components: Components,
+}
+
+/// `supported-calendar-component-set` of a collection. A server that does not
+/// declare the set is treated as accepting both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Components {
+    pub events: bool,
+    pub todos: bool,
+}
+
+impl Default for Components {
+    fn default() -> Self {
+        Self {
+            events: true,
+            todos: true,
+        }
+    }
+}
+
+impl Components {
+    pub const EVENTS_ONLY: Self = Self {
+        events: true,
+        todos: false,
+    };
 }
 
 /// What a TZID resolved to. Resolved once while mapping, so core never needs the `.ics`.

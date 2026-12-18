@@ -61,7 +61,12 @@ impl Probe {
                         calendar,
                         range,
                         generation,
-                    } => match self.client.fetch_events(&calendar, range).await {
+                        components,
+                    } => match self
+                        .client
+                        .fetch_calendar(&calendar, range, components)
+                        .await
+                    {
                         Ok(result) => {
                             for s in &result.skipped {
                                 println!("  skipped {}: {}", s.href.path(), s.reason);
@@ -73,6 +78,10 @@ impl Probe {
                                 result.resources,
                                 now,
                             );
+                            if !result.todos.is_empty() {
+                                println!("  {} task(s)", result.todos.len());
+                            }
+                            self.state.on_todos(&calendar, generation, result.todos);
                         }
                         Err(e) => self.state.on_error(Some(&calendar), generation, &e, now),
                     },
@@ -95,11 +104,12 @@ impl Probe {
     fn print_summary(&self) {
         for c in &self.state.calendars {
             println!(
-                "calendar {:<20} color={:<8} ctag={:<24} events={}",
+                "calendar {:<20} color={:<8} ctag={:<24} events={} tasks={}",
                 c.display_name,
                 c.color.as_deref().unwrap_or("-"),
                 c.ctag.as_deref().unwrap_or("-"),
                 self.state.resource_count(&c.url),
+                self.state.todo_count(&c.url),
             );
         }
         println!("status: {:?}", self.state.status);
