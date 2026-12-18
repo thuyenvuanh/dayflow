@@ -85,6 +85,8 @@ pub fn summary(events: &[DisplayEvent], gesture: &Gesture, day: NaiveDate) -> Da
             items[i] = moved;
         }
     }
+    // Tasks are not busy time.
+    items.retain(|it| events.get(it.key).is_none_or(|e| e.todo.is_none()));
     core_plan::day_summary(&items, day)
 }
 

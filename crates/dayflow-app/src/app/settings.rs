@@ -340,7 +340,7 @@ impl Dayflow {
             Message::OpenSettings => Some(self.toggle_settings(false)),
             Message::SettingsShortcut => Some(self.toggle_settings(true)),
             Message::Tab(back) => Some(self.settings_tab(*back)),
-            Message::Activate => Some(self.settings_activate()),
+            Message::Activate | Message::Space => Some(self.settings_activate()),
             Message::Escape => Some(self.settings_escape()),
             Message::Arrow(dx, dy) => Some(self.settings_arrow(*dx, *dy)),
             Message::Prev

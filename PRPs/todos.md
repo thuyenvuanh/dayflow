@@ -1,6 +1,6 @@
 # PRP: Tác vụ (todo) trên lịch
 
-Status: approved 2026-12-17 (owner trả lời Q1–Q10 trên PR #62). PR A làm được ngay; PR B chờ design v6
+Status: implemented 2026-12-18 (PR A dữ liệu + PR B UI trong một PR, design v6). Chờ owner thử trên Windows + iPhone
 PRD ref: R10, user story 9
 Features: TODO-1..TODO-5; TODO-6 theo từng câu Q (phụ thuộc DAV-2/3, ICS-1..3, DAV-4, UI-2/4/7/8, INT-*, PLAN-1, P1-NOTIF)
 Milestone: sau M5. Cỡ: L (~1,5–2 tuần), 2 PR (A dữ liệu, B UI).
@@ -187,3 +187,41 @@ gesture machine; (3) hàng tác vụ ở cột 80px chỉ đủ ô tick + vài c
 | Q8 | Nhắc (toast) cho tác vụ có `VALARM` | Có, qua P1-NOTIF, bước cuối PR B |
 | Q9 | Thiết kế vẽ trên v5 hay chờ v6 (redesign) | Chờ v6; PR A (dữ liệu) làm trước, không cần design |
 | Q10 | Tác vụ quá hạn chưa xong | Ở nguyên ngày hạn, giờ hạn tô đỏ; không tự mang sang hôm nay (cần tải thêm dữ liệu) |
+
+## Kết quả triển khai (2026-12-18)
+
+Design v6 (`docs/design/v6/`, các artboard `Rem*`, đặc tả ở `RemSpec`). Chỉ nhập thư mục `v6`
+từ `feature/icon-design`; **không** gộp phần xoá v1–v5 vì test token của kit đọc `docs/design/v1`.
+UI gọi là **"Tác vụ"** (Q1) dù artboard v6 ghi "Lời nhắc".
+
+Đã làm:
+- Dữ liệu: `core::todo` (`TodoData`/`TodoResource`/`TodoChange`/`NewTodo`), `Calendar.components`,
+  `ical::todo` (parse, patch lossless tick/untick/đổi hạn/nhắc, `new_todo`), `caldav` (REPORT
+  `VTODO` riêng, `SyncState` lưu todo cạnh event, `save_todo`: `If-Match`, 412 → bản mới). Todo không
+  hạn bị lọc phía client, todo lặp (RRULE) chỉ đọc (`EditError::WholeSeries`).
+- Lưới: hàng 22px (ô tick, tiêu đề, "· HH:MM", gạch ngang khi xong, giờ đỏ khi quá hạn) trên nền lưới,
+  chiếm ô 30 phút, chia cột như event; dải cả ngày (chữ "Quá hạn"); click ô tick = xong/bỏ xong, lạc quan
+  tức thì, lỗi thì trả lại + thông báo; popover (Đã xong / Sửa / Xoá); `Space` tick, `Enter` sửa, `R` tạo.
+- Form tạo/sửa (tiêu đề, hạn, "Có giờ", lịch, nhắc trước, ghi chú), xác nhận xoá, "Tạo" là nút chia đôi
+  (Sự kiện / Tác vụ), sidebar có mục "Tác vụ" + "Hiện tác vụ đã xong" (mặc định tắt; ô vừa tick vẫn ở lại
+  tới khi đổi trang), `[ui] hidden_task_calendars`, `show_completed_todos`.
+- Kéo hàng tác vụ = đổi hạn (snap 15 phút, không resize, không nhân bản); trong Plan mode kéo từ "Hôm nay"
+  sang mai = dời hạn. Tác vụ không tính vào "giờ bận" của Plan và không gây cảnh báo di chuyển.
+- Test: unit (core, ical, caldav wiremock, display, form, app) + 4 test Radicale (`mod tasks`); chạy thử
+  app headless với Radicale: tick, sửa, tạo đều ghi đúng lên server.
+
+Chưa làm (ghi lại để owner quyết):
+- Toast cho tác vụ có `VALARM` (Q8): `core::notify` + fetch của `app/notify` mới đọc event.
+- Gom ≥3 tác vụ cùng ô 15 phút thành "N tác vụ"; thả hàng vào dải cả ngày / từ dải xuống lưới (đổi
+  có giờ ↔ cả ngày chỉ qua form); Alt+↑/↓/←/→ dời hạn; biểu tượng ↻ trên tác vụ lặp; vòng rỗng Ø10 cho lịch
+  chỉ có VTODO trong sidebar (đang dùng chấm màu); spinner 12px trong hàng đang lưu (đang mờ 60%).
+
+## Thủ công (Windows + iPhone)
+
+1. Tạo tác vụ có giờ và cả ngày trên iPhone → hiện đúng chỗ trong Dayflow sau đồng bộ.
+2. Tick trong Dayflow → iPhone Reminders thấy đã xong; bỏ tick → thấy chưa xong.
+3. Tạo (nút ▾ → Tác vụ, phím `R`), sửa, đổi "Có giờ", xoá trong Dayflow → iPhone khớp.
+4. Kéo tác vụ sang giờ/ngày khác; Plan mode: kéo từ "Hôm nay" sang mai.
+5. Bật "Hiện tác vụ đã xong" → 9 tác vụ "Đọc sách" cũ hiện, gạch ngang.
+6. Tác vụ lặp lại (nếu có): chỉ đọc, hiện ghi chú "đánh dấu xong trên iPhone".
+7. Cửa sổ 960×640 và DPI 125–150%: header (nút "Tạo" chia đôi) không bị ép.

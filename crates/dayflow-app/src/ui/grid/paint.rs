@@ -404,6 +404,138 @@ pub fn hatch_segments(r: Rectangle, step: f32) -> Vec<(Point, Point)> {
     out
 }
 
+/// The clickable tick of a task row, in the row's own coordinates.
+pub fn todo_tick_rect(r: Rectangle) -> Rectangle {
+    Rectangle {
+        x: r.x,
+        y: r.y,
+        width: g::TODO_HIT.min(r.width),
+        height: g::TODO_HIT.min(r.height.max(g::TODO_ROW)),
+    }
+}
+
+fn todo_tick_center(r: Rectangle) -> Point {
+    Point::new(
+        r.x + g::TODO_PAD_L + g::TODO_TICK / 2.0,
+        r.y + g::TODO_ROW / 2.0,
+    )
+}
+
+/// The pointer is over a tick: its circle gets a faint calendar-colour fill.
+pub fn todo_tick_hover(frame: &mut Frame, t: &Tokens, r: Rectangle, color: Color) {
+    let a = if t.is_dark { 0.25 } else { 0.15 };
+    frame.fill(
+        &Path::circle(todo_tick_center(r), g::TODO_TICK / 2.0),
+        alpha(color, a),
+    );
+}
+
+/// A task: tick, title (struck through when done) and the due time, on the
+/// grid background (no tint, RemSpec).
+pub fn todo_row(frame: &mut Frame, t: &Tokens, p: &CalendarPaint, r: Rectangle, e: &DisplayEvent) {
+    let Some(info) = e.todo else {
+        return;
+    };
+    let row = Rectangle {
+        height: g::TODO_ROW.min(r.height.max(g::TODO_ROW)),
+        ..r
+    };
+    let off_hours = e.start.hour() < u32::from(g::WORK_START_HOUR)
+        || e.start.hour() >= u32::from(g::WORK_END_HOUR);
+    let bg = if e.all_day {
+        t.bg_muted
+    } else if off_hours {
+        t.bg_inset
+    } else {
+        t.bg_default
+    };
+    frame.fill(&round(row), bg);
+    let c = todo_tick_center(row);
+    let ring = if info.locked {
+        alpha(p.bar, 0.4)
+    } else {
+        p.bar
+    };
+    if info.done {
+        frame.fill(&Path::circle(c, g::TODO_TICK / 2.0), ring);
+        let tick = Path::new(|b| {
+            b.move_to(Point::new(c.x - 3.5, c.y + 0.5));
+            b.line_to(Point::new(c.x - 1.0, c.y + 3.0));
+            b.line_to(Point::new(c.x + 3.5, c.y - 2.5));
+        });
+        frame.stroke(
+            &tick,
+            Stroke::default()
+                .with_color(t.fg_on_emphasis)
+                .with_width(1.6),
+        );
+    } else {
+        frame.stroke(
+            &Path::circle(c, (g::TODO_TICK - g::TODO_TICK_RING) / 2.0),
+            Stroke::default()
+                .with_color(ring)
+                .with_width(g::TODO_TICK_RING),
+        );
+    }
+    let x = row.x + g::TODO_PAD_L + g::TODO_TICK + g::TODO_GAP;
+    let right = row.x + row.width - g::TODO_PAD_R;
+    let title = if e.data.summary.is_empty() {
+        "(Không tiêu đề)"
+    } else {
+        &e.data.summary
+    };
+    let show_time = row.width >= g::TODO_TIME_MIN_WIDTH;
+    let when = if e.all_day {
+        info.overdue.then_some("Quá hạn".to_owned())
+    } else {
+        show_time.then(|| format!("· {}", hhmm(e.start)))
+    };
+    let when_w = when
+        .as_deref()
+        .map_or(0.0, |w| measure(w, g::CHIP_TEXT, false) + g::TODO_GAP);
+    let avail = (right - x - when_w).max(0.0);
+    let shown = fit(title, avail, g::CHIP_TEXT, false);
+    let color = if info.done { t.fg_muted } else { t.fg_default };
+    let y = row.y + (g::TODO_ROW - g::CHIP_LINE) / 2.0;
+    frame.with_clip(row, |f| {
+        text(
+            f,
+            &shown,
+            Point::new(x, y),
+            color,
+            g::CHIP_TEXT,
+            false,
+            avail,
+            iced::Alignment::Start,
+        );
+        let used = measure(&shown, g::CHIP_TEXT, false);
+        if info.done && used > 0.0 {
+            let ly = y + g::CHIP_LINE / 2.0 + 1.0;
+            f.stroke(
+                &Path::line(Point::new(x, ly), Point::new(x + used, ly)),
+                Stroke::default().with_color(t.fg_muted).with_width(1.0),
+            );
+        }
+        if let Some(w) = &when {
+            let wc = if info.overdue && !info.done {
+                t.fg_danger
+            } else {
+                t.fg_muted
+            };
+            text(
+                f,
+                w,
+                Point::new(x + used + g::TODO_GAP, y),
+                wc,
+                g::CHIP_TEXT,
+                false,
+                (right - x - used - g::TODO_GAP).max(0.0),
+                iced::Alignment::Start,
+            );
+        }
+    });
+}
+
 /// Chip: color bar, tint, then text by available height (see PRP "Spec").
 pub fn chip(
     frame: &mut Frame,
@@ -413,6 +545,10 @@ pub fn chip(
     e: &DisplayEvent,
     detailed: bool,
 ) {
+    if e.todo.is_some() {
+        todo_row(frame, t, p, r, e);
+        return;
+    }
     frame.fill(&round(r), p.tint);
     frame.fill_rectangle(r.position(), Size::new(g::CHIP_BAR, r.height), p.bar);
     let x = r.x + g::CHIP_BAR + g::CHIP_PAD_X - 3.0;
