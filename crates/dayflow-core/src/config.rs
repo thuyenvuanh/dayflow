@@ -62,6 +62,11 @@ pub struct UiState {
     /// TODO-4: calendars whose tasks (VTODO) are hidden ("Tác vụ" list).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hidden_task_calendars: Vec<Url>,
+    /// Sidebar sections folded: the "Lịch" list / the "Tác vụ" list.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub calendars_collapsed: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tasks_collapsed: bool,
     /// TODO-4: show completed tasks too (default off).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub show_completed_todos: bool,
@@ -303,6 +308,8 @@ mod tests {
                     Url::parse("https://cal.example.com/alice/todos/").unwrap(),
                 ],
                 show_completed_todos: true,
+                calendars_collapsed: true,
+                tasks_collapsed: true,
                 timezone: Some("Asia/Ho_Chi_Minh".into()),
                 last_calendar: Some(Url::parse("https://cal.example.com/alice/work/").unwrap()),
                 plan_today_collapsed: true,

@@ -229,16 +229,36 @@ pub fn sidebar<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
     let show_done = action_list::item("Hiện tác vụ đã xong")
         .leading(Leading::Checkbox(app.config.ui.show_completed_todos))
         .on_press(Message::Todo(TodoMsg::ToggleShowDone));
-    let mut calendars = column![
-        ty::small("Lịch").style(muted),
-        action_list::action_list(items),
-    ]
-    .spacing(metrics::SPACE_3);
+    let section = |label: &'static str, collapsed: bool, tasks: bool| -> Element<'a, Message> {
+        let chevron = if collapsed {
+            Icon::ChevronRight
+        } else {
+            Icon::ChevronDown
+        };
+        mouse_area(
+            row![
+                tinted(chevron, 16.0, |t| t.fg_muted),
+                ty::small(label).style(muted)
+            ]
+            .spacing(metrics::SPACE_1)
+            .align_y(iced::Center),
+        )
+        .on_press(Message::Todo(TodoMsg::ToggleSection(tasks)))
+        .interaction(iced::mouse::Interaction::Pointer)
+        .into()
+    };
+    let ui = &app.config.ui;
+    let mut calendars = column![section("Lịch", ui.calendars_collapsed, false)];
+    if !ui.calendars_collapsed {
+        calendars = calendars.push(action_list::action_list(items));
+    }
     if !task_items.is_empty() {
-        calendars = calendars
-            .push(ty::small("Tác vụ").style(muted))
-            .push(action_list::action_list(task_items))
-            .push(action_list::action_list(vec![show_done.into()]));
+        calendars = calendars.push(section("Tác vụ", ui.tasks_collapsed, true));
+        if !ui.tasks_collapsed {
+            calendars = calendars
+                .push(action_list::action_list(task_items))
+                .push(action_list::action_list(vec![show_done.into()]));
+        }
     }
     let calendars = calendars.spacing(metrics::SPACE_3).padding(iced::Padding {
         top: metrics::SPACE_3,

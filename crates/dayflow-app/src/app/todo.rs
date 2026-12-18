@@ -59,6 +59,8 @@ pub enum TodoMsg {
     ToggleCalendar(Url),
     /// Sidebar: "Hiện tác vụ đã xong".
     ToggleShowDone,
+    /// Sidebar: fold / unfold the "Lịch" (`false`) or "Tác vụ" (`true`) list.
+    ToggleSection(bool),
     /// The "Tạo" menu (Sự kiện / Tác vụ) opens or closes.
     CreateMenu,
 }
@@ -156,6 +158,15 @@ impl Dayflow {
             TodoMsg::ToggleShowDone => {
                 self.config.ui.show_completed_todos = !self.config.ui.show_completed_todos;
                 self.rebuild();
+                self.save_config()
+            }
+            TodoMsg::ToggleSection(tasks) => {
+                let ui = &mut self.config.ui;
+                if tasks {
+                    ui.tasks_collapsed = !ui.tasks_collapsed;
+                } else {
+                    ui.calendars_collapsed = !ui.calendars_collapsed;
+                }
                 self.save_config()
             }
             TodoMsg::CreateMenu => {
