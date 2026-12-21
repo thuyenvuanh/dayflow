@@ -15,7 +15,7 @@ use super::kit::action_list::{self, Leading};
 use super::kit::anchored::Anchored;
 use super::kit::banner::{Severity, banner};
 use super::kit::button::{
-    GroupItem, Variant, button_group, button_with, icon_button, icon_button_with,
+    GroupItem, Variant, button_group, button_with, icon_button, menu_icon_button,
 };
 use super::kit::calendar::resolve_color;
 use super::kit::icon::{Icon, tinted};
@@ -296,14 +296,16 @@ pub fn sidebar<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
         row![
             status,
             space::horizontal(),
-            icon_button(
+            menu_icon_button(
                 match app.mode() {
                     Mode::Light => Icon::Sun,
                     Mode::Dark => Icon::Moon,
                 },
                 "Giao diện",
-                Message::ThemeMenu,
-                app.main_ring(FocusStop::Theme)
+                Some(Message::ThemeMenu),
+                app.main_ring(FocusStop::Theme),
+                Variant::Invisible,
+                m.theme_menu.is_some(),
             ),
             icon_button(
                 Icon::Gear,
@@ -456,7 +458,7 @@ pub fn header<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
         None => button.into(),
     };
     // TODO-4: "Tạo" is a split button: the arrow picks Sự kiện or Tác vụ.
-    let arrow = icon_button_with(
+    let arrow = menu_icon_button(
         Icon::ChevronDown,
         "Tạo sự kiện hoặc tác vụ",
         blocked
@@ -464,7 +466,7 @@ pub fn header<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
             .then_some(Message::Todo(TodoMsg::CreateMenu)),
         false,
         Variant::Primary,
-        None,
+        m.create_menu,
     );
     let menu = action_list::action_list(vec![
         action_list::item("Sự kiện")
