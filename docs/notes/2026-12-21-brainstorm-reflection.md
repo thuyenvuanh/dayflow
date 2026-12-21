@@ -37,7 +37,7 @@ giác không.
 
 ## Bước tiếp
 
-PRD R10 + feature PLAN-5/6 (PR này) → design (brief
+PRD R11 + feature PLAN-5/6 (PR này) → design (brief
 `docs/design-brief-reflection.md`, có thể gộp vào thiết kế lại v6) → PRP
 `reflection` → duyệt → làm.
 
@@ -48,5 +48,5 @@ PRD R10 + feature PLAN-5/6 (PR này) → design (brief
 - Nhập nhanh một dòng (Ctrl+K "Họp mai 9h-10h, đi 30p").
 - Ngân sách thời gian theo lịch mỗi tuần.
 - Một dòng ghi chú mỗi ngày (lưu lên server).
-- Todo/VTODO: vẫn trong `docs/to-do.md`; brainstorm thấy rủi ro "Apple có thì
-  mình có", owner chưa có todo nào.
+- Tác vụ (VTODO) đã có hướng riêng (PRD R10, PR #62), không bàn lại ở đây.
+  Nhìn lại có thể tính cả tác vụ sau khi R10 xong.

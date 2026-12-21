@@ -1,7 +1,7 @@
 # Design brief: nhìn lại ngày trong Plan mode (PLAN-6)
 
 > Trạng thái: draft (2026-12-21). Bổ sung cho thiết kế Plan mode (PLAN-1,
-> `docs/images/designs/PLAN-1 · *.png`). Yêu cầu sản phẩm: `docs/PRD.md` R10,
+> `docs/images/designs/PLAN-1 · *.png`). Yêu cầu sản phẩm: `docs/PRD.md` R11,
 > feature `PLAN-5`, `PLAN-6` trong `docs/FEATURES.md`; bối cảnh:
 > `docs/notes/2026-12-21-brainstorm-reflection.md`. Nếu thiết kế lại v6 đang
 > làm, có thể gộp các artboard này vào v6. Khi owner chốt: export ảnh vào
