@@ -1217,3 +1217,14 @@ fn a_task_is_not_busy_time_for_travel_warnings() {
     with_task(&mut app, "NEEDS-ACTION");
     assert!(main(&app).warnings.is_empty());
 }
+
+#[test]
+fn a_calendar_that_can_hold_tasks_is_listed_even_without_tasks() {
+    let mut app = app();
+    let m = main_mut(&mut app);
+    assert!(m.task_calendars().is_empty(), "events-only calendar");
+    m.sync.calendars[0].components = dayflow_core::Components::default();
+    assert_eq!(m.sync.todos().count(), 0);
+    let listed: Vec<_> = m.task_calendars().iter().map(|c| c.url.clone()).collect();
+    assert_eq!(listed, vec![cal()]);
+}

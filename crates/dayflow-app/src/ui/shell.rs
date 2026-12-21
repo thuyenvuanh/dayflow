@@ -204,16 +204,11 @@ pub fn sidebar<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
         Message::WindowDrag,
         Message::Caption(Action::ToggleMaximize),
     );
-    // TODO-6: calendars with tasks get their own filter list. One that holds
-    // only tasks lives there alone; one with both shows up there once it has tasks.
+    // TODO-6: every calendar that can hold tasks gets a row in its own filter
+    // list, tasks or not (owner, 2026-12-21: the list stays like "Lịch").
     let task_items: Vec<Element<'a, Message>> = m
-        .sync
-        .calendars
-        .iter()
-        .filter(|c| {
-            c.components.todos
-                && (!c.components.events || m.sync.todos().any(|t| t.calendar == c.url))
-        })
+        .task_calendars()
+        .into_iter()
         .map(|c| {
             let hidden = app.config.ui.hidden_task_calendars.contains(&c.url);
             action_list::item(c.display_name.clone())
@@ -267,17 +262,21 @@ pub fn sidebar<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
     if !ui.calendars_collapsed {
         calendars = calendars.push(action_list::action_list(items));
     }
-    if !task_items.is_empty() {
-        calendars = calendars.push(surface::divider_muted_h()).push(section(
-            "Tác vụ",
-            ui.tasks_collapsed,
-            true,
-        ));
-        if !ui.tasks_collapsed {
-            calendars = calendars
-                .push(action_list::action_list(task_items))
-                .push(show_done);
-        }
+    // The "Tác vụ" section is always there, even with no task at all.
+    calendars = calendars.push(surface::divider_muted_h()).push(section(
+        "Tác vụ",
+        ui.tasks_collapsed,
+        true,
+    ));
+    if !ui.tasks_collapsed {
+        let list: Element<'a, Message> = if task_items.is_empty() {
+            container(ty::small("Chưa có lịch nào chứa tác vụ").style(muted))
+                .padding([0.0, metrics::SPACE_2])
+                .into()
+        } else {
+            action_list::action_list(task_items)
+        };
+        calendars = calendars.push(list).push(show_done);
     }
     let calendars = calendars.spacing(metrics::SPACE_3).padding(iced::Padding {
         top: metrics::SPACE_3,

@@ -205,6 +205,8 @@ UI gọi là **"Tác vụ"** (Q1) dù artboard v6 ghi "Lời nhắc".
 - Form tạo/sửa (tiêu đề, hạn, "Có giờ", lịch, nhắc trước, ghi chú), xác nhận xoá, "Tạo" là nút chia đôi
   (Sự kiện / Tác vụ), sidebar có mục "Tác vụ" + "Hiện tác vụ đã xong" (mặc định tắt; ô vừa tick vẫn ở lại
   tới khi đổi trang), `[ui] hidden_task_calendars`, `show_completed_todos`.
+  Mục "Tác vụ" luôn hiện như "Lịch" và liệt kê mọi lịch nhận `VTODO`, kể cả khi chưa có tác vụ nào
+  (owner chốt 2026-12-21).
 - Kéo hàng tác vụ = đổi hạn (snap 15 phút, không resize, không nhân bản); trong Plan mode kéo từ "Hôm nay"
   sang mai = dời hạn. Tác vụ không tính vào "giờ bận" của Plan và không gây cảnh báo di chuyển.
 - Test: unit (core, ical, caldav wiremock, display, form, app) + 4 test Radicale (`mod tasks`); chạy thử
