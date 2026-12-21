@@ -28,6 +28,18 @@ pub fn fitted_height(height: f32, max_height: f32) -> f32 {
 /// "T3, 8/12 · 14:00 – 15:30", "Cả ngày", or "T3, 8/12 – T5, 10/12 · Cả ngày".
 pub fn when_label(e: &DisplayEvent) -> String {
     let day = |d: chrono::NaiveDate| format!("{}, {}/{}", weekday_label(d), d.day(), d.month());
+    if e.todo.is_some() {
+        // A task has a due time, not a duration.
+        return if e.all_day {
+            format!("Hạn {} · Cả ngày", day(e.start.date()))
+        } else {
+            format!(
+                "Hạn {} · {}",
+                day(e.start.date()),
+                super::grid::paint::hhmm(e.start)
+            )
+        };
+    }
     if e.all_day {
         let last = e.end.date() - chrono::Days::new(1);
         return if last > e.start.date() {
@@ -72,6 +84,8 @@ pub struct Actions<M> {
     /// Plan mode's "Hôm nay": only the copy button is shown.
     pub read_only: bool,
     pub reason: Option<&'static str>,
+    /// TODO-3: tick / untick (tasks only). `None`: not a task or locked.
+    pub tick: Option<M>,
 }
 
 /// Content and its fixed size (height is estimated from the number of lines).
@@ -151,6 +165,11 @@ pub fn view<'a, M: 'a + Clone>(
         lines += shown.len() as f32;
         col = col.push(line(Icon::Note, shown.join("\n")));
     }
+    if e.todo.is_some_and(|t| t.locked) {
+        lines += 2.0;
+        col =
+            col.push(ty::small("Tác vụ lặp lại: đánh dấu xong trên iPhone").style(surface::muted));
+    }
     if e.recurring {
         lines += 2.0;
         col = col.push(
@@ -174,7 +193,28 @@ pub fn view<'a, M: 'a + Clone>(
         let copy = button_with(a.duplicate_label)
             .icon(Icon::Copy)
             .on_press_maybe(a.duplicate);
-        let buttons = if a.read_only {
+        let done = e.todo.is_some_and(|t| t.done);
+        let locked = e.todo.is_some_and(|t| t.locked);
+        let buttons = if e.todo.is_some() {
+            if locked {
+                row![space().height(0)]
+            } else {
+                row![
+                    button_with(if done {
+                        "Bỏ đánh dấu"
+                    } else {
+                        "Đã xong"
+                    })
+                    .icon(Icon::Check)
+                    .on_press_maybe(a.tick),
+                    button_with("Sửa").icon(Icon::Pencil).on_press_maybe(a.edit),
+                    button_with(delete)
+                        .invisible_danger()
+                        .icon(Icon::Trash)
+                        .on_press_maybe(a.delete),
+                ]
+            }
+        } else if a.read_only {
             row![copy]
         } else {
             row![
@@ -223,6 +263,7 @@ mod tests {
         };
         let url = Url::parse("https://example.invalid/c/e.ics").unwrap();
         DisplayEvent {
+            todo: None,
             key: OccKey {
                 href: url.clone(),
                 recurrence_id: None,

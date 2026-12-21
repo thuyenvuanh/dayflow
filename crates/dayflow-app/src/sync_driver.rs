@@ -47,10 +47,16 @@ pub fn run<M: Send + 'static>(
                 calendar,
                 range,
                 generation,
+                components,
             } => {
                 let url = calendar.clone();
                 Task::perform(
-                    async move { client.fetch_events(&url, range).await.map(Arc::new) },
+                    async move {
+                        client
+                            .fetch_calendar(&url, range, components)
+                            .await
+                            .map(Arc::new)
+                    },
                     move |result| {
                         wrap(SyncEvent::Events {
                             generation,

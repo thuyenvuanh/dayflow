@@ -29,6 +29,12 @@ pub enum Modal {
         current: Box<EventResource>,
         from_form: bool,
     },
+    /// A task (VTODO) is being deleted.
+    DeleteTodo {
+        title: String,
+        href: Url,
+        from_form: bool,
+    },
     Discard,
     Conflict {
         summary: String,
@@ -68,6 +74,9 @@ impl MainState {
 
     /// Reason the Sửa/Xoá buttons of `key` are off (V5, V14, offline).
     pub fn edit_blocker(&self, key: &OccKey) -> Option<&'static str> {
+        if self.is_todo(key) {
+            return self.todo_blocker(&key.href);
+        }
         if let Some(r) = write_blocker(self) {
             return Some(r);
         }
@@ -84,7 +93,7 @@ impl MainState {
     }
 
     pub fn modal_open(&self) -> bool {
-        self.form.is_some() || self.modal.is_some()
+        self.form.is_some() || self.modal.is_some() || self.todo.form.is_some()
     }
 }
 
@@ -234,7 +243,9 @@ impl Dayflow {
             m.focus.close_dialog();
         }
         match m.focus.current() {
-            Some(id) if form::ids::is_text(id) => iced_focus(id),
+            Some(id) if form::ids::is_text(id) || crate::ui::todo_form::ids::is_text(id) => {
+                iced_focus(id)
+            }
             _ => Task::none(),
         }
     }
@@ -300,8 +311,15 @@ impl Dayflow {
             (Modal::CloseAsk, ModalMsg::Confirm) => Task::batch([close, self.close_answered(true)]),
             (Modal::CloseAsk, ModalMsg::Quit) => Task::batch([close, self.close_answered(false)]),
             (_, ModalMsg::Quit) => close,
+            (
+                Modal::DeleteTodo {
+                    href, from_form, ..
+                },
+                ModalMsg::Confirm,
+            ) => self.confirm_todo_delete(href, from_form),
             (Modal::Discard, ModalMsg::Confirm) => {
                 self.close_form();
+                self.close_todo_form();
                 Task::none()
             }
             (
@@ -770,6 +788,9 @@ impl Dayflow {
                 _ => Some(Task::none()),
             };
         }
+        if m.todo.form.is_some() {
+            return self.todo_activate();
+        }
         let f = m.form.as_ref()?;
         let open = f.open;
         let id = match open {
@@ -824,6 +845,9 @@ impl Dayflow {
             let t = self.close_modal();
             return Some(t);
         }
+        if m.todo.form.is_some() {
+            return self.todo_escape();
+        }
         let f = m.form.as_ref()?;
         if f.open.is_some() {
             return Some(self.update_form(form::Msg::CloseMenu));
@@ -847,7 +871,7 @@ impl Dayflow {
 
 /// iced focus for text stops; any other stop blurs the text fields.
 fn iced_focus(id: FocusId) -> Task<Message> {
-    let target = if form::ids::is_text(id) {
+    let target = if form::ids::is_text(id) || crate::ui::todo_form::ids::is_text(id) {
         id
     } else {
         form::ids::NONE

@@ -53,7 +53,7 @@ async fn calendar(name: &str) -> dayflow_core::Calendar {
 
 #[tokio::test]
 #[ignore]
-async fn discover_lists_event_calendars_only() {
+async fn discover_lists_event_and_task_calendars() {
     let d = client().discover().await.unwrap();
     let names: Vec<_> = d
         .calendars
@@ -62,9 +62,21 @@ async fn discover_lists_event_calendars_only() {
         .collect();
     assert_eq!(
         names,
-        ["Personal", "Read only", "Scratch", "Work"],
-        "the VTODO-only calendar is hidden"
+        ["Personal", "Read only", "Scratch", "Todos", "Work"],
+        "the VTODO-only calendar is kept (TODO-1)"
     );
+    let todos = d
+        .calendars
+        .iter()
+        .find(|c| c.display_name == "Todos")
+        .unwrap();
+    assert!(!todos.components.events && todos.components.todos);
+    let personal = d
+        .calendars
+        .iter()
+        .find(|c| c.display_name == "Personal")
+        .unwrap();
+    assert!(personal.components.events && personal.components.todos);
     let work = d
         .calendars
         .iter()
@@ -576,4 +588,183 @@ async fn write_to_a_read_only_calendar_is_forbidden_not_an_auth_failure() {
         .await
         .unwrap();
     assert!(!r.resources.is_empty() || r.skipped.is_empty());
+}
+
+// ------------------------------------------------------------------ tasks
+
+mod tasks {
+    use chrono::{NaiveDate, TimeDelta};
+    use dayflow_caldav::{TodoOp, TodoSaveError};
+    use dayflow_core::{Components, NewTodo, TodoChange, TodoDue, TodoResource};
+
+    use super::*;
+
+    async fn cal(name: &str) -> dayflow_core::Calendar {
+        calendar(name).await
+    }
+
+    fn day(d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, 12, d).unwrap()
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn fetch_todos_returns_dated_tasks_and_drops_undated_and_events_ignore_them() {
+        let todos = cal("Todos").await;
+        assert!(!todos.components.events);
+        let r = client()
+            .fetch_calendar(
+                &todos.url,
+                range((2026, 12, 7), (2026, 12, 14)),
+                todos.components,
+            )
+            .await
+            .unwrap();
+        assert!(r.resources.is_empty(), "no event REPORT on a task list");
+        let names: Vec<_> = r.todos.iter().map(|t| t.data.summary.as_str()).collect();
+        assert!(names.contains(&"Read a book"), "{names:?}");
+        assert!(names.contains(&"Pay rent"), "{names:?}");
+        assert!(
+            !names.contains(&"Someday"),
+            "undated tasks are dropped: {names:?}"
+        );
+        assert!(r.todos.iter().all(|t| t.etag.is_some()));
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn a_calendar_with_both_returns_events_and_tasks_in_one_call() {
+        let personal = cal("Personal").await;
+        assert_eq!(personal.components, Components::default());
+        let r = client()
+            .fetch_calendar(
+                &personal.url,
+                range((2026, 9, 1), (2026, 12, 31)),
+                personal.components,
+            )
+            .await
+            .unwrap();
+        assert!(!r.resources.is_empty());
+    }
+
+    async fn create_task(c: &CalDavClient, calendar: &Url, summary: &str) -> TodoResource {
+        c.save_todo_op(
+            None,
+            &TodoOp::Create {
+                calendar: calendar.clone(),
+                todo: NewTodo {
+                    summary: summary.into(),
+                    description: None,
+                    due: TodoDue::At(Utc.with_ymd_and_hms(2026, 12, 10, 3, 0, 0).unwrap()),
+                    reminder: Some(TimeDelta::minutes(15)),
+                },
+            },
+            &ctx(),
+        )
+        .await
+        .expect("create")
+        .fresh
+        .expect("fresh")
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn create_tick_untick_move_and_delete_follow_the_etag() {
+        let c = client();
+        let todos = cal("Todos").await;
+        let v1 = create_task(&c, &todos.url, "task from test").await;
+        assert!(v1.etag.is_some());
+        assert_eq!(v1.data.alarms.len(), 1);
+
+        let done = c
+            .save_todo_op(
+                Some(&v1),
+                &TodoOp::Edit(TodoChange {
+                    done: Some(true),
+                    ..Default::default()
+                }),
+                &ctx(),
+            )
+            .await
+            .expect("tick")
+            .fresh
+            .expect("fresh");
+        assert!(done.data.is_done());
+        assert!(done.data.completed.is_some());
+        assert_ne!(done.etag, v1.etag);
+
+        // The stale copy loses: conflict, with the server's version.
+        let err = c
+            .save_todo_op(
+                Some(&v1),
+                &TodoOp::Edit(TodoChange {
+                    summary: Some("from the old copy".into()),
+                    ..Default::default()
+                }),
+                &ctx(),
+            )
+            .await
+            .unwrap_err();
+        match err {
+            TodoSaveError::Conflict { fresh: Some(f) } => assert!(f.data.is_done()),
+            other => panic!("{other:?}"),
+        }
+
+        let moved = c
+            .save_todo_op(
+                Some(&done),
+                &TodoOp::Edit(TodoChange {
+                    done: Some(false),
+                    due: Some(TodoDue::Date(day(11))),
+                    ..Default::default()
+                }),
+                &ctx(),
+            )
+            .await
+            .expect("move")
+            .fresh
+            .expect("fresh");
+        assert!(!moved.data.is_done());
+        assert!(moved.data.completed.is_none());
+        assert!(matches!(
+            moved.data.due,
+            Some(dayflow_core::EventTime::Date(d)) if d == day(11)
+        ));
+
+        c.save_todo_op(Some(&moved), &TodoOp::Delete, &ctx())
+            .await
+            .expect("delete");
+        let gone = c
+            .fetch_todos(&todos.url, range((2026, 12, 1), (2026, 12, 31)))
+            .await
+            .unwrap();
+        assert!(
+            gone.todos.iter().all(|t| t.uid != moved.uid),
+            "deleted on the server"
+        );
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn a_task_created_here_has_a_time_the_server_filters_on() {
+        let c = client();
+        let todos = cal("Todos").await;
+        let t = create_task(&c, &todos.url, "filter me").await;
+        let inside = c
+            .fetch_todos(&todos.url, range((2026, 12, 9), (2026, 12, 12)))
+            .await
+            .unwrap();
+        assert!(inside.todos.iter().any(|x| x.uid == t.uid));
+        let outside = c
+            .fetch_todos(&todos.url, range((2027, 3, 1), (2027, 3, 8)))
+            .await
+            .unwrap();
+        assert!(
+            outside.todos.iter().all(|x| x.uid != t.uid),
+            "a dated task is out of an unrelated range"
+        );
+        c.save_todo_op(Some(&t), &TodoOp::Delete, &ctx())
+            .await
+            .unwrap();
+    }
 }

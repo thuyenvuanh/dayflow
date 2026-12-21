@@ -13,6 +13,7 @@ pub mod pending;
 pub mod plan;
 pub mod recur;
 pub mod redact;
+pub mod todo;
 pub mod view;
 
 pub use config::{
@@ -20,8 +21,9 @@ pub use config::{
     WindowGeometry,
 };
 pub use model::{
-    Alarm, AlarmAction, AlarmTrigger, Calendar, EndSource, EventData, EventResource, EventTime,
-    OccKey, Occurrence, TzRef,
+    Alarm, AlarmAction, AlarmTrigger, Calendar, Components, EndSource, EventData, EventResource,
+    EventTime, OccKey, Occurrence, TzRef,
 };
 pub use redact::redact_url;
+pub use todo::{NewTodo, TodoChange, TodoData, TodoDue, TodoResource, TodoStatus};
 pub use view::ViewKind;

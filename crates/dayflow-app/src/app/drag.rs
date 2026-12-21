@@ -82,6 +82,13 @@ impl Dayflow {
                 m.selected = None;
                 m.popover = None;
             }
+            GridMsg::TodoTick(i) => {
+                let href = m.events.get(i).map(|e| e.key.href.clone());
+                return match href {
+                    Some(h) => self.update_todo(super::todo::TodoMsg::Tick(h)),
+                    None => Task::none(),
+                };
+            }
             GridMsg::ExpandAllDay => m.expanded = true,
             GridMsg::CollapseAllDay => m.expanded = false,
             GridMsg::Press {
@@ -154,6 +161,12 @@ impl Dayflow {
         let Screen::Main(m) = &mut self.screen else {
             return Task::none();
         };
+        if m.is_todo(&d.key) {
+            // A task has no length and no copy: any drop (a Plan-mode drag out of
+            // "Hôm nay" included) moves its due time.
+            let (href, start) = (d.key.href.clone(), d.start);
+            return self.move_todo(&href, start, false);
+        }
         let Some(current) = m.resource(&d.key.href).cloned() else {
             return Task::none();
         };

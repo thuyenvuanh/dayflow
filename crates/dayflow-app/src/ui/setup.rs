@@ -673,6 +673,7 @@ mod tests {
             display_name: n.into(),
             color: None,
             ctag: None,
+            components: dayflow_core::Components::EVENTS_ONLY,
         };
         let hidden = vec![cal("holidays").url];
         let mut s = SetupState::new(None, true, None, hidden);
@@ -700,6 +701,7 @@ mod tests {
             url: Url::parse(&format!("https://cal.example.com/a/{n}/")).unwrap(),
             display_name: n.into(),
             color: None,
+            components: dayflow_core::Components::EVENTS_ONLY,
             ctag: None,
         };
         let mut s = state();

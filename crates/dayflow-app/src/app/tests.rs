@@ -56,12 +56,14 @@ fn app() -> Dayflow {
         display_name: "c".into(),
         color: None,
         ctag: Some("1".into()),
+        components: dayflow_core::Components::EVENTS_ONLY,
     }];
     for a in sync.on_calendars(calendars, sync.list_generation(), now) {
         if let SyncAction::Fetch {
             calendar,
             range,
             generation,
+            ..
         } = a
         {
             let r = vec![res(SIMPLE, "simple.ics"), res(RECURRING, "standup.ics")];
@@ -93,6 +95,8 @@ fn app() -> Dayflow {
         today: day(1),
         system: Mode::Light,
         screen: Screen::Main(Box::new(MainState {
+            todo: Default::default(),
+            create_menu: false,
             client,
             sync,
             anchor: day(1),
@@ -1080,4 +1084,147 @@ fn autostart_in_the_tray_keeps_background_mode_when_the_hidden_window_opens() {
     let _ = app.update(Message::WindowOpened);
     let _ = app.update(Message::BackgroundIdle(id));
     assert!(app.window_open && app.window_hidden && app.in_background);
+}
+
+// ----------------------------------------------------------------- tasks
+
+const TODO_TIMED: &str = include_str!("../../../dayflow-ical/tests/fixtures/todo-timed.ics");
+
+/// A task due Thu 1/10 10:30 in the test week.
+fn todo_raw(status: &str) -> String {
+    TODO_TIMED
+        .replace("20261209T223000", "20261001T103000")
+        .replace("STATUS:NEEDS-ACTION", &format!("STATUS:{status}"))
+}
+
+fn todo_res(status: &str, etag: &str) -> dayflow_core::TodoResource {
+    dayflow_ical::parse_todo_resource(
+        &todo_raw(status),
+        cal(),
+        cal().join("t.ics").expect("url"),
+        Some(etag.into()),
+    )
+    .expect("parses")
+    .expect("task")
+}
+
+fn with_task(app: &mut Dayflow, status: &str) -> Url {
+    let t = todo_res(status, "\"t1\"");
+    let href = t.href.clone();
+    let m = main_mut(app);
+    let generation = m.sync.generation();
+    m.sync.on_todos(&cal(), generation, vec![t]);
+    app.rebuild();
+    href
+}
+
+fn row(app: &Dayflow) -> Option<&DisplayEvent> {
+    main(app).events.iter().find(|e| e.todo.is_some())
+}
+
+#[test]
+fn a_task_is_a_row_at_its_due_time() {
+    let mut app = app();
+    assert!(row(&app).is_none());
+    with_task(&mut app, "NEEDS-ACTION");
+    let r = row(&app).expect("row");
+    assert_eq!(r.start, at(1, 10, 30));
+    assert!(!r.all_day);
+    assert!(!r.todo.expect("task").done);
+    // Hidden task calendars drop it; completed ones hide by default.
+    app.config.ui.hidden_task_calendars.push(cal());
+    app.rebuild();
+    assert!(row(&app).is_none());
+    app.config.ui.hidden_task_calendars.clear();
+    let mut app2 = self::app();
+    with_task(&mut app2, "COMPLETED");
+    assert!(row(&app2).is_none());
+    app2.config.ui.show_completed_todos = true;
+    app2.rebuild();
+    assert!(row(&app2).is_some_and(|r| r.todo.is_some_and(|t| t.done)));
+}
+
+#[test]
+fn ticking_shows_done_at_once_and_a_failed_write_snaps_back() {
+    let mut app = app();
+    let href = with_task(&mut app, "NEEDS-ACTION");
+    let _ = app.update(Message::Todo(todo::TodoMsg::Tick(href.clone())));
+    // Optimistic: done now, kept visible although "show done" is off.
+    assert!(row(&app).expect("kept").todo.expect("task").done);
+    assert!(main(&app).locks.contains(&Some(crate::ui::grid::SAVING)));
+    // A second tick while it saves does nothing.
+    let _ = app.update(Message::Todo(todo::TodoMsg::Tick(href.clone())));
+    assert!(row(&app).expect("kept").todo.expect("task").done);
+
+    let _ = app.update(Message::Todo(todo::TodoMsg::Saved(Box::new(todo::Saved {
+        href: Some(href),
+        calendar: cal(),
+        from_form: false,
+        result: Err(dayflow_caldav::TodoSaveError::Dav(
+            dayflow_caldav::Error::Timeout,
+        )),
+    }))));
+    assert!(!row(&app).expect("back").todo.expect("task").done);
+    assert!(main(&app).todo.overlay.is_empty());
+    assert!(main(&app).notices.current().is_some());
+}
+
+#[test]
+fn a_saved_tick_replaces_the_cached_task() {
+    let mut app = app();
+    let href = with_task(&mut app, "NEEDS-ACTION");
+    let _ = app.update(Message::Todo(todo::TodoMsg::Tick(href.clone())));
+    let fresh = todo_res("COMPLETED", "\"t2\"");
+    let _ = app.update(Message::Todo(todo::TodoMsg::Saved(Box::new(todo::Saved {
+        href: Some(href.clone()),
+        calendar: cal(),
+        from_form: false,
+        result: Ok(dayflow_caldav::TodoSaved {
+            fresh: Some(fresh),
+            needs_reload: false,
+        }),
+    }))));
+    let m = main(&app);
+    assert!(m.todo.overlay.is_empty());
+    let cached = m.sync.todos().find(|t| t.href == href).expect("cached");
+    assert!(cached.data.is_done());
+    assert_eq!(cached.etag.as_deref(), Some("\"t2\""));
+}
+
+#[test]
+fn dragging_a_task_moves_its_due_time_not_a_copy() {
+    let mut app = app();
+    let href = with_task(&mut app, "NEEDS-ACTION");
+    let r = row(&app).expect("row").clone();
+    let _ = drag(&mut app, &r, point(1, 630.0), point(2, 750.0));
+    // The write started: the row shows the new due time before the server answers.
+    let moved = row(&app).expect("row");
+    assert_eq!(moved.key.href, href);
+    assert_eq!(moved.start.date(), day(2));
+    assert_eq!(
+        main(&app)
+            .events
+            .iter()
+            .filter(|e| e.todo.is_some())
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn a_task_is_not_busy_time_for_travel_warnings() {
+    let mut app = app();
+    with_task(&mut app, "NEEDS-ACTION");
+    assert!(main(&app).warnings.is_empty());
+}
+
+#[test]
+fn a_calendar_that_can_hold_tasks_is_listed_even_without_tasks() {
+    let mut app = app();
+    let m = main_mut(&mut app);
+    assert!(m.task_calendars().is_empty(), "events-only calendar");
+    m.sync.calendars[0].components = dayflow_core::Components::default();
+    assert_eq!(m.sync.todos().count(), 0);
+    let listed: Vec<_> = m.task_calendars().iter().map(|c| c.url.clone()).collect();
+    assert_eq!(listed, vec![cal()]);
 }

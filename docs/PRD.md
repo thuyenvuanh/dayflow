@@ -34,7 +34,7 @@ tác hơn thì tốt; tính năng tự lặp, tự điền, tự xếp thì đi 
 |---|---|
 | Tạo chuỗi sự kiện lặp mới, sửa "tất cả các lần" | Đi ngược nguyên tắc lên kế hoạch có chủ đích; owner đã bỏ thói quen này |
 | View tháng (lưới tháng có event) | Không phục vụ việc xếp lịch theo giờ; iPhone đã có. Lịch tháng **nhỏ** ở sidebar chỉ để chọn ngày (R9), không hiện event |
-| Todo (VTODO), mời họp/attendees | Owner không dùng; thêm độ phức tạp |
+| Mời họp/attendees | Owner không dùng; thêm độ phức tạp. (Todo/VTODO từng nằm ở đây, owner đưa vào P1 ngày 2026-12-17: R10) |
 | Tự tính travel time theo bản đồ | Cần API bản đồ; owner chỉ cần nhập tay |
 | Nhiều tài khoản, CardDAV, macOS/Linux | Một người dùng, một server, một máy Windows |
 
@@ -60,6 +60,10 @@ Theo thứ tự ưu tiên:
 8. (P1) Tôi muốn một lịch tháng nhỏ ở sidebar, để nhảy tới một ngày bất kỳ
    (tuần sau, tháng sau) chỉ bằng một cú click và biết tuần đang xem nằm ở đâu
    trong tháng, mà không phải bấm mũi tên nhiều lần.
+
+9. (P1) Tôi muốn thêm reminder/todo ngay trong Dayflow và thấy việc có hạn nằm
+   trên lịch cạnh các event, như Apple Calendar, để lúc lên kế hoạch thấy cả
+   việc phải làm lẫn lịch hẹn ở một chỗ.
 
 Trường hợp biên: server không truy cập được (vẫn xem dữ liệu đã tải, báo rõ
 trạng thái); event bị sửa trên iPhone cùng lúc (xung đột ETag); lịch trống.
@@ -129,6 +133,19 @@ nhật `DTSTAMP` / `LAST-MODIFIED`. Ghi bằng `PUT` + `If-Match` ETag.
     mở và P2).
   - [ ] Click ngày ở tháng khác chuyển cả tháng lẫn lưới chính.
   - [ ] Không làm tăng số lần gọi CalDAV (không tải dữ liệu cho tháng đang xem).
+- **R10. Reminder/todo trên lịch** (owner yêu cầu 2026-12-17; nhóm feature
+  `TODO`). Đọc và tạo todo (CalDAV `VTODO`) trên cùng server, hiện trong lịch
+  như Apple Calendar:
+  - Todo có hạn (`DUE`) hiện trên lưới ngày/tuần, khác hẳn event (ô tick, không
+    có thời lượng): có giờ thì ở đúng giờ, chỉ có ngày thì ở dải cả ngày.
+  - Tạo todo mới từ app (tiêu đề, hạn, lịch chứa); sửa, xoá.
+  - Đánh dấu xong / bỏ đánh dấu ngay trên lịch (`STATUS:COMPLETED` + `COMPLETED`).
+  - Ghi an toàn như event: patch lossless, `If-Match`, giữ nguyên thuộc tính lạ
+    (Apple Reminders ghi nhiều `X-APPLE-*`).
+  - [ ] Todo tạo trong Dayflow hiện trên iPhone (Reminders và Calendar) và
+    ngược lại.
+  - [ ] Đánh dấu xong trên Dayflow không làm mất dữ liệu nào khác của todo.
+  - [ ] Không làm chậm lần tải lịch hiện có đáng kể.
 - Bộ cài đặt (installer) và tự chạy cùng Windows (làm trước dark mode, owner
   chốt 2026-12-08).
 - Dark mode.
@@ -162,6 +179,12 @@ Owner tự theo dõi, không cần telemetry.
 Câu hỏi mở của R9 (mặc định đề xuất): có chấm báo ngày có event không (không,
 vì cần tải cả tháng; thêm sau nếu muốn); trong Plan mode lịch nhỏ làm gì (mờ,
 không bấm); cuối tuần có tô khác không (không).
+
+Câu hỏi của R10: owner chốt 2026-12-17 (chi tiết `PRPs/todos.md`, Q1–Q10).
+iPhone (Reminders và Calendar) đã sync tác vụ lên chính Radicale này, chung lịch
+với event. Tên UI "Tác vụ"; tác vụ không hạn không hiện; tác vụ đã xong ẩn mặc
+định (có công tắc); không hỗ trợ tác vụ lặp; Plan mode và kéo thả = dời hạn;
+nhắc qua toast P1-NOTIF; thiết kế chờ v6.
 
 ## 8. Lộ trình
 

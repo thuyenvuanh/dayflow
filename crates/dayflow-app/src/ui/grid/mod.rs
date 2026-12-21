@@ -50,6 +50,8 @@ pub enum GridMsg {
     Release(GridPoint),
     ExpandAllDay,
     CollapseAllDay,
+    /// The tick of a task row was clicked (event index).
+    TodoTick(usize),
 }
 
 /// Everything the two canvases read. Cheap to build every frame.
@@ -270,7 +272,9 @@ impl BodyProgram<'_> {
             paint::chip(f, t, &paint, *r, &shown, d.days.len() == 1);
             paint::outline(f, *r, paint.hover_line, 1.0);
         }
-        let label = if resize {
+        let label = if ev.todo.is_some() {
+            paint::hhmm(start)
+        } else if resize {
             format!("{} · {}", format_duration_vi(end - start), paint::hhmm(end))
         } else if copy {
             format!("+ {} – {}", paint::hhmm(start), paint::hhmm(end))
@@ -312,8 +316,16 @@ impl canvas::Program<GridMsg, Theme, Renderer> for BodyProgram<'_> {
                 let double = matches!(click.kind(), iced::advanced::mouse::click::Kind::Double);
                 let c = d.cols(bounds.width);
                 let (target, anchor) = match press_hit(c, &d.layout.days, p) {
+                    Some((i, r, _))
+                        if d.events[i].todo.is_some_and(|t| !t.locked)
+                            && paint::todo_tick_rect(r).contains(p) =>
+                    {
+                        return Some(Action::publish(GridMsg::TodoTick(i)).and_capture());
+                    }
                     Some((i, r, edge)) => {
                         let e = &d.events[i];
+                        // A task has no length to resize.
+                        let edge = edge && e.todo.is_none();
                         let g = Grabbed {
                             key: e.key.clone(),
                             start: e.start,
@@ -379,7 +391,11 @@ impl canvas::Program<GridMsg, Theme, Renderer> for BodyProgram<'_> {
                         let warn = d.warnings.contains_key(&b.key);
                         paint::travel(frame, t, &p, tr, ev, warn);
                     }
-                    paint::chip(frame, t, &p, chip_rect(cols, di, b), ev, d.days.len() == 1);
+                    let rect = chip_rect(cols, di, b);
+                    paint::chip(frame, t, &p, rect, ev, d.days.len() == 1);
+                    if ev.todo.is_some() && d.locks.get(b.key).copied().flatten() == Some(SAVING) {
+                        paint::fade(frame, t, rect);
+                    }
                 }
             }
         });
@@ -425,6 +441,16 @@ impl canvas::Program<GridMsg, Theme, Renderer> for BodyProgram<'_> {
             paint::outline(&mut overlay, *r, t.focus_outline, 2.0);
         }
         let pointer = cursor.position_in(bounds);
+        // Hovering a tick tints its circle.
+        if d.gesture.is_idle()
+            && let Some(p) = pointer
+            && let Some(i) = hit(&rects, p)
+            && d.events[i].todo.is_some_and(|x| !x.locked)
+            && let Some((_, r)) = rects.iter().find(|(k, _)| *k == i)
+            && paint::todo_tick_rect(*r).contains(p)
+        {
+            paint::todo_tick_hover(&mut overlay, t, *r, d.color(&d.events[i].calendar));
+        }
         if d.gesture.is_idle()
             && let Some(p) = pointer
             && let Some(i) = hit(&rects, p)
@@ -508,7 +534,9 @@ impl canvas::Program<GridMsg, Theme, Renderer> for BodyProgram<'_> {
         match press_hit(c, &self.data.layout.days, p) {
             Some((i, _, edge)) => match self.data.locks.get(i).copied().flatten() {
                 Some(SAVING) => mouse::Interaction::Progress,
-                None if edge => mouse::Interaction::ResizingVertically,
+                None if edge && self.data.events[i].todo.is_none() => {
+                    mouse::Interaction::ResizingVertically
+                }
                 _ => mouse::Interaction::Pointer,
             },
             None => mouse::Interaction::default(),
@@ -582,6 +610,13 @@ impl canvas::Program<GridMsg, Theme, Renderer> for HeaderProgram<'_> {
             .iter()
             .map(|(k, r, _, _)| (*k, self.shifted(*r)))
             .collect();
+        if let Some(i) = hit(&rects, p)
+            && self.data.events[i].todo.is_some_and(|t| !t.locked)
+            && let Some((_, r)) = rects.iter().find(|(k, _)| *k == i)
+            && paint::todo_tick_rect(*r).contains(p)
+        {
+            return Some(Action::publish(GridMsg::TodoTick(i)).and_capture());
+        }
         let msg = hit(&rects, p).and_then(|i| {
             rects
                 .iter()
@@ -720,6 +755,10 @@ impl canvas::Program<GridMsg, Theme, Renderer> for HeaderProgram<'_> {
             let r = self.shifted(*r);
             let ev = &d.events[*idx];
             let p = CalendarPaint::new(d.color(&ev.calendar), t);
+            if ev.todo.is_some() {
+                paint::todo_row(&mut f, t, &p, r, ev);
+                continue;
+            }
             f.fill(
                 &Path::rounded_rectangle(r.position(), r.size(), 3.0.into()),
                 p.tint,

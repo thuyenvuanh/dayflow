@@ -178,11 +178,11 @@ fn time_value(t: &EventTime) -> String {
     }
 }
 
-fn fmt_local(n: NaiveDateTime) -> String {
+pub(crate) fn fmt_local(n: NaiveDateTime) -> String {
     n.format("%Y%m%dT%H%M%S").to_string()
 }
 
-fn fmt_utc(t: DateTime<Utc>) -> String {
+pub(crate) fn fmt_utc(t: DateTime<Utc>) -> String {
     format!("{}Z", fmt_local(t.naive_utc()))
 }
 
@@ -222,7 +222,7 @@ pub(crate) fn fmt_duration(d: TimeDelta, days: bool) -> String {
 }
 
 /// Wall time of `utc` in the zone that `form` was written in.
-fn local_in(form: &EventTime, utc: DateTime<Utc>, local_tz: &Tz) -> NaiveDateTime {
+pub(crate) fn local_in(form: &EventTime, utc: DateTime<Utc>, local_tz: &Tz) -> NaiveDateTime {
     match form {
         EventTime::Zoned {
             tz: TzRef::Iana(z), ..
@@ -239,7 +239,7 @@ fn local_in(form: &EventTime, utc: DateTime<Utc>, local_tz: &Tz) -> NaiveDateTim
 }
 
 /// Spell `utc` in the form of `form` (keeps `TZID` / floating / `Z`).
-fn timed_value(form: &EventTime, utc: DateTime<Utc>, local_tz: &Tz) -> String {
+pub(crate) fn timed_value(form: &EventTime, utc: DateTime<Utc>, local_tz: &Tz) -> String {
     match form {
         EventTime::Utc(_) => fmt_utc(utc),
         other => fmt_local(local_in(other, utc, local_tz)),
@@ -247,7 +247,7 @@ fn timed_value(form: &EventTime, utc: DateTime<Utc>, local_tz: &Tz) -> String {
 }
 
 /// Set a property to `value` unless it already has it (keeps the original bytes).
-fn set_prop(ev: &mut Component, name: &str, value: &str) {
+pub(crate) fn set_prop(ev: &mut Component, name: &str, value: &str) {
     match ev.property_mut(name) {
         Some(p) if p.value() == value => {}
         Some(p) => p.set_value(value.to_owned()),
@@ -340,7 +340,7 @@ fn create_override(
     Ok(at)
 }
 
-fn ensure_vtimezone(root: &mut Component, tz: Tz, ctx: &WriteCtx, le: LineEnding) {
+pub(crate) fn ensure_vtimezone(root: &mut Component, tz: Tz, ctx: &WriteCtx, le: LineEnding) {
     let has = root.components_named("VTIMEZONE").any(|c| {
         c.property("TZID")
             .is_some_and(|p| p.value().trim() == tz.name())
@@ -398,7 +398,7 @@ fn patch_event(
     Ok(zone)
 }
 
-fn patch_text(ev: &mut Component, name: &str, value: Option<&str>) {
+pub(crate) fn patch_text(ev: &mut Component, name: &str, value: Option<&str>) {
     match value {
         Some(v) => set_prop(ev, name, &escape_text(v)),
         None => {
@@ -559,7 +559,7 @@ fn patch_travel(ev: &mut Component, travel: Option<TimeDelta>) {
     }
 }
 
-fn patch_reminder(
+pub(crate) fn patch_reminder(
     ev: &mut Component,
     reminder: Option<TimeDelta>,
     le: LineEnding,

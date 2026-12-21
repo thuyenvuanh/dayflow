@@ -56,6 +56,7 @@ async fn env() -> Env {
             display_name: (*n).into(),
             color: None,
             ctag: Some("1".into()),
+            components: dayflow_core::Components::EVENTS_ONLY,
         })
         .collect();
     let acts = sync.on_calendars(cals, sync.list_generation(), day(1));
@@ -64,6 +65,7 @@ async fn env() -> Env {
             calendar,
             range,
             generation,
+            ..
         } = a
         {
             let res = if calendar.path() == "/c/" {

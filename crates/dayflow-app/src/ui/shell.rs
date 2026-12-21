@@ -12,8 +12,11 @@ use iced::{Element, Fill, Theme};
 
 use super::kit::Mode;
 use super::kit::action_list::{self, Leading};
+use super::kit::anchored::Anchored;
 use super::kit::banner::{Severity, banner};
-use super::kit::button::{GroupItem, button_group, button_with, icon_button};
+use super::kit::button::{
+    GroupItem, Variant, button_group, button_with, icon_button, menu_icon_button,
+};
 use super::kit::calendar::resolve_color;
 use super::kit::icon::{Icon, tinted};
 use super::kit::metrics::{self, grid as g};
@@ -23,6 +26,7 @@ use super::kit::spinner::spinner;
 use super::kit::theme::tokens;
 use super::kit::window_controls::{Action, app_mark, drag_area, window_controls};
 use super::kit::{surface, tooltip, typography as ty};
+use crate::app::todo::TodoMsg;
 use crate::app::{Dayflow, FocusStop, MainState, Message, MiniMsg};
 
 /// "Tháng 12, 2026"; a week over two months: "Th 12 – Th 1, 2027"; a day: "T3, 8 Tháng 12, 2026".
@@ -97,9 +101,12 @@ pub struct HeaderLayout {
 
 /// `title_extra` widens the steps so a long title folds controls earlier
 /// instead of squeezing "Tạo" (DE009).
+/// The arrow next to "Tạo" (32 + 1 px) pushes the folding points right.
+const SPLIT_CREATE_EXTRA: f32 = 33.0;
+
 pub fn header_layout(width: f32, title_extra: f32) -> HeaderLayout {
     use super::kit::metrics::window as w;
-    let width = width - title_extra;
+    let width = width - title_extra - SPLIT_CREATE_EXTRA;
     HeaderLayout {
         plan_label: width >= w::FULL_HEADER,
         view_segmented: width >= w::SHORT_PLAN_BUTTON,
@@ -165,6 +172,7 @@ pub fn sidebar<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
         .sync
         .calendars
         .iter()
+        .filter(|c| c.components.events)
         .map(|c| {
             let hidden = app.config.ui.hidden_calendars.contains(&c.url);
             action_list::item(c.display_name.clone())
@@ -196,12 +204,81 @@ pub fn sidebar<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
         Message::WindowDrag,
         Message::Caption(Action::ToggleMaximize),
     );
-    let calendars = column![
-        ty::small("Lịch").style(muted),
-        action_list::action_list(items),
+    // TODO-6: every calendar that can hold tasks gets a row in its own filter
+    // list, tasks or not (owner, 2026-12-21: the list stays like "Lịch").
+    let task_items: Vec<Element<'a, Message>> = m
+        .task_calendars()
+        .into_iter()
+        .map(|c| {
+            let hidden = app.config.ui.hidden_task_calendars.contains(&c.url);
+            action_list::item(c.display_name.clone())
+                .leading(Leading::CheckboxDot(
+                    !hidden,
+                    resolve_color(c.color.as_deref(), c.url.as_str()),
+                ))
+                .dimmed(hidden)
+                .on_press(Message::Todo(TodoMsg::ToggleCalendar(c.url.clone())))
+                .into()
+        })
+        .collect();
+    // Design v6 `df-sidetoggle`: label on the left, a switch on the right, under a muted rule.
+    let show_done: Element<'a, Message> = column![
+        surface::divider_muted_h(),
+        mouse_area(
+            row![
+                container(ty::body("Hiện tác vụ đã xong")).width(Fill),
+                super::kit::toggle::switch(app.config.ui.show_completed_todos, false),
+            ]
+            .spacing(metrics::SPACE_2)
+            .align_y(iced::Center)
+            .padding([0.0, metrics::SPACE_2])
+            .height(metrics::CONTROL_MEDIUM),
+        )
+        .on_press(Message::Todo(TodoMsg::ToggleShowDone))
+        .interaction(iced::mouse::Interaction::Pointer),
     ]
-    .spacing(metrics::SPACE_3)
-    .padding(iced::Padding {
+    .spacing(metrics::SPACE_1)
+    .into();
+    let section = |label: &'static str, collapsed: bool, tasks: bool| -> Element<'a, Message> {
+        let chevron = if collapsed {
+            Icon::ChevronRight
+        } else {
+            Icon::ChevronDown
+        };
+        mouse_area(
+            row![
+                tinted(chevron, 16.0, |t| t.fg_muted),
+                ty::small(label).style(muted)
+            ]
+            .spacing(metrics::SPACE_1)
+            .align_y(iced::Center),
+        )
+        .on_press(Message::Todo(TodoMsg::ToggleSection(tasks)))
+        .interaction(iced::mouse::Interaction::Pointer)
+        .into()
+    };
+    let ui = &app.config.ui;
+    let mut calendars = column![section("Lịch", ui.calendars_collapsed, false)];
+    if !ui.calendars_collapsed {
+        calendars = calendars.push(action_list::action_list(items));
+    }
+    // The "Tác vụ" section is always there, even with no task at all.
+    calendars = calendars.push(surface::divider_muted_h()).push(section(
+        "Tác vụ",
+        ui.tasks_collapsed,
+        true,
+    ));
+    if !ui.tasks_collapsed {
+        let list: Element<'a, Message> = if task_items.is_empty() {
+            container(ty::small("Chưa có lịch nào chứa tác vụ").style(muted))
+                .padding([0.0, metrics::SPACE_2])
+                .into()
+        } else {
+            action_list::action_list(task_items)
+        };
+        calendars = calendars.push(list).push(show_done);
+    }
+    let calendars = calendars.spacing(metrics::SPACE_3).padding(iced::Padding {
         top: metrics::SPACE_3,
         bottom: metrics::SPACE_4,
         ..iced::Padding::from(metrics::SPACE_4)
@@ -218,14 +295,16 @@ pub fn sidebar<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
         row![
             status,
             space::horizontal(),
-            icon_button(
+            menu_icon_button(
                 match app.mode() {
                     Mode::Light => Icon::Sun,
                     Mode::Dark => Icon::Moon,
                 },
                 "Giao diện",
-                Message::ThemeMenu,
-                app.main_ring(FocusStop::Theme)
+                Some(Message::ThemeMenu),
+                app.main_ring(FocusStop::Theme),
+                Variant::Invisible,
+                m.theme_menu.is_some(),
             ),
             icon_button(
                 Icon::Gear,
@@ -377,6 +456,41 @@ pub fn header<'a>(app: &'a Dayflow, m: &'a MainState) -> Element<'a, Message> {
         Some(why) => tooltip::tip(button, why),
         None => button.into(),
     };
+    // TODO-4: "Tạo" is a split button: the arrow picks Sự kiện or Tác vụ.
+    let arrow = menu_icon_button(
+        Icon::ChevronDown,
+        "Tạo sự kiện hoặc tác vụ",
+        blocked
+            .is_none()
+            .then_some(Message::Todo(TodoMsg::CreateMenu)),
+        false,
+        Variant::Primary,
+        m.create_menu,
+    );
+    let menu = action_list::action_list(vec![
+        action_list::item("Sự kiện")
+            .leading(Leading::Icon(Icon::Calendar))
+            .on_press(Message::Create)
+            .into(),
+        action_list::item("Tác vụ")
+            .leading(Leading::Icon(Icon::CheckCircle))
+            .on_press(Message::Todo(TodoMsg::Create))
+            .into(),
+    ]);
+    let create: Element<'a, Message> = row![
+        create,
+        Anchored::new(
+            arrow,
+            container(menu)
+                .width(176)
+                .padding(4)
+                .style(super::kit::dialog::overlay_style),
+        )
+        .open(m.create_menu)
+        .on_dismiss(Message::Todo(TodoMsg::CreateMenu)),
+    ]
+    .spacing(1)
+    .into();
     let lay = header_layout(app.header_width(), title_extra(view, &m.days));
     let title = if lay.short_title {
         short_title_label(view, &m.days)
@@ -572,7 +686,7 @@ mod tests {
 
     #[test]
     fn header_steps_follow_the_design() {
-        let at = |w| header_layout(w, 0.0);
+        let at = |w| header_layout(w + SPLIT_CREATE_EXTRA, 0.0);
         let full = at(1440.0);
         assert!(full.plan_label && full.view_segmented && full.refresh && !full.short_title);
         assert!(at(1244.0).plan_label && !at(1243.0).plan_label);
@@ -590,10 +704,11 @@ mod tests {
         assert!(extra > 0.0);
         assert_eq!(title_extra(ViewKind::Week, &[d(2026, 12, 9)]), 0.0);
         // Wide enough for the standard title but not for the long one.
-        assert!(header_layout(1244.0, 0.0).plan_label);
-        assert!(!header_layout(1244.0, extra).plan_label);
+        let w = 1244.0 + SPLIT_CREATE_EXTRA;
+        assert!(header_layout(w, 0.0).plan_label);
+        assert!(!header_layout(w, extra).plan_label);
         // Smallest window with the longest title stays on the short title.
-        let min = header_layout(960.0, extra);
+        let min = header_layout(960.0 + SPLIT_CREATE_EXTRA, extra);
         assert!(min.short_title && !min.refresh);
     }
 

@@ -358,6 +358,38 @@ pub fn icon_button_sized<'a, M: Clone + 'a>(
     force: Option<Force>,
     size: f32,
 ) -> Element<'a, M> {
+    let b = icon_button_bare(icon_, on_press, focused, variant, force, size);
+    super::tooltip::tip(b, label)
+}
+
+/// Icon button that opens a menu or popup. `label` is its tooltip, shown only
+/// while the menu is closed: an open menu sits where the tooltip would be and
+/// the tooltip is drawn over it (DE011).
+pub fn menu_icon_button<'a, M: Clone + 'a>(
+    icon_: Icon,
+    label: &'a str,
+    on_press: Option<M>,
+    focused: bool,
+    variant: Variant,
+    open: bool,
+) -> Element<'a, M> {
+    let b = icon_button_bare(icon_, on_press, focused, variant, None, CONTROL_MEDIUM);
+    if open {
+        b
+    } else {
+        super::tooltip::tip(b, label)
+    }
+}
+
+/// The square icon button with its focus ring, without a tooltip.
+fn icon_button_bare<'a, M: Clone + 'a>(
+    icon_: Icon,
+    on_press: Option<M>,
+    focused: bool,
+    variant: Variant,
+    force: Option<Force>,
+    size: f32,
+) -> Element<'a, M> {
     let disabled = on_press.is_none();
     let glyph = icon(icon_, 16.0, Color::BLACK).style(move |theme: &Theme, _| {
         let status = if disabled {
@@ -384,7 +416,7 @@ pub fn icon_button_sized<'a, M: Clone + 'a>(
             )
         })
         .on_press_maybe(on_press);
-    super::tooltip::tip(ring(b, focused, RADIUS_MEDIUM), label)
+    ring(b, focused, RADIUS_MEDIUM)
 }
 
 /// One item of a [`button_group`].
