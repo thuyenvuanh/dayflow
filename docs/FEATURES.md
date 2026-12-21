@@ -160,9 +160,11 @@ control lấy từ KIT. Quyết định từ design v1:
 | ID | Feature | PRD | Phụ thuộc | Cỡ | MS |
 |---|---|---|---|---|---|
 | PLAN-1 | Plan mode: hôm nay (chỉ xem, thu gọn được) + ngày mai (lưới đầy đủ), mở bằng phím tắt. Đã có design v1, vẫn là P1 | P1 | UI-2, INT-* | M | M5 |
-| PLAN-2 | Kéo event từ hôm nay sang mai = nhân bản | P1 | PLAN-1, INT-5 | S | M5 |
+| PLAN-2 | Kéo event từ hôm nay sang mai = nhân bản. **Đổi 2026-12-21** (R10): kéo = dời, Alt/Ctrl + kéo = nhân bản; làm cùng PLAN-6 | P1 | PLAN-1, INT-5 | S | M5 |
 | PLAN-3 | Tổng thời gian đã xếp và tổng travel time của ngày mai | P1 | PLAN-1, TRV-1 | S | M5 |
 | PLAN-4 | Chế độ "3 ngày tới"; gợi ý mở Plan mode giờ cố định (mặc định tắt) | P1 | PLAN-1 | S | M5 |
+| PLAN-5 | Nhật ký nhìn lại (cục bộ): khi đồng bộ, so ảnh chụp event theo UID (+ `RECURRENCE-ID`) để ghi dời sang ngày khác / xoá / thêm, cả từ iPhone; lưu file trong thư mục data, giữ ~90 ngày. Không ghi gì lên server | R10 | DAV-3, PLAN-1 | S | sau M5 |
+| PLAN-6 | Dải "Nhìn lại" trong Plan mode: giữ/dời/bỏ/thêm của hôm nay, việc bị dời ≥ 3 lần, tỉ lệ giữ kế hoạch 7 ngày; kèm đổi PLAN-2 | R10 | PLAN-5 | S | sau M5 |
 | P1-NOTIF | Toast Windows khi alarm (VALARM) tới giờ: engine tính alarm tới hạn (NOTIF-1), phát toast (NOTIF-2), click mở event (NOTIF-3), AUMID trong installer + công tắc (NOTIF-4); chạy nền/tray tuỳ chọn (PR B). **Mở lại** (owner 2026-12-13; đã bỏ 2026-12-08). **Đã implement 2026-12-13** (PRP `notifications`, ADR D10), chờ owner thử trên Windows | P1 | week-view, event-form, OPS-4 | M | sau M5 |
 | P1-DARK | Nút chuyển dark mode (token dark đã có từ KIT-1), nhớ lựa chọn trong config. Làm **sau** OPS-4 | P1 | KIT-1, UI-* | S | M5 |
 
@@ -203,6 +205,7 @@ sang `week-view` vì cần control của KIT:
 | `sidebar-resize` (implemented, `PRPs/sidebar-resize.md`) | UI-10 | sau M5 |
 | `settings` (implemented, `PRPs/settings.md`) | UI-11 | sau M5 |
 | `notifications` (implemented, `PRPs/notifications.md`) | P1-NOTIF | sau M5 |
+| `reflection` (chưa viết; chờ design) | PLAN-5, PLAN-6, đổi PLAN-2 | sau M5 |
 | `mini-month` (implemented, `PRPs/mini-month.md`) | UI-12 | sau M5 |
 | `performance` (implemented, `PRPs/performance.md`) | OPS-6 | sau M5 |
 | `memory` (implemented, `PRPs/memory.md`) | OPS-7 | sau M5 |

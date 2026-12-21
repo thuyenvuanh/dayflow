@@ -61,6 +61,10 @@ Theo thứ tự ưu tiên:
    (tuần sau, tháng sau) chỉ bằng một cú click và biết tuần đang xem nằm ở đâu
    trong tháng, mà không phải bấm mũi tên nhiều lần.
 
+9. (P1) Tôi muốn khi mở Plan mode buổi tối thấy ngay hôm nay đã giữ đúng kế
+   hoạch tới đâu và việc nào tôi cứ dời mãi, để nhìn lại ngày mà không phải
+   ghi chép thêm gì.
+
 Trường hợp biên: server không truy cập được (vẫn xem dữ liệu đã tải, báo rõ
 trạng thái); event bị sửa trên iPhone cùng lúc (xung đột ETag); lịch trống.
 
@@ -113,7 +117,7 @@ nhật `DTSTAMP` / `LAST-MODIFIED`. Ghi bằng `PUT` + `If-Match` ETag.
 - **Plan mode** (owner chốt 2026-12-05: làm cơ bản trước, Plan mode sau).
   Màn hình riêng: hôm nay (chỉ xem, thu gọn được) và ngày mai (lưới giờ đầy đủ,
   hỗ trợ R3 tới R6), vào bằng phím tắt. Kéo event từ hôm nay sang mai = nhân
-  bản. Hiện tổng thời gian đã xếp và tổng travel time. Sau đó: chuyển "ngày mai"
+  bản (**đổi 2026-12-21**: kéo = dời, Alt/Ctrl + kéo = nhân bản; xem R10). Hiện tổng thời gian đã xếp và tổng travel time. Sau đó: chuyển "ngày mai"
   / "3 ngày tới"; gợi ý mở Plan mode vào giờ cố định buổi tối (mặc định tắt).
 - **R9. Lịch tháng nhỏ ở sidebar** (owner yêu cầu 2026-12-15; feature `UI-12`).
   Một lưới tháng thu nhỏ nằm trên danh sách lịch, chỉ để **điều hướng**:
@@ -129,6 +133,19 @@ nhật `DTSTAMP` / `LAST-MODIFIED`. Ghi bằng `PUT` + `If-Match` ETag.
     mở và P2).
   - [ ] Click ngày ở tháng khác chuyển cả tháng lẫn lưới chính.
   - [ ] Không làm tăng số lần gọi CalDAV (không tải dữ liệu cho tháng đang xem).
+- **R10. Nhìn lại ngày** (brainstorm 2026-12-21, feature `PLAN-5`, `PLAN-6`;
+  ghi chép `docs/notes/2026-12-21-brainstorm-reflection.md`). Owner không nhập
+  gì thêm: thao tác sẵn có chính là đánh giá. Event bị **dời** sang ngày sau =
+  chưa xong; bị **xoá** = bỏ; **để nguyên** = coi như đã diễn ra.
+  - Dayflow ghi lịch sử dời/xoá (cả thay đổi từ iPhone, phát hiện khi đồng
+    bộ) vào file cục bộ; **không** ghi trạng thái lên server.
+  - Plan mode có dải "Nhìn lại": hôm nay giữ / dời / bỏ / thêm bao nhiêu việc;
+    việc bị dời từ 3 lần trở lên (kèm số lần); tỉ lệ giữ kế hoạch 7 ngày qua.
+  - Kéo từ Hôm nay sang Mai = **dời** (trước đây: nhân bản); Alt/Ctrl + kéo
+    và "Nhân bản sang mai" vẫn nhân bản.
+  - [ ] Dời một event 3 ngày liền (từ Dayflow hoặc iPhone) → dải hiện "dời 3 lần".
+  - [ ] Không có request CalDAV nào thêm; không thuộc tính nào được ghi thêm
+    vào `.ics`.
 - Bộ cài đặt (installer) và tự chạy cùng Windows (làm trước dark mode, owner
   chốt 2026-12-08).
 - Dark mode.
